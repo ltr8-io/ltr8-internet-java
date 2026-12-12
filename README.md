@@ -30,6 +30,7 @@ The coordinates are `io.ltr8:ltr8-internet`.
 A host name beyond ASCII is judged by the runtime's Unicode version: Java 21 carries Unicode 15.0. Every case of the
 project's conformance suite answers alike in each version from its floor to its ceiling; two runtimes may part only on
 a code point assigned between their versions.
+
 ## What it reads
 
 | Format | Read by | Standard |
@@ -198,10 +199,11 @@ The corpus at github.com/uri-templates/uritemplate-test (commit `4171dac`) runs 
 ## Use
 
 Each format reads three ways: a throwing `parse`, a `tryParse` answering an `Optional`, and a test answering a
-`boolean`. Each also reads a range `[from, to)` of a larger `CharSequence`, in place (`Host` and `Iri`'s statics
-through the caller's functions), and a range of a `byte[]` through the caller's functions (below). Octets are read as
-UTF-8, and for octet input every index, in a refusal or handed to a function, counts octets; for a `CharSequence` it
-counts UTF-16 units.
+`boolean`. Each also reads a range `[from, to)` of a larger `CharSequence`, in place: a host through the caller's
+functions (below), a reference through an `IriReferenceParser`, since `Iri`'s statics read a text whole, and every
+other format by the same three. Each but a URI Template reads a range of a `byte[]` through the caller's functions; a
+template takes neither octets nor functions. Octets are read as UTF-8, and for octet input every index, in a refusal
+or handed to a function, counts octets; for a `CharSequence` it counts UTF-16 units.
 
 ```java
 Inet4Address address = InternetAddress.parseIpv4("192.0.2.1");          // InternetAddressSyntaxException if not

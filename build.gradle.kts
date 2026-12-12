@@ -92,7 +92,8 @@ publishing {
                 name.set(project.name)
                 description.set(
                     "The text forms of network identifiers, each to its RFC: URI and IRI references, IPv4 and IPv6 " +
-                        "addresses, CIDR networks, EUI-48 and EUI-64 addresses, host names (IDNA2008), hosts and mailboxes"
+                        "addresses, CIDR networks, EUI-48 and EUI-64 addresses, host names (IDNA2008), hosts, hosts with " +
+                        "a port, mailboxes and URI Templates"
                 )
                 url.set("https://github.com/ltr8-io/ltr8-internet-java")
                 licenses {
