@@ -32,13 +32,6 @@ enum AddressFamily {
         return this == IPV4 ? AddressGrammar.ipv4(text, from, to, out, 0) : AddressGrammar.ipv6(text, from, to, out);
     }
 
-    /** The octets {@code text} names over {@code [from, to)}, or {@code null} where it is not an address of this family. */
-    byte[] tryOctets(CharSequence text, int from, int to) {
-        AddressGrammar.checkRange(text, from, to);
-        byte[] out = new byte[octets];
-        return scan(text, from, to, out) == AddressGrammar.ACCEPTED ? out : null;
-    }
-
     /**
      * The JDK's value for {@code octets}, which parses nothing and looks nothing up. An IPv6 address goes through
      * {@code Inet6Address.getByAddress(null, octets, -1)}: {@code InetAddress.getByAddress(byte[])} returns an
