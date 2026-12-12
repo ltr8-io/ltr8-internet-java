@@ -150,7 +150,8 @@ public final class UriTemplate {
 
     /**
      * {@link #expand(Function)} appended to {@code destination}, which is left as it was where the expansion is
-     * refused.
+     * refused. What {@code variables} throws is the call's, and leaves in {@code destination} what the expansion had
+     * appended before that variable was asked for.
      *
      * @throws UriTemplateExpansionException if a value cannot be expanded where the template uses it
      * @throws NullPointerException if an argument is null
