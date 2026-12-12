@@ -118,6 +118,29 @@ class IdnaDerivationTest {
         assertFalse(Idna.permitted("\u200Cab", 0));
     }
 
+    /** U+1820 is dual-joining, so what follows the ZWNJ alone decides. */
+    @Test
+    void zwnjNeedsAJoiningCharacterAfterItToo() {
+        assertTrue(Idna.permitted("\u1820\u200C\u1820", 1));
+        assertFalse(Idna.permitted("\u1820\u200Ca", 1));
+        assertFalse(Idna.permitted("\u1820\u200C\u0301a", 1), "past a transparent character");
+        assertFalse(Idna.permitted("\u1820\u200C", 1));
+        assertFalse(Idna.permitted("a\u200C\u1820", 1));
+    }
+
+    /** Brahmi's virama, Adlam's dual-joining letters and Han of plane 2: a rule reads the character, not a half. */
+    @Test
+    void aContextualRuleReadsCharactersBeyondTheBmp() {
+        assertTrue(Idna.permitted("\uD804\uDC05\uD804\uDC46\u200C", 4));
+        assertTrue(Idna.permitted("\uD804\uDC05\uD804\uDC46\u200D", 4));
+        assertTrue(Idna.permitted("\uD83A\uDD22\u200C\uD83A\uDD22", 2));
+        assertTrue(Idna.permitted("\uD83A\uDD22\uD83A\uDD44\u200C\uD83A\uDD44\uD83A\uDD22", 4));
+        assertTrue(Idna.permitted("\uD842\uDFB7\u30FB", 2));
+        assertFalse(Idna.permitted("\uD804\uDC05\u200D", 2));
+        assertFalse(Idna.permitted("\uD83A\uDD22\u200C\uD842\uDFB7", 2));
+        assertFalse(Idna.permitted("\uD804\uDC05\u30FB", 2));
+    }
+
     @Test
     void zwjNeedsAViramaBefore() {
         assertTrue(Idna.permitted("\u0915\u094D\u200D", 2));
@@ -179,6 +202,8 @@ class IdnaDerivationTest {
         assertViolation(Violation.Rule.CHARACTER_OUT_OF_CONTEXT, 2, 0x200C, Idna.characterViolation("ab\u200Cc"));
         assertViolation(Violation.Rule.DISALLOWED_CHARACTER, 1, 0x1F600,
                 Idna.characterViolation("a\uD83D\uDE00"));
+        assertViolation(Violation.Rule.DISALLOWED_CHARACTER, 2, 0x00DC,
+                Idna.characterViolation("\uD842\uDFB7\u00DC"));
     }
 
     private static void assertViolation(Violation.Rule rule, int index, int codePoint, Optional<Violation> found) {

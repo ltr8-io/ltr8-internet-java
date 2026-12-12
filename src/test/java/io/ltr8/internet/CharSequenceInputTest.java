@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -305,6 +306,28 @@ class CharSequenceInputTest {
             assertEquals(empty.shifted(from), outcome(() -> entry.ranged.apply("abc", from, from)),
                     entry + " at " + from);
         }
+    }
+
+    /** The half that would complete the character is in the sequence and outside the range, so it is not read. */
+    @Test
+    void aRangeThatCutsASurrogatePairIsRefusedAtTheHalfItHolds() {
+        String text = "_a\uD842\uDFB7";
+        Guarded guarded = new Guarded(text, 1, 3, true);
+        assertEquals(List.of(HostSyntaxException.Reason.CHARACTER_NOT_PERMITTED, 2), HostNameParser.ANY.parse(guarded,
+                1, 3, (t, from, to, idn) -> List.of(), (t, from, to, reason, index) -> List.of(reason, index)));
+        HostPortSyntaxException hostPort = assertThrows(HostPortSyntaxException.class,
+                () -> HostPort.parse(guarded, 1, 3));
+        assertEquals(List.of(HostPortSyntaxException.Reason.HOST, 2), List.of(hostPort.reason(), hostPort.index()));
+        assertEquals(List.of(IriSyntaxException.Reason.NOT_UCSCHAR, 2), IriReferenceParser.IRI_REFERENCE.parse(guarded,
+                1, 3, (t, from, to, schemeEnd, userinfoEnd, hostFrom, hostTo, kind, portAt, pathFrom, queryAt,
+                        fragmentAt) -> List.of(), (t, from, to, reason, index) -> List.of(reason, index)));
+        assertEquals(List.of(MailboxSyntaxException.Reason.CHARACTER, 2), Mailbox.parser().allowInternationalized(true)
+                .build().parse(guarded, 1, 3, (t, from, to, at) -> List.of(),
+                        (t, from, to, reason, index) -> List.of(reason, index)));
+        UriTemplateSyntaxException template = assertThrows(UriTemplateSyntaxException.class,
+                () -> UriTemplate.parse(guarded, 1, 3));
+        assertEquals(List.of(UriTemplateSyntaxException.Reason.NOT_UCSCHAR, 2),
+                List.of(template.reason(), template.index()));
     }
 
     @ParameterizedTest

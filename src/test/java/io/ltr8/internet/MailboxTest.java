@@ -212,6 +212,31 @@ class MailboxTest {
         }
     }
 
+    /** RFC 5321 counts the local part's octets, so a surrogate pair is four, as its character is in UTF-8. */
+    @Test
+    void theLocalPartsLimitCountsTheOctetsOfASurrogatePair() {
+        String octets64 = "\uD83D\uDE00".repeat(16);
+        assertEquals(octets64, INTERNATIONALIZED.parse(octets64 + "@example.com").localPart());
+        refuses(INTERNATIONALIZED, octets64 + "a@example.com", Reason.LOCAL_PART_TOO_LONG, -1);
+        refuses(INTERNATIONALIZED, "\uD83D\uDE00".repeat(17) + "@example.com", Reason.LOCAL_PART_TOO_LONG, -1);
+        refuses(INTERNATIONALIZED, "\u4F8B".repeat(21) + "aa@example.com", Reason.LOCAL_PART_TOO_LONG, -1);
+        assertTrue(INTERNATIONALIZED.isValid("\u4F8B".repeat(21) + "a@example.com"));
+    }
+
+    /** U+1F600 is two {@code char}s and four octets: each index counts its own text's units. */
+    @Test
+    void anIndexAfterACharacterBeyondTheBmpIsInTheTextsOwnUnits() {
+        refuses(INTERNATIONALIZED, "\uD83D\uDE00..a@b", Reason.EMPTY_ATOM, 3);
+        refuses(INTERNATIONALIZED, "\uD83D\uDE00@\uD842\uDFB7.a_b", Reason.DOMAIN, 7);
+        byte[] octets = "\uD83D\uDE00@\uD842\uDFB7.a_b".getBytes(StandardCharsets.UTF_8);
+        assertEquals(List.of(Reason.DOMAIN, 11), INTERNATIONALIZED.parse(octets, 0, octets.length,
+                (t, from, to, at) -> List.of(), (t, from, to, reason, index) -> List.of(reason, index)));
+        byte[] admitted = "\uD83D\uDE00@b".getBytes(StandardCharsets.UTF_8);
+        Mailbox mailbox = INTERNATIONALIZED.parse(admitted, 0, admitted.length, Mailbox.value(),
+                MailboxRefusal.throwing());
+        assertEquals(List.of("\uD83D\uDE00", "b"), List.of(mailbox.localPart(), mailbox.domain()));
+    }
+
     @Test
     void theOptionsAreAsBuilt() {
         assertFalse(MailboxParser.SMTP.allowDotAtomDomain());

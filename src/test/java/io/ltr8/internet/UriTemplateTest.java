@@ -5,12 +5,15 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import io.ltr8.internet.UriTemplate.Value;
 import io.ltr8.internet.UriTemplateSyntaxException.Reason;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -418,6 +421,9 @@ class UriTemplateTest {
         LinkedHashMap<String, String> nullName = new LinkedHashMap<>();
         nullName.put(null, "a");
         assertThrows(NullPointerException.class, () -> Value.of(nullName));
+        nullName.put(null, null);
+        nullName.put("b", "c");
+        assertEquals(Map.of("b", "c"), ((Value.Pairs) Value.of(nullName)).pairs(), "an undefined pair has no name");
         assertThrows(UnsupportedOperationException.class, () -> ((Value.Pairs) VARIABLES.get("keys")).pairs()
                 .put("x", "y"));
     }
@@ -463,6 +469,30 @@ class UriTemplateTest {
         assertEquals(UriTemplateExpansionException.Reason.NOT_UNICODE, assertThrows(
                 UriTemplateExpansionException.class, () -> UriTemplate.parse("{l*}").expand(values)).reason());
         assertEquals("ab", UriTemplate.parse("{s:2}").expand(values));
+    }
+
+    @Test
+    void aLoneSurrogateIsIndexedAtItsOwnVarspec() {
+        Map<String, Value> values = Map.of("a", Value.of("x"), "b", Value.of("\uD800"));
+        UriTemplateExpansionException e = assertThrows(UriTemplateExpansionException.class,
+                () -> UriTemplate.parse("{a,b}").expand(values));
+        assertEquals(List.of(UriTemplateExpansionException.Reason.NOT_UNICODE, 3), List.of(e.reason(), e.index()));
+    }
+
+    @Test
+    void everyCharacterBeyondAsciiExpandsToItsUtf8Octets() {
+        UriTemplate template = UriTemplate.parse("{v}");
+        for (int c = 0x80; c <= Character.MAX_CODE_POINT; c++) {
+            if (c == Character.MIN_SURROGATE) {
+                c = Character.MAX_SURROGATE + 1;
+            }
+            String text = Character.toString(c);
+            String expected = HexFormat.ofDelimiter("%").withUpperCase()
+                    .formatHex(text.getBytes(StandardCharsets.UTF_8));
+            if (!template.expand(Map.of("v", Value.of(text))).equals("%" + expected)) {
+                fail("U+%04X".formatted(c));
+            }
+        }
     }
 
     @Test

@@ -59,10 +59,12 @@ class PunycodeTest {
         roundTrips("\u00FC", "tda");
     }
 
+    /** \u00A77.1 has no sample beyond the BMP: these encodings are those of CPython's {@code punycode} codec. */
     @Test
     void codePointsBeyondTheBmp() {
-        String s = "a" + Character.toString(0x1F600) + "b";
-        assertEquals(s, Idna.decodePunycode(Idna.encodePunycode(s).orElseThrow()).orElseThrow());
+        roundTrips("a\uD83D\uDE00b", "ab-no82a");
+        roundTrips("\uD842\uDFB7\u91CE\u5BB6", "fctt27jo60v");
+        roundTrips("\uDBFF\uDFFDz\uD800\uDC00", "z-w10ix8852h");
     }
 
     /** RFC 3492 \u00A76.3 writes the delimiter after any basic code points, so all-ASCII text gains one. */

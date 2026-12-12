@@ -22,7 +22,8 @@ class HostEquivalenceTest {
         " ", "xn--", "XN--", "xn--bcher-kva", "xn--wca", "xn--abc", "xn--example-", "b\u00FCcher", "bu\u0308cher",
         "\u00DC", "\u00DF", "\u03C2", "\u200D", "\u200C", "\u094D", "\u0915", "\u0645\u062B\u0627\u0644", "\u05D0",
         "\u0660", "\u06F0", "\uFF45", "\u0308", "\u0378", "example", "com", "192", "0.2", "256", "1.2.3", ":", "::",
-        "::1", "[", "]", "fe80", "%25eth0", "ffff", "127.0.0.1", "a".repeat(40), "a".repeat(63)};
+        "::1", "[", "]", "fe80", "%25eth0", "ffff", "127.0.0.1", "a".repeat(40), "a".repeat(63),
+        "\uD842\uDFB7", "\uD83D\uDE00", "\uD802\uDC00", "\uD842", "\uDFB7"};
 
     private static final List<String> KNOWN = List.of("Api.Example.COM", "api.example.com", "b\u00FCcher.example",
             "xn--bcher-kva.example", "XN--BCHER-KVA.Example", "\u0e15\u0e31\u0e27\u0e2d\u0e22\u0e48\u0e32\u0e07.\u0e44"

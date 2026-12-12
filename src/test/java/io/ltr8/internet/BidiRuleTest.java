@@ -91,6 +91,18 @@ class BidiRuleTest {
         assertEquals(List.of(Rule.BIDI_RULE_6, 3, (int) '-'), where("abc-"));
     }
 
+    /** U+10800, a right-to-left letter, U+1F600, a neutral, and U+10A01, a mark: an index counts their {@code char}s. */
+    @Test
+    void charactersBeyondTheBmpAreJudgedWhole() {
+        assertTrue(Idna.hasRightToLeft("a\uD802\uDC00"));
+        assertFalse(Idna.hasRightToLeft("\uD842\uDFB7"));
+        assertTrue(Idna.bidiViolation("\uD802\uDC00\uD83D\uDE001\uD802\uDE01").isEmpty());
+        assertEquals(List.of(Rule.BIDI_RULE_2, 2, (int) 'a'), where("\uD802\uDC00a"));
+        assertEquals(List.of(Rule.BIDI_RULE_5, 2, 0x10800), where("\uD842\uDFB7\uD802\uDC00"));
+        assertEquals(List.of(Rule.BIDI_RULE_1, 0, 0x1F600), where("\uD83D\uDE00a"));
+        assertEquals(List.of(Rule.BIDI_RULE_3, 2, 0x1F600), where("\uD802\uDC00\uD83D\uDE00\uD802\uDE01"));
+    }
+
     /** Rules 3 and 6 judge the last character before any trailing NSM, and point at it. */
     @Test
     void anEndingRuleNamesTheLastCharacterThatIsNoMark() {

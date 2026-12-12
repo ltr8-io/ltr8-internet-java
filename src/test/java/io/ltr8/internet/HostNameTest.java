@@ -1,5 +1,7 @@
 package io.ltr8.internet;
 
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -68,6 +70,41 @@ class HostNameTest {
     @Test
     void aFullwidthSpellingIsRefused() {
         assertTrue(refused("\uFF45xample.com").contains("U+FF45"));
+    }
+
+    /**
+     * U+20BB7, two {@code char}s and four octets, before the fault: an index counts its own text's units. U+104A0, a
+     * digit, is read whole too.
+     */
+    @Test
+    void aRefusalAfterACharacterBeyondTheBmpIsIndexedInTheTextsOwnUnits() {
+        refusedAt("\uD842\uDFB7\u00DC.example", HostSyntaxException.Reason.CHARACTER_NOT_PERMITTED, 2, 4);
+        refusedAt("\uD842\uDFB7a-.example", HostSyntaxException.Reason.LABEL_HYPHEN, 3, 5);
+        refusedAt("\uD842\uDFB7.a_b", HostSyntaxException.Reason.LABEL_CHARACTER, 4, 6);
+        refusedAt("a\uD83D\uDE00.example", HostSyntaxException.Reason.CHARACTER_NOT_PERMITTED, 1, 1);
+        refusedAt("\uD842\uDFB7\uD842.example", HostSyntaxException.Reason.CHARACTER_NOT_PERMITTED, 2, -1);
+        refusedAt("a.\uD802\uDC00a", HostSyntaxException.Reason.BIDI_RULE, 2, 2);
+        refusedAt("\uD842\uDFB7.\uD801\uDCA0a", HostSyntaxException.Reason.LAST_LABEL_DIGIT, 3, 5);
+    }
+
+    /** {@code octetIndex} is -1 for a text holding a lone surrogate, which no octets encode. */
+    private static void refusedAt(String text, HostSyntaxException.Reason reason, int index, int octetIndex) {
+        HostNameRefusal<Object> refusal = (read, from, to, why, at) -> List.of(why, at);
+        assertEquals(List.of(reason, index), HostNameParser.ANY.parse(text, (read, from, to, idn) -> "read", refusal));
+        if (octetIndex >= 0) {
+            byte[] octets = text.getBytes(StandardCharsets.UTF_8);
+            assertEquals(List.of(reason, octetIndex), HostNameParser.ANY.parse(octets, 0, octets.length,
+                    (read, from, to, idn) -> "read", refusal));
+        }
+    }
+
+    @Test
+    void theValueFunctionCalledDirectlyJudgesItsRange() {
+        assertEquals("a.example", HostName.value().of("<A.example>", 1, 10, false).ascii());
+        assertEquals(BUCHER, HostName.value().of(BUCHER, 0, BUCHER.length(), true).unicode());
+        assertThrows(IllegalArgumentException.class, () -> HostName.value().of("a b", 0, 3, false));
+        assertThrows(IllegalArgumentException.class, () -> HostName.value().of("a.example", 0, 9, true));
+        assertThrows(IllegalArgumentException.class, () -> HostName.value().of(BUCHER, 0, BUCHER.length(), false));
     }
 
     @Test
