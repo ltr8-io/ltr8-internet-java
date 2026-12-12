@@ -144,6 +144,43 @@ class CallerFunctionsTest {
         assertEquals(Host.parse("[2001:db8::1]"), Host.parse(host, 0, host.length, HOST, HostRefusal.throwing()));
     }
 
+    /** The refusal stands after a character beyond US-ASCII, so that an index counted in characters is another. */
+    @Test
+    void aHostNamesRefusalOverOctetsIsIndexedInOctets() {
+        assertEquals(List.of(HostSyntaxException.Reason.LABEL_CHARACTER, 9), nameRefusal("b\u00FCcher.a_b", 0, 11));
+        assertEquals(List.of(HostSyntaxException.Reason.LABEL_CHARACTER, 11), nameRefusal("\u00E9b\u00FCcher.a_b", 2,
+                13));
+    }
+
+    @Test
+    void aReferencesRefusalOverOctetsIsIndexedInOctets() {
+        assertEquals(List.of(IriSyntaxException.Reason.CHARACTER, 9), referenceRefusal("b\u00FCcher/a b", 0, 11));
+        assertEquals(List.of(IriSyntaxException.Reason.CHARACTER, 11), referenceRefusal("\u00E9b\u00FCcher/a b", 2, 13));
+    }
+
+    /** The octet that would complete the sequence is in the array and outside the range, so it is not read. */
+    @Test
+    void aHostNamesRangeOfOctetsThatCutsASequenceIsRefusedWhereItBegins() {
+        assertEquals(List.of(HostSyntaxException.Reason.CHARACTER_NOT_PERMITTED, 1), nameRefusal("a\u00E9", 0, 2));
+    }
+
+    @Test
+    void aReferencesRangeOfOctetsThatCutsASequenceIsRefusedWhereItBegins() {
+        assertEquals(List.of(IriSyntaxException.Reason.NOT_UCSCHAR, 1), referenceRefusal("a\u00E9", 0, 2));
+    }
+
+    private static Object nameRefusal(String text, int from, int to) {
+        return HostNameParser.ANY.parse(text.getBytes(StandardCharsets.UTF_8), from, to,
+                (read, start, end, idn) -> "accepted", (read, start, end, reason, index) -> List.of(reason, index));
+    }
+
+    private static Object referenceRefusal(String text, int from, int to) {
+        return IriReferenceParser.IRI_REFERENCE.parse(text.getBytes(StandardCharsets.UTF_8), from, to,
+                (read, start, end, schemeEnd, userinfoEnd, hostFrom, hostTo, kind, portAt, pathFrom, queryAt,
+                        fragmentAt) -> "accepted",
+                (read, start, end, reason, index) -> List.of(reason, index));
+    }
+
     @Test
     void aRefusalOfTextAloneIsALambdaAndItsConstraintRefusalThrowsAsThrowingDoes() {
         HostNameRefusal<Object> name = (text, from, to, reason, index) -> reason;

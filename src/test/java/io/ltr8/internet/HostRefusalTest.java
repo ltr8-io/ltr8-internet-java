@@ -104,6 +104,19 @@ class HostRefusalTest {
         }
     }
 
+    /** A refusal function's caller hands the two back, so a pair no parse answers is a defect and is not worded. */
+    @Test
+    void aDetailIsOfTheRefusalAParseMakesAndOfNoOther() {
+        assertEquals(assertThrows(HostSyntaxException.class, () -> HostName.parse("a..b")).detail(),
+                HostSyntaxException.detail("a..b", 0, 4, Reason.EMPTY_LABEL, 2));
+        assertThrows(IllegalArgumentException.class,
+                () -> HostSyntaxException.detail("a..b", 0, 4, Reason.EMPTY_LABEL, 1));
+        assertThrows(IllegalArgumentException.class,
+                () -> HostSyntaxException.detail("a..b", 0, 4, Reason.LABEL_CHARACTER, 2));
+        assertThrows(IllegalArgumentException.class,
+                () -> HostSyntaxException.detail("a.b", 0, 3, Reason.EMPTY_LABEL, 2));
+    }
+
     @Test
     void theIdnaViolationIndexesTheULabel() {
         Idna.Violation violation = assertThrows(HostSyntaxException.class, () -> HostName.parse("x.xn--wca"))

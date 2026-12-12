@@ -207,12 +207,18 @@ Each is easy to break silently; the test that holds it is named.
   either and `AdmitOracleTest` fails: the two must admit exactly the same texts, and the scanner accepting what the
   reader refused is an `IllegalStateException`. Options are judged on the numbers (`Networks`), never on a built value.
 - One grammar per form: `Iri`'s IP literals read through `InternetAddress`.
-- Text is a `CharSequence` or a range of a `byte[]` read as UTF-8 (`Octets`). Every format reads it by `charAt`
-  within `[from, to)` and never calls `toString()`, `subSequence()`, `indexOf` or `substring` on it short of building
-  a value or a refusal, and a refusal's index is into the caller's sequence, in octets for octets; the unranged form
-  is the ranged one over `[0, length)`. The one exception is a host-name label beyond ASCII or an A-label, decoded to
-  a `String` for IDNA2008. `CharSequenceInputTest` holds it with a sequence that throws on a copy or an out-of-range
-  read.
+- Text is a `CharSequence`, read by `charAt` within `[from, to)` and never by `toString()`, `subSequence()`, `indexOf`
+  or `substring` short of building a value or a refusal, and a refusal's index is into the caller's sequence; the
+  unranged form is the ranged one over `[0, length)`. The one exception is a host-name label beyond ASCII or an
+  A-label, decoded to a `String` for IDNA2008. `CharSequenceInputTest`, and `HostPortAndUriTemplateInputTest` for a
+  host and port and a template, hold it with a sequence that throws on a copy or an out-of-range read.
+- Every format but a URI Template, which is parsed once and expanded many times, also reads a range of a `byte[]` as
+  UTF-8 (`Octets`), through the caller's functions. A refusal's index is then in octets
+  (`CallerFunctionsTest.aHostNamesRefusalOverOctetsIsIndexedInOctets`,
+  `aReferencesRefusalOverOctetsIsIndexedInOctets`, and `HubVectorsTest` over the suite), and a range that cuts a
+  sequence is refused where the sequence begins, the octets after the range not read
+  (`aHostNamesRangeOfOctetsThatCutsASequenceIsRefusedWhereItBegins`,
+  `aReferencesRangeOfOctetsThatCutsASequenceIsRefusedWhereItBegins`).
 - A hot read is sized for the JIT, which inlines a hot callee only under 325 bytes of bytecode: `MailboxParser.scan`
   keeps the host-name domain apart, and `Octets.string` the octets' decoding, and a `String` is searched by its own
   `indexOf` (`HostName.indexOf`, `plainLdh`). Time a change to one with each row in its own JVM against `main`'s
@@ -220,7 +226,8 @@ Each is easy to break silently; the test that holds it is named.
 - A parse given the library's own value function (`HostName.value()`, `Mailbox.value()`, `Iri.NEW`) recognises it
   by identity and builds the value it has judged. `HostName.value()` and `Mailbox.value()` called directly judge their
   range again, since a caller can hand them anything, so an equal lambda in their place judges twice; `Iri.of` trusts
-  its boundaries, as the record's constructor does.
+  its boundaries, as the record's constructor does. `NameParseAllocationTest` holds a host name's parse to one
+  judgement, and `MailboxCharSequenceTest.aParseJudgesTheMailboxOnce` a mailbox's.
 - A mailbox's language is the owner's ruling, never a fix: by default RFC 5321's, its domain `HostName`'s to judge
   and nothing else's, so a mailbox and a host name never disagree on a domain. `allowDotAtomDomain` is the pattern the
   default replaced, `LegacyMailboxPattern`, which `MailboxEquivalenceTest` holds it to; `allowInternationalized`

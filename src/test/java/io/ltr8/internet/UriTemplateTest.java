@@ -431,8 +431,25 @@ class UriTemplateTest {
         assertEquals("kept", out.toString());
         e = assertThrows(UriTemplateExpansionException.class, () -> UriTemplate.parse("{list:2}").expand(VARIABLES));
         assertEquals(1, e.index());
+        e = assertThrows(UriTemplateExpansionException.class, () -> UriTemplate.parse("{a:1,b:1}").expand(
+                Map.of("a", Value.of("x"), "b", Value.of(List.of("y")))));
+        assertEquals(5, e.index());
         assertEquals("", UriTemplate.parse("{empty_keys:1}").expand(VARIABLES));
         assertEquals("", UriTemplate.parse("{undef:1}").expand(VARIABLES));
+    }
+
+    @Test
+    void whatTheCallersFunctionThrowsLeavesWhatWasAppendedBeforeIt() {
+        StringBuilder out = new StringBuilder("kept");
+        IllegalStateException mine = new IllegalStateException();
+        assertSame(mine, assertThrows(IllegalStateException.class, () -> UriTemplate.parse("/a{/x,y}/b").expand(
+                name -> {
+                    if (name.equals("y")) {
+                        throw mine;
+                    }
+                    return Value.of("1");
+                }, out)));
+        assertEquals("kept/a/1", out.toString());
     }
 
     @Test

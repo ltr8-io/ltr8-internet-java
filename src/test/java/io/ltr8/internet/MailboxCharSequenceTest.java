@@ -2,6 +2,7 @@ package io.ltr8.internet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.CharBuffer;
 import java.util.List;
@@ -99,6 +100,24 @@ class MailboxCharSequenceTest {
         assertThrows(IndexOutOfBoundsException.class, () -> Mailbox.parse(guarded, 2, 1));
     }
 
+    /** An equal function in the library's place is handed a range it cannot trust, and judges it again. */
+    @Test
+    void aParseJudgesTheMailboxOnce() {
+        int[] reads = new int[1];
+        CharSequence counted = new Counted("ada@example.com", reads);
+        assertTrue(Mailbox.isValid(counted));
+        int once = reads[0];
+        reads[0] = 0;
+        Mailbox mailbox = Mailbox.parse(counted);
+        assertEquals(once, reads[0]);
+        reads[0] = 0;
+        assertEquals(mailbox, MailboxParser.SMTP.parse(counted, Mailbox.value(), MailboxRefusal.throwing()));
+        assertEquals(once, reads[0]);
+        reads[0] = 0;
+        assertEquals(mailbox, MailboxParser.SMTP.parse(counted, Mailbox.value()::of, MailboxRefusal.throwing()));
+        assertTrue(reads[0] > once);
+    }
+
     private static Outcome outcome(Supplier<Mailbox> call) {
         try {
             return new Outcome(call.get(), null, -1, null);
@@ -140,6 +159,31 @@ class MailboxCharSequenceTest {
                 throw new AssertionError("toString()");
             }
             return backing;
+        }
+    }
+
+    /** A sequence that counts in {@code reads} the characters read from it. */
+    private record Counted(String text, int[] reads) implements CharSequence {
+
+        @Override
+        public int length() {
+            return text.length();
+        }
+
+        @Override
+        public char charAt(int index) {
+            reads[0]++;
+            return text.charAt(index);
+        }
+
+        @Override
+        public CharSequence subSequence(int start, int end) {
+            return text.substring(start, end);
+        }
+
+        @Override
+        public String toString() {
+            return text;
         }
     }
 }
