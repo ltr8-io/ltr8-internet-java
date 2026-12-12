@@ -175,7 +175,8 @@ Each is easy to break silently; the test that holds it is named, or it says that
   (`IriTest.equalityIsTheText`, `HostTest.anIpv6AddressComparesByItsOctets`).
 - IDNA2008 maps nothing: `HostName` refuses what is not already a valid label and names the fix. UTS #46's mapping
   (and `java.net.IDN`, which is IDNA2003) are never used (`HostNameTest.uppercaseBeyondAsciiIsRefusedWithItsFix`,
-  `aFullwidthSpellingIsRefused`).
+  `aFullwidthSpellingIsRefused`). A rule of a label's places counts characters, not `char`s: the reserved hyphens are
+  its third and fourth (`ReservedHyphensTest`).
 - `Idna` reads `ltr8-unicode-identifier` through its public API alone, and no public signature here names one of its
   types, which keeps the dependency `implementation`
   (`PublicSurfaceTest.noPublicSignatureNamesATypeOfTheDependency`). `IdnaDerivationTest` holds the derivation to
@@ -206,7 +207,8 @@ Each is easy to break silently; the test that holds it is named, or it says that
   productions; `HostEquivalenceTest` and `IriEquivalenceTest` hold the host and reference judgements to
   `LegacyHostName` and `LegacyIriGrammar`, a throwing implementation of each kept as the oracle, message for message.
   An oracle sees no defect in what it shares with the code it judges: `LegacyHostName` has `HostName`'s own checks of
-  a U-label, which `HostRefusalTest` and the suite hold, and calls `Idna` and `Punycode`, which `IdnaDerivationTest`,
+  a U-label, which `HostRefusalTest` and the suite hold, but for the reserved hyphens, which it finds by a pattern
+  and `ReservedHyphensTest` holds to stated answers; and it calls `Idna` and `Punycode`, which `IdnaDerivationTest`,
   `BidiRuleTest` and `PunycodeTest` hold to stated answers, and `LegacyIriGrammar` has `IriGrammar`'s `ucschar` and
   `iprivate`, which `IriTest.everyCharacterBeyondAsciiIsJudgedByRfc3987sRanges` holds to the ABNF's ranges.
 - An address, a network and an EUI are read twice over: an admit-only reader (`AddressGrammar.admitIpv4`,

@@ -61,8 +61,8 @@ public final class HostSyntaxException extends IllegalArgumentException {
 
         /**
          * A label that is not an A-label has hyphens in its third and fourth places (RFC 5890 §2.3.1, RFC 5891
-         * §4.2.3.1); the index is the first of them, or the label's first character where it is written as an
-         * A-label.
+         * §4.2.3.1), counted in characters; the index is the first of them, or the label's first character where it
+         * is written as an A-label.
          */
         RESERVED_HYPHENS,
 

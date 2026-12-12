@@ -511,8 +511,10 @@ public final class HostName implements Host {
         if (!Unicode.nfc(label).equals(label)) {
             return new Problem(Reason.NOT_NFC, 0, "is not in Normalization Form C");
         }
-        if (label.length() >= 4 && label.charAt(2) == '-' && label.charAt(3) == '-') {
-            return new Problem(Reason.RESERVED_HYPHENS, 2, "has hyphens in its third and fourth places (RFC 5891 "
+        // The RFC counts characters, and one beyond the BMP is two chars, so the third need not be at index 2.
+        int third = label.length() < 4 ? label.length() : label.offsetByCodePoints(0, 2);
+        if (label.startsWith("--", third)) {
+            return new Problem(Reason.RESERVED_HYPHENS, third, "has hyphens in its third and fourth places (RFC 5891 "
                     + "§4.2.3.1)");
         }
         if (label.charAt(0) == '-' || label.charAt(label.length() - 1) == '-') {

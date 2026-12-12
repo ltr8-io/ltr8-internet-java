@@ -8,12 +8,16 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 /**
  * {@link HostName#parse} and {@link Host#parse} written to throw at each rule rather than answer a refusal as a value:
  * the oracle {@link HostEquivalenceTest} holds the judgement to.
  */
 final class LegacyHostName {
+
+    /** A pattern's {@code .} is a character, where the judgement finds the third one's index itself. */
+    private static final Pattern RESERVED_HYPHENS = Pattern.compile("..--.*", Pattern.DOTALL);
 
     private LegacyHostName() {
     }
@@ -181,7 +185,7 @@ final class LegacyHostName {
         if (!Unicode.nfc(label).equals(label)) {
             return "is not in Normalization Form C";
         }
-        if (label.length() >= 4 && label.charAt(2) == '-' && label.charAt(3) == '-') {
+        if (RESERVED_HYPHENS.matcher(label).matches()) {
             return "has hyphens in its third and fourth places (RFC 5891 \u00A74.2.3.1)";
         }
         if (label.charAt(0) == '-' || label.charAt(label.length() - 1) == '-') {
