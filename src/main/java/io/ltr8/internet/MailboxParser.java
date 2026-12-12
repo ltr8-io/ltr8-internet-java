@@ -85,12 +85,15 @@ public final class MailboxParser {
         return read(text, from, to, PRESENT, Answer.empty());
     }
 
-    /** Whether {@code text} is a mailbox under the options; allocates nothing. */
+    /** Whether {@code text} is a mailbox under the options; allocates nothing but for an internationalized host name. */
     public boolean isValid(CharSequence text) {
         return isValid(text, 0, AddressGrammar.length(text));
     }
 
-    /** Whether {@code text} over {@code [from, to)} is a mailbox under the options; allocates nothing. */
+    /**
+     * Whether {@code text} over {@code [from, to)} is a mailbox under the options; allocates nothing but for an
+     * internationalized host name.
+     */
     public boolean isValid(CharSequence text, int from, int to) {
         return read(text, from, to, ADMITTED, Answer.REFUSED);
     }

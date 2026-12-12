@@ -46,7 +46,7 @@ public sealed interface Host permits HostName, Host.Address {
         return HostGrammar.read(text, 0, AddressGrammar.length(text), HostValues.PRESENT, Answer.empty());
     }
 
-    /** Whether {@code text} is a host; allocates nothing. */
+    /** Whether {@code text} is a host; allocates nothing for an address or a name of letters, digits and hyphens. */
     static boolean isValid(CharSequence text) {
         return HostGrammar.read(text, 0, AddressGrammar.length(text), HostValues.ADMITTED, Answer.REFUSED);
     }

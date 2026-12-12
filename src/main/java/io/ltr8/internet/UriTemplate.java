@@ -273,9 +273,9 @@ public final class UriTemplate {
 
         /**
          * An associative array, its pairs in {@code pairs}' order, which is the order they expand in. A pair with a
-         * null value is undefined and is left out (§2.4.2).
+         * null value is undefined and is left out (§2.4.2), whatever its name.
          *
-         * @throws NullPointerException if {@code pairs} or a name is null
+         * @throws NullPointerException if {@code pairs} is null, or the name of a pair whose value is not null
          */
         static Value of(SequencedMap<String, String> pairs) {
             return new Pairs(pairs);

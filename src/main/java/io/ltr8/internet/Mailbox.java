@@ -70,12 +70,12 @@ public final class Mailbox {
         return MailboxParser.SMTP.tryParse(text, from, to);
     }
 
-    /** Whether {@code text} is a mailbox; allocates nothing. */
+    /** Whether {@code text} is a mailbox; allocates nothing but for a domain with an A-label. */
     public static boolean isValid(CharSequence text) {
         return MailboxParser.SMTP.isValid(text);
     }
 
-    /** Whether {@code text} over {@code [from, to)} is a mailbox; allocates nothing. */
+    /** Whether {@code text} over {@code [from, to)} is a mailbox; allocates nothing but for a domain with an A-label. */
     public static boolean isValid(CharSequence text, int from, int to) {
         return MailboxParser.SMTP.isValid(text, from, to);
     }

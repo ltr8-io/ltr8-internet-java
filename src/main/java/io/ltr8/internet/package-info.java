@@ -21,7 +21,10 @@
  *   <li>{@link io.ltr8.internet.HostPort} -- a host and an optional port, RFC 3986's {@code host [":" port]} with
  *       the host a {@link io.ltr8.internet.Host}, and {@link io.ltr8.internet.HostPortParser}, which may require a
  *       port or bound it.</li>
- *   <li>{@link io.ltr8.internet.Mailbox} -- RFC 5322's {@code addr-spec} with each side its {@code dot-atom-text}.</li>
+ *   <li>{@link io.ltr8.internet.Mailbox} -- RFC 5321's {@code Mailbox} with a {@code Dot-string} local part, its domain
+ *       a {@link io.ltr8.internet.HostName} written in ASCII, and {@link io.ltr8.internet.MailboxParser}, which may
+ *       admit any {@code dot-atom-text} as the domain, as RFC 5322's {@code addr-spec} does, and RFC 6531's characters
+ *       beyond US-ASCII.</li>
  *   <li>{@link io.ltr8.internet.UriTemplate} -- RFC 6570's URI Templates, read at every level and expanded, and
  *       {@link io.ltr8.internet.UriTemplateParser}, which may refuse a template above a level.</li>
  * </ul>
