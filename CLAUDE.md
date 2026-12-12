@@ -46,6 +46,7 @@ trailer naming the original, and an issue or pull request such a message names i
 ## Build
 
 ```
+scripts/fetch-suite.sh           # the conformance suite at the hub commit SUITE_PIN names, into .suite/
 ./gradlew build                  # compiles, generates the Javadoc (doclint) and runs the tests
 ./gradlew test --tests "io.ltr8.internet.<a test class>"
 ./gradlew publishToMavenLocal    # unsigned, and needs no key
@@ -60,13 +61,14 @@ JDKs on the development machine are installed with SDKMAN, one directory a versi
 
 The module is `io.ltr8.internet`, and exports the one package of that name.
 
-The tests include the hub's conformance suite, which `HubVectorsTest` reads, through `HubSuite`, from the hub's
-`conformance/cases/`: the directory `LTR8_HUB_INTERNET` (or the system property `ltr8.hub.internet`) names, else the
-sibling checkout `../ltr8-internet`, its working tree as it stands. Without either the suite's tests abort, and the run
-reads green, unless `LTR8_REQUIRE_HUB_VECTORS` is set, which makes a missing suite fail. CI checks the hub out at the
-commit its workflow pins and sets both, so CI runs every case; moving the pin is a change like any other. `HubSuite`
-parses the suite with `Json`, a strict JSON reader in the test sources, since the JDK has none and JUnit stays the
-tests' one dependency. A local run that has to count is run with the hub at the pin and `LTR8_REQUIRE_HUB_VECTORS` set.
+The tests include the project's conformance suite, which `HubVectorsTest` reads through `HubSuite` from
+`.suite/cases/`: the hub's `conformance/cases/` at the commit `SUITE_PIN` names, whose `README.md` is the contract the
+reader is written to. `scripts/fetch-suite.sh` fetches it, from the sibling `../ltr8-internet` when that holds the
+commit and otherwise from GitHub, replaces a `.suite/` at another commit and leaves one at the pin alone. CI runs it
+before the build. Without `.suite/`, or with `.suite/PIN` other than `SUITE_PIN`, the reader fails and says to run the
+script; it never skips. `.suite/` is ignored by git and is in no jar. The reader parses the suite with `Json`, a strict
+JSON reader in the test sources, since the JDK has none and JUnit stays the tests' one dependency. Moving the pin is a
+change of its own, from a hub issue, and the report gives the count of cases run.
 
 What a parse allocates is measured in the interpreter by `./gradlew parseAllocation`, which runs the
 `*ParseAllocationTest` classes under `-Xint`; `test` excludes them and depends on it, so `build` runs both.
