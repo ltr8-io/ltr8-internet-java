@@ -164,8 +164,12 @@ Each is easy to break silently; the test that holds it is named.
 
 - The port passes the hub's conformance suite, every case, skipping none: it declares no capability lacking
   (`HubVectorsTest`, through `HubSuite`). A failing case is a defect of the port or of the case, and either is a hub
-  issue; neither the reader nor the case is bent to pass. A case is judged through each entry point the port gives its
-  format, the static reads and the configured parser's, whole and over a range of a larger text.
+  issue; neither the reader nor the case is bent to pass. A case is judged through each entry point the port has that
+  reads its format: the static reads and the parser's, of a `String`, another `CharSequence` and a range of one; and
+  the reads that take the caller's functions and the readers bound to them, of each of those and of a `byte[]`, whole
+  and over a range, with functions that build the value or throw and with ones that answer what they are handed. Where an
+  entry point cannot be asked a case, the reader says why beside the format: a text holding a lone surrogate has no
+  octets, and `expand` into an `Iri` judges what no case states. A new entry point joins the reader with its change.
 - `Iri` rewrites nothing: no resolution, normalisation, case folding or percent-decoding; callers compare as written.
   A value type is equal by its value instead -- `HostName` by name in either label form and `Host.Address` by octets
   (`IriTest.equalityIsTheText`, `HostTest.anIpv6AddressComparesByItsOctets`).

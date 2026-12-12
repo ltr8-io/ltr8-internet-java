@@ -3,11 +3,11 @@ package io.ltr8.internet;
 import io.ltr8.internet.HubSuite.Case;
 import io.ltr8.internet.HubSuite.Format;
 import java.math.BigInteger;
-import java.nio.charset.StandardCharsets;
 import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HexFormat;
@@ -20,14 +20,26 @@ import java.util.Optional;
 import java.util.SequencedMap;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.IntUnaryOperator;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
 
 /**
- * The hub's conformance suite ({@code ltr8-internet/conformance/cases/}), every case judged through each entry point
- * the module gives its format: the static reads and the configured parser's, whole and, where the format has one,
- * over a range of a larger text. A constraint is the option's name upper-cased, as the module's constants name it.
+ * The hub's conformance suite, every case judged through each entry point the port has that reads its format:
+ *
+ * <ul>
+ *   <li>the static reads and the parser's, of the case's options and, where it sets none, of the constant parser:
+ *       {@code parse}, {@code tryParse} and {@code isValid}, of a {@code String}, of another {@link CharSequence} and
+ *       of a range of a larger text;</li>
+ *   <li>the {@code parse} that takes the caller's functions, and the reader they are bound to, each of those and of a
+ *       {@code byte[]}, whole and over a range: once with functions that build the value and the format's
+ *       {@code throwing()}, and once with functions that answer what they are handed and throw nothing.</li>
+ * </ul>
+ *
+ * <p>What an entry point cannot be asked is said where its format is read: {@link Reads} for octets, and
+ * {@link #host}, {@link #reference}, {@link #template}, {@link #network}, {@link #punycode} and {@link #expansion}. A
+ * constraint is the option's name upper-cased, as the port's constants name it.
  */
 class HubVectorsTest {
 
@@ -120,17 +132,106 @@ class HubVectorsTest {
     }
 
     /** The entry points of one case's format, and how its value is seen, written and judged by the options. */
-    private record Reader(List<Raising> raising, List<Quiet> quiet, List<Test> tests, Function<Object, Object> value,
-            Function<Object, String> writer, Function<Object, Optional<? extends Enum<?>>> violation) {
+    private record Reader(Reads reads, Function<Object, Object> value, Function<Object, String> writer,
+            Function<Object, Optional<? extends Enum<?>>> violation) {
     }
 
-    private record Raising(String name, Supplier<Object> call, int offset) {
+    private interface Whole {
+        Object read(CharSequence text);
     }
 
-    private record Quiet(String name, Supplier<Optional<?>> call) {
+    private interface Ranged {
+        Object read(CharSequence text, int from, int to);
     }
 
-    private record Test(String name, Supplier<Boolean> call) {
+    private interface RangedOctets {
+        Object read(byte[] text, int from, int to);
+    }
+
+    /** One read of the case's text, and the code-point index into that text of an index the read answers. */
+    private record Read(String name, Supplier<Object> call, IntUnaryOperator codePoints) {
+    }
+
+    /** What the caller's own functions answer: the value they are handed, as the suite writes it. */
+    private record Seen(Object value) {
+    }
+
+    /** A refusal of the text, thrown or answered by the caller's own function. */
+    private record Refused(String reason, int index) {
+    }
+
+    /** A refusal by an option, thrown with the value refused or answered by the caller's own function without it. */
+    private record Constrained(String constraint, Object value) {
+    }
+
+    /**
+     * The reads of one case's text, each entry point given the text in every form it takes.
+     *
+     * <p>A text holding a lone surrogate is asked of no read of octets, as the case format says: no UTF-8 encodes it,
+     * and {@code getBytes} would give the octets of another text.
+     */
+    private static final class Reads {
+
+        private final String text;
+        private final String buffer;
+        private final int from = BEFORE.length();
+        private final int to;
+        private final byte[] octets;
+        private final byte[] octetBuffer;
+        final List<Read> parses = new ArrayList<>();
+        final List<Read> tries = new ArrayList<>();
+        final List<Read> tests = new ArrayList<>();
+
+        Reads(String text) {
+            this.text = text;
+            this.buffer = BEFORE + text + AFTER;
+            this.to = from + text.length();
+            boolean encodes = StandardCharsets.UTF_8.newEncoder().canEncode(text);
+            this.octets = encodes ? text.getBytes(StandardCharsets.UTF_8) : null;
+            this.octetBuffer = encodes ? buffer.getBytes(StandardCharsets.UTF_8) : null;
+        }
+
+        /** The three reads of a type or a parser, its ranged forms null where it has none. */
+        void three(String name, Whole parse, Ranged parseRange, Whole tryParse, Ranged tryRange, Whole isValid,
+                Ranged isValidRange) {
+            characters(parses, name + " parse", parse, parseRange);
+            characters(tries, name + " tryParse", tryParse, tryRange);
+            characters(tests, name + " isValid", isValid, isValidRange);
+        }
+
+        /** The {@code parse} that takes two functions, or a reader's {@code read} with the two bound to it. */
+        void functions(String name, Whole read, Ranged range, RangedOctets octetRange) {
+            characters(parses, name, read, range);
+            if (octets != null) {
+                parses.add(new Read(name + " of octets", () -> octetRange.read(octets, 0, octets.length),
+                        this::ofOctet));
+                // What stands about the text is ASCII, so an index there is the same in octets.
+                parses.add(new Read(name + " of octets, ranged",
+                        () -> octetRange.read(octetBuffer, from, from + octets.length), i -> ofOctet(i - from)));
+            }
+        }
+
+        private void characters(List<Read> reads, String name, Whole whole, Ranged range) {
+            reads.add(new Read(name, () -> whole.read(text), i -> Case.codePoints(text, i)));
+            reads.add(new Read(name + " of a StringBuilder", () -> whole.read(new StringBuilder(text)),
+                    i -> Case.codePoints(text, i)));
+            if (range != null) {
+                reads.add(new Read(name + ", ranged", () -> range.read(buffer, from, to),
+                        i -> Case.codePoints(text, i - from)));
+            }
+        }
+
+        /** As {@link Case#codePoints}, of an index into the text's octets, and raising as it does. */
+        private int ofOctet(int index) {
+            if (index < 0 || index > octets.length) {
+                throw new IllegalArgumentException("the index " + index + " is outside a text of " + octets.length
+                        + " octets");
+            }
+            if (index < octets.length && (octets[index] & 0xC0) == 0x80) {
+                throw new IllegalArgumentException("the octet index " + index + " is inside a character");
+            }
+            return (int) new String(octets, 0, index, StandardCharsets.UTF_8).codePoints().count();
+        }
     }
 
     private static List<String> judge(Case c) {
@@ -150,12 +251,9 @@ class HubVectorsTest {
         }
         // A case refusing its options has no text, and its reader is built only to be refused.
         String text = c.input() == null ? "" : c.input();
-        String buffer = BEFORE + text + AFTER;
-        int from = BEFORE.length();
-        int to = from + text.length();
         Reader reader;
         try {
-            reader = reader(c, text, buffer, from, to);
+            reader = reader(c, new Reads(text));
         } catch (IllegalArgumentException e) {
             return c.refused() != null && c.refused().options() ? List.of()
                     : List.of("building the parser was refused: " + e.getMessage());
@@ -166,13 +264,13 @@ class HubVectorsTest {
             return List.of("the parser was built, and the case refuses its options");
         }
         Object read = null;
-        for (Raising raising : reader.raising()) {
-            Object value = raise(raising, c, text, reader, differences);
+        for (Read parse : reader.reads().parses) {
+            Object value = parse(parse, c, reader, differences);
             read = read == null ? value : read;
         }
         boolean accepts = c.accepted() != null;
-        for (Quiet quiet : reader.quiet()) {
-            Optional<?> answered = quiet.call().get();
+        for (Read quiet : reader.reads().tries) {
+            Optional<?> answered = (Optional<?>) quiet.call().get();
             if (answered.isPresent() != accepts) {
                 differences.add(quiet.name() + (accepts ? " refused" : " accepted") + ", expected " + answer(c));
             } else if (accepts && !Objects.equals(reader.value().apply(answered.get()), c.accepted())) {
@@ -180,8 +278,8 @@ class HubVectorsTest {
                         reader.value().apply(answered.get())));
             }
         }
-        for (Test test : reader.tests()) {
-            if (test.call().get() != accepts) {
+        for (Read test : reader.reads().tests) {
+            if ((Boolean) test.call().get() != accepts) {
                 differences.add(test.name() + " answered " + !accepts);
             }
         }
@@ -201,84 +299,65 @@ class HubVectorsTest {
         return differences;
     }
 
-    /** The value one raising entry point reads, or null where it refused, each answer held to the case. */
-    private static Object raise(Raising raising, Case c, String text, Reader reader, List<String> differences) {
-        String name = raising.name();
-        Object value;
+    /**
+     * The value one parse reads, its answer held to the case: null where it refused the text, and where the caller's
+     * own functions answered, which build none.
+     */
+    private static Object parse(Read read, Case c, Reader reader, List<String> differences) {
+        String name = read.name();
+        Object answered;
         try {
-            value = raising.call().get();
-        } catch (IllegalArgumentException e) {
-            String constraint = constraint(e);
-            if (constraint != null) {
-                if (c.refused() == null || !constraint.equals(constant(c.refused().constraint()))) {
-                    differences.add(name + " refused the constraint " + constraint + ", expected " + answer(c));
-                }
-                // The value a constraint refused is still read, for violation() to judge.
-                return constrained(e);
-            }
-            Syntax syntax = syntax(e);
-            if (syntax == null) {
+            answered = read.call().get();
+        } catch (RuntimeException e) {
+            answered = refusal(e);
+            if (answered == null) {
                 differences.add(name + " raised " + e + ", expected " + answer(c));
                 return null;
             }
-            Integer index = syntax.index() < 0 ? null : Case.codePoints(text, syntax.index() - raising.offset());
-            if (c.refused() == null || !syntax.reason().equals(c.refused().reason())
+        }
+        if (answered instanceof Constrained(String constraint, Object value)) {
+            if (c.refused() == null || !constraint.equals(constant(c.refused().constraint()))) {
+                differences.add(name + " refused the constraint " + constraint + ", expected " + answer(c));
+            }
+            // The value a constraint refused is still read, for violation() to judge.
+            return value;
+        }
+        if (answered instanceof Refused(String reason, int at)) {
+            Integer index = at < 0 ? null : read.codePoints().applyAsInt(at);
+            if (c.refused() == null || !reason.equals(c.refused().reason())
                     || !Objects.equals(index, c.refused().index())) {
-                differences.add(name + " refused " + syntax.reason() + (index == null ? "" : " at " + index)
+                differences.add(name + " refused " + reason + (index == null ? "" : " at " + index)
                         + ", expected " + answer(c));
             }
             return null;
-        } catch (RuntimeException e) {
-            differences.add(name + " raised " + e + ", expected " + answer(c));
-            return null;
         }
+        Object value = answered instanceof Seen(Object seen) ? seen : reader.value().apply(answered);
         if (c.accepted() == null) {
-            differences.add(name + " accepted " + reader.value().apply(value) + ", expected " + answer(c));
-        } else if (!Objects.equals(reader.value().apply(value), c.accepted())) {
-            differences.add(HubSuite.differs(name + " read", c.accepted(), reader.value().apply(value)));
+            differences.add(name + " accepted " + value + ", expected " + answer(c));
+        } else if (!Objects.equals(value, c.accepted())) {
+            differences.add(HubSuite.differs(name + " read", c.accepted(), value));
         }
-        return value;
+        return answered instanceof Seen ? null : answered;
     }
 
-    private record Syntax(String reason, int index) {
-    }
-
-    private static Syntax syntax(RuntimeException e) {
+    /** A refusal the library threw, or null where what was thrown is none. */
+    private static Object refusal(RuntimeException e) {
         return switch (e) {
-            case InternetAddressSyntaxException x -> new Syntax(x.reason().name(), x.index());
-            case CidrSyntaxException x -> new Syntax(x.reason().name(), x.index());
-            case MacAddressSyntaxException x -> new Syntax(x.reason().name(), x.index());
-            case HostSyntaxException x -> new Syntax(x.reason().name(), x.index());
-            case MailboxSyntaxException x -> new Syntax(x.reason().name(), x.index());
-            case IriSyntaxException x -> new Syntax(x.reason().name(), x.index());
-            case UriTemplateSyntaxException x -> new Syntax(x.reason().name(), x.index());
-            case HostPortSyntaxException x -> new Syntax(x.reason().name(), x.index());
+            case InternetAddressSyntaxException x -> new Refused(x.reason().name(), x.index());
+            case CidrSyntaxException x -> new Refused(x.reason().name(), x.index());
+            case MacAddressSyntaxException x -> new Refused(x.reason().name(), x.index());
+            case HostSyntaxException x -> new Refused(x.reason().name(), x.index());
+            case MailboxSyntaxException x -> new Refused(x.reason().name(), x.index());
+            case IriSyntaxException x -> new Refused(x.reason().name(), x.index());
+            case UriTemplateSyntaxException x -> new Refused(x.reason().name(), x.index());
+            case HostPortSyntaxException x -> new Refused(x.reason().name(), x.index());
+            case InternetAddressConstraintException x -> new Constrained(x.constraint().name(), x.address());
+            case CidrConstraintException x -> new Constrained(x.constraint().name(), x.network());
+            case HostNameConstraintException x -> new Constrained(x.constraint().name(), x.hostName());
+            case IriConstraintException x -> new Constrained(x.constraint().name(), x.iri());
+            case UriTemplateConstraintException x -> new Constrained(x.constraint().name(), x.template());
+            case HostPortConstraintException x -> new Constrained(x.constraint().name(), x.hostPort());
             default -> null;
-        };
-    }
-
-    private static String constraint(RuntimeException e) {
-        Enum<?> broken = switch (e) {
-            case InternetAddressConstraintException x -> x.constraint();
-            case CidrConstraintException x -> x.constraint();
-            case HostNameConstraintException x -> x.constraint();
-            case IriConstraintException x -> x.constraint();
-            case UriTemplateConstraintException x -> x.constraint();
-            case HostPortConstraintException x -> x.constraint();
-            default -> null;
-        };
-        return broken == null ? null : broken.name();
-    }
-
-    private static Object constrained(RuntimeException e) {
-        return switch (e) {
-            case InternetAddressConstraintException x -> x.address();
-            case CidrConstraintException x -> x.network();
-            case HostNameConstraintException x -> x.hostName();
-            case IriConstraintException x -> x.iri();
-            case UriTemplateConstraintException x -> x.template();
-            case HostPortConstraintException x -> x.hostPort();
-            default -> throw new IllegalStateException(e);
         };
     }
 
@@ -286,25 +365,32 @@ class HubVectorsTest {
         return c.accepted() != null ? "the value " + c.accepted() : HubSuite.expected(c.refused());
     }
 
-    private static Reader reader(Case c, String text, String buffer, int from, int to) {
+    private static Reader reader(Case c, Reads reads) {
         return switch (c.format()) {
-            case "ipv4", "ipv6" -> address(c, text, buffer, from, to);
-            case "cidr4", "cidr6", "cidr4-network", "cidr6-network" -> network(c, text, buffer, from, to);
-            case "eui48", "eui64" -> eui(c, text, buffer, from, to);
-            case "host-name" -> hostName(c, text);
-            case "host" -> new Reader(List.of(new Raising("Host.parse", () -> Host.parse(text), 0)),
-                    List.of(new Quiet("Host.tryParse", () -> Host.tryParse(text))),
-                    List.of(new Test("Host.isValid", () -> Host.isValid(text))),
-                    HubVectorsTest::hostValue, v -> ((Host) v).text(), null);
-            case "mailbox" -> mailbox(c, text, buffer, from, to);
-            case "uri-template" -> template(c, text, buffer, from, to);
-            case "host-port" -> hostPort(c, text, buffer, from, to);
-            default -> reference(c, text);
+            case "ipv4", "ipv6" -> address(c, reads);
+            case "cidr4", "cidr6" -> network(c, reads);
+            case "cidr4-network", "cidr6-network" -> networkParser(c, reads);
+            case "eui48", "eui64" -> eui(c, reads);
+            case "host-name" -> hostName(c, reads);
+            case "host" -> host(reads);
+            case "mailbox" -> mailbox(c, reads);
+            case "uri-template" -> template(c, reads);
+            case "host-port" -> hostPort(c, reads);
+            default -> reference(c, reads);
         };
     }
 
+    /** The parser of the case's options, and the port's constant beside it where the case sets none. */
+    private static <P> Map<String, P> parsers(Case c, P built, String name, P constant) {
+        Map<String, P> parsers = new LinkedHashMap<>(Map.of("parser", built));
+        if (c.options() == null) {
+            parsers.put(name, constant);
+        }
+        return parsers;
+    }
+
     @SuppressWarnings({"unchecked", "rawtypes"}) // a network of the other family is passed, for build() to refuse
-    private static Reader address(Case c, String text, String buffer, int from, int to) {
+    private static Reader address(Case c, Reads reads) {
         boolean four = c.format().equals("ipv4");
         InternetAddressParser.Builder builder = four ? InternetAddress.ipv4Parser() : InternetAddress.ipv6Parser();
         if (c.option("within") != null) {
@@ -313,65 +399,109 @@ class HubVectorsTest {
         if (c.option("excluding") != null) {
             builder.excluding(networks(c.option("excluding")));
         }
-        InternetAddressParser<InetAddress, ?> parser = builder.build();
-        List<Raising> raising = new ArrayList<>(List.of(new Raising("parser.parse", () -> parser.parse(text), 0),
-                new Raising("parser.parse(from, to)", () -> parser.parse(buffer, from, to), from)));
-        List<Quiet> quiet = new ArrayList<>(List.of(new Quiet("parser.tryParse", () -> parser.tryParse(text)),
-                new Quiet("parser.tryParse(from, to)", () -> parser.tryParse(buffer, from, to))));
-        List<Test> tests = new ArrayList<>(List.of(new Test("parser.isValid", () -> parser.isValid(text)),
-                new Test("parser.isValid(from, to)", () -> parser.isValid(buffer, from, to))));
-        if (c.options() == null) {
-            InternetAddressParser<?, ?> plain = four ? InternetAddressParser.IPV4 : InternetAddressParser.IPV6;
-            raising.add(new Raising("IPV" + (four ? 4 : 6) + ".parse", () -> plain.parse(text), 0));
-            if (four) {
-                raising.add(new Raising("parseIpv4", () -> InternetAddress.parseIpv4(text), 0));
-                raising.add(new Raising("parseIpv4(from, to)", () -> InternetAddress.parseIpv4(buffer, from, to), from));
-                quiet.add(new Quiet("tryParseIpv4", () -> InternetAddress.tryParseIpv4(text)));
-                quiet.add(new Quiet("tryParseIpv4(from, to)", () -> InternetAddress.tryParseIpv4(buffer, from, to)));
-                tests.add(new Test("isIpv4", () -> InternetAddress.isIpv4(text)));
-                tests.add(new Test("isIpv4(from, to)", () -> InternetAddress.isIpv4(buffer, from, to)));
-            } else {
-                raising.add(new Raising("parseIpv6", () -> InternetAddress.parseIpv6(text), 0));
-                raising.add(new Raising("parseIpv6(from, to)", () -> InternetAddress.parseIpv6(buffer, from, to), from));
-                quiet.add(new Quiet("tryParseIpv6", () -> InternetAddress.tryParseIpv6(text)));
-                quiet.add(new Quiet("tryParseIpv6(from, to)", () -> InternetAddress.tryParseIpv6(buffer, from, to)));
-                tests.add(new Test("isIpv6", () -> InternetAddress.isIpv6(text)));
-                tests.add(new Test("isIpv6(from, to)", () -> InternetAddress.isIpv6(buffer, from, to)));
-            }
+        InternetAddressParser<InetAddress, ?> built = builder.build();
+        parsers(c, built, four ? "IPV4" : "IPV6", four ? InternetAddressParser.IPV4 : InternetAddressParser.IPV6)
+                .forEach((name, parser) -> {
+                    reads.three(name, parser::parse, parser::parse, parser::tryParse, parser::tryParse,
+                            parser::isValid, parser::isValid);
+                    if (four) {
+                        functions(reads, name, parser, InternetAddress::inet4Address, Inet4AddressRefusal.throwing());
+                        functions(reads, name + " own", parser, address -> new Seen(hex(address, 4)), OWN_IPV4);
+                    } else {
+                        functions(reads, name, parser, InternetAddress::inet6Address, Inet6AddressRefusal.throwing());
+                        functions(reads, name + " own", parser,
+                                (high, low) -> new Seen(hex(high, 8) + hex(low, 8)), OWN_IPV6);
+                    }
+                });
+        if (c.options() == null && four) {
+            reads.three("InternetAddress IPv4", InternetAddress::parseIpv4, InternetAddress::parseIpv4,
+                    InternetAddress::tryParseIpv4, InternetAddress::tryParseIpv4, InternetAddress::isIpv4,
+                    InternetAddress::isIpv4);
+        } else if (c.options() == null) {
+            reads.three("InternetAddress IPv6", InternetAddress::parseIpv6, InternetAddress::parseIpv6,
+                    InternetAddress::tryParseIpv6, InternetAddress::tryParseIpv6, InternetAddress::isIpv6,
+                    InternetAddress::isIpv6);
         }
-        return new Reader(raising, quiet, tests, v -> hex(((InetAddress) v).getAddress()), HubVectorsTest::addressText,
-                v -> parser.violation((InetAddress) v));
+        return new Reader(reads, v -> hex(((InetAddress) v).getAddress()), HubVectorsTest::addressText,
+                v -> built.violation((InetAddress) v));
+    }
+
+    private static final Inet4AddressRefusal<Object> OWN_IPV4 = new Inet4AddressRefusal<>() {
+        @Override
+        public Object syntax(CharSequence text, int from, int to, InternetAddressSyntaxException.Reason reason,
+                int index) {
+            return new Refused(reason.name(), index);
+        }
+
+        @Override
+        public Object constraint(CharSequence text, int from, int to,
+                InternetAddressConstraintException.Constraint constraint, int address) {
+            return new Constrained(constraint.name(), null);
+        }
+    };
+
+    private static final Inet6AddressRefusal<Object> OWN_IPV6 = new Inet6AddressRefusal<>() {
+        @Override
+        public Object syntax(CharSequence text, int from, int to, InternetAddressSyntaxException.Reason reason,
+                int index) {
+            return new Refused(reason.name(), index);
+        }
+
+        @Override
+        public Object constraint(CharSequence text, int from, int to,
+                InternetAddressConstraintException.Constraint constraint, long high, long low) {
+            return new Constrained(constraint.name(), null);
+        }
+    };
+
+    private static <T> void functions(Reads reads, String name, InternetAddressParser<?, ?> parser,
+            Inet4AddressValue<T> value, Inet4AddressRefusal<T> refusal) {
+        reads.functions(name + " parse(value, refusal)", t -> parser.parse(t, value, refusal),
+                (t, from, to) -> parser.parse(t, from, to, value, refusal),
+                (t, from, to) -> parser.parse(t, from, to, value, refusal));
+        InternetAddressReader<T> reader = parser.reader(value, refusal);
+        reads.functions(name + " reader", reader::read, reader::read, reader::read);
+    }
+
+    private static <T> void functions(Reads reads, String name, InternetAddressParser<?, ?> parser,
+            Inet6AddressValue<T> value, Inet6AddressRefusal<T> refusal) {
+        reads.functions(name + " parse(value, refusal)", t -> parser.parse(t, value, refusal),
+                (t, from, to) -> parser.parse(t, from, to, value, refusal),
+                (t, from, to) -> parser.parse(t, from, to, value, refusal));
+        InternetAddressReader<T> reader = parser.reader(value, refusal);
+        reads.functions(name + " reader", reader::read, reader::read, reader::read);
+    }
+
+    private static Object networkValue(Object network) {
+        CidrNetwork n = (CidrNetwork) network;
+        return networkValue(hex(n.prefix()), n.prefixLength());
+    }
+
+    private static Object networkValue(String address, int prefixLength) {
+        return Map.of("address", address, "prefix_length", BigInteger.valueOf(prefixLength));
+    }
+
+    /**
+     * A network's text with host bits admitted, which the value types' statics read. {@link CidrNetworkParser}, which
+     * alone takes octets and the caller's functions, holds every network to zero host bits as well, and is asked the
+     * formats that state that rule ({@link #networkParser}).
+     */
+    private static Reader network(Case c, Reads reads) {
+        if (c.format().equals("cidr4")) {
+            reads.three("CidrInet4Network", CidrInet4Network::parse, CidrInet4Network::parse,
+                    CidrInet4Network::tryParse, CidrInet4Network::tryParse, CidrInet4Network::isWellFormed,
+                    CidrInet4Network::isWellFormed);
+        } else {
+            reads.three("CidrInet6Network", CidrInet6Network::parse, CidrInet6Network::parse,
+                    CidrInet6Network::tryParse, CidrInet6Network::tryParse, CidrInet6Network::isWellFormed,
+                    CidrInet6Network::isWellFormed);
+        }
+        return new Reader(reads, HubVectorsTest::networkValue, v -> ((CidrNetwork) v).text(), null);
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"}) // as address(): a network of the other family is build()'s to refuse
-    private static Reader network(Case c, String text, String buffer, int from, int to) {
-        boolean four = c.format().startsWith("cidr4");
-        Function<Object, Object> value = v -> {
-            CidrNetwork n = (CidrNetwork) v;
-            return Map.of("address", hex(n.prefix()), "prefix_length", BigInteger.valueOf(n.prefixLength()));
-        };
-        Function<Object, String> writer = v -> ((CidrNetwork) v).text();
-        if (!c.format().endsWith("-network")) {
-            if (four) {
-                return new Reader(List.of(new Raising("CidrInet4Network.parse", () -> CidrInet4Network.parse(text), 0),
-                        new Raising("CidrInet4Network.parse(from, to)", () -> CidrInet4Network.parse(buffer, from, to),
-                                from)),
-                        List.of(new Quiet("tryParse", () -> CidrInet4Network.tryParse(text)),
-                                new Quiet("tryParse(from, to)", () -> CidrInet4Network.tryParse(buffer, from, to))),
-                        List.of(new Test("isWellFormed", () -> CidrInet4Network.isWellFormed(text)),
-                                new Test("isWellFormed(from, to)",
-                                        () -> CidrInet4Network.isWellFormed(buffer, from, to))),
-                        value, writer, null);
-            }
-            return new Reader(List.of(new Raising("CidrInet6Network.parse", () -> CidrInet6Network.parse(text), 0),
-                    new Raising("CidrInet6Network.parse(from, to)", () -> CidrInet6Network.parse(buffer, from, to),
-                            from)),
-                    List.of(new Quiet("tryParse", () -> CidrInet6Network.tryParse(text)),
-                            new Quiet("tryParse(from, to)", () -> CidrInet6Network.tryParse(buffer, from, to))),
-                    List.of(new Test("isWellFormed", () -> CidrInet6Network.isWellFormed(text)),
-                            new Test("isWellFormed(from, to)", () -> CidrInet6Network.isWellFormed(buffer, from, to))),
-                    value, writer, null);
-        }
+    private static Reader networkParser(Case c, Reads reads) {
+        boolean four = c.format().equals("cidr4-network");
         CidrNetworkParser.Builder builder = four ? CidrInet4Network.parser() : CidrInet6Network.parser();
         if (c.option("min_prefix") != null) {
             builder.minPrefix(bound(c.option("min_prefix")));
@@ -385,20 +515,67 @@ class HubVectorsTest {
         if (c.option("excluding") != null) {
             builder.excluding(networks(c.option("excluding")));
         }
-        CidrNetworkParser<CidrNetwork> parser = builder.build();
-        boolean plain = c.options() == null;
-        CidrNetworkParser<?> standard = four ? CidrNetworkParser.IPV4 : CidrNetworkParser.IPV6;
-        List<Raising> raising = new ArrayList<>(List.of(new Raising("parser.parse", () -> parser.parse(text), 0),
-                new Raising("parser.parse(from, to)", () -> parser.parse(buffer, from, to), from)));
-        if (plain) {
-            raising.add(new Raising("IPV" + (four ? 4 : 6) + ".parse", () -> standard.parse(text), 0));
+        CidrNetworkParser<CidrNetwork> built = builder.build();
+        parsers(c, built, four ? "IPV4" : "IPV6", four ? CidrNetworkParser.IPV4 : CidrNetworkParser.IPV6)
+                .forEach((name, parser) -> {
+                    reads.three(name, parser::parse, parser::parse, parser::tryParse, parser::tryParse,
+                            parser::isValid, parser::isValid);
+                    if (four) {
+                        functions(reads, name, parser, CidrInet4Network::of, CidrInet4NetworkRefusal.throwing());
+                        functions(reads, name + " own", parser, (address, prefixLength) ->
+                                new Seen(networkValue(hex(address, 4), prefixLength)), OWN_CIDR4);
+                    } else {
+                        functions(reads, name, parser, CidrInet6Network::of, CidrInet6NetworkRefusal.throwing());
+                        functions(reads, name + " own", parser, (high, low, prefixLength) ->
+                                new Seen(networkValue(hex(high, 8) + hex(low, 8), prefixLength)), OWN_CIDR6);
+                    }
+                });
+        return new Reader(reads, HubVectorsTest::networkValue, v -> ((CidrNetwork) v).text(),
+                v -> built.violation((CidrNetwork) v));
+    }
+
+    private static final CidrInet4NetworkRefusal<Object> OWN_CIDR4 = new CidrInet4NetworkRefusal<>() {
+        @Override
+        public Object syntax(CharSequence text, int from, int to, CidrSyntaxException.Reason reason, int index) {
+            return new Refused(reason.name(), index);
         }
-        return new Reader(raising,
-                List.of(new Quiet("parser.tryParse", () -> parser.tryParse(text)),
-                        new Quiet("parser.tryParse(from, to)", () -> parser.tryParse(buffer, from, to))),
-                List.of(new Test("parser.isValid", () -> parser.isValid(text)),
-                        new Test("parser.isValid(from, to)", () -> parser.isValid(buffer, from, to))),
-                value, writer, v -> parser.violation((CidrNetwork) v));
+
+        @Override
+        public Object constraint(CharSequence text, int from, int to, CidrConstraintException.Constraint constraint,
+                int address, int prefixLength) {
+            return new Constrained(constraint.name(), null);
+        }
+    };
+
+    private static final CidrInet6NetworkRefusal<Object> OWN_CIDR6 = new CidrInet6NetworkRefusal<>() {
+        @Override
+        public Object syntax(CharSequence text, int from, int to, CidrSyntaxException.Reason reason, int index) {
+            return new Refused(reason.name(), index);
+        }
+
+        @Override
+        public Object constraint(CharSequence text, int from, int to, CidrConstraintException.Constraint constraint,
+                long high, long low, int prefixLength) {
+            return new Constrained(constraint.name(), null);
+        }
+    };
+
+    private static <T> void functions(Reads reads, String name, CidrNetworkParser<?> parser,
+            CidrInet4NetworkValue<T> value, CidrInet4NetworkRefusal<T> refusal) {
+        reads.functions(name + " parse(value, refusal)", t -> parser.parse(t, value, refusal),
+                (t, from, to) -> parser.parse(t, from, to, value, refusal),
+                (t, from, to) -> parser.parse(t, from, to, value, refusal));
+        CidrNetworkReader<T> reader = parser.reader(value, refusal);
+        reads.functions(name + " reader", reader::read, reader::read, reader::read);
+    }
+
+    private static <T> void functions(Reads reads, String name, CidrNetworkParser<?> parser,
+            CidrInet6NetworkValue<T> value, CidrInet6NetworkRefusal<T> refusal) {
+        reads.functions(name + " parse(value, refusal)", t -> parser.parse(t, value, refusal),
+                (t, from, to) -> parser.parse(t, from, to, value, refusal),
+                (t, from, to) -> parser.parse(t, from, to, value, refusal));
+        CidrNetworkReader<T> reader = parser.reader(value, refusal);
+        reads.functions(name + " reader", reader::read, reader::read, reader::read);
     }
 
     /** A bound the suite gives may be beyond an {@code int}; any such is outside the range every option admits. */
@@ -417,24 +594,36 @@ class HubVectorsTest {
         return networks;
     }
 
-    private static Reader eui(Case c, String text, String buffer, int from, int to) {
-        Function<Object, Object> value = v -> hex((byte[]) v);
+    private static Reader eui(Case c, Reads reads) {
+        MacAddressRefusal<Object> own = (text, from, to, bits, reason, index) -> new Refused(reason.name(), index);
         if (c.format().equals("eui48")) {
-            return new Reader(List.of(new Raising("parseEui48", () -> MacAddress.parseEui48(text), 0),
-                    new Raising("parseEui48(from, to)", () -> MacAddress.parseEui48(buffer, from, to), from)),
-                    List.of(new Quiet("tryParseEui48", () -> MacAddress.tryParseEui48(text)),
-                            new Quiet("tryParseEui48(from, to)", () -> MacAddress.tryParseEui48(buffer, from, to))),
-                    List.of(new Test("isEui48", () -> MacAddress.isEui48(text)),
-                            new Test("isEui48(from, to)", () -> MacAddress.isEui48(buffer, from, to))),
-                    value, v -> eui((byte[]) v), null);
+            reads.three("EUI-48", MacAddress::parseEui48, MacAddress::parseEui48, MacAddress::tryParseEui48,
+                    MacAddress::tryParseEui48, MacAddress::isEui48, MacAddress::isEui48);
+            eui48(reads, "EUI-48", address -> octets(hex(address, 6)), MacAddressRefusal.throwing());
+            eui48(reads, "EUI-48 own", address -> new Seen(hex(address, 6)), own);
+        } else {
+            reads.three("EUI-64", MacAddress::parseEui64, MacAddress::parseEui64, MacAddress::tryParseEui64,
+                    MacAddress::tryParseEui64, MacAddress::isEui64, MacAddress::isEui64);
+            eui64(reads, "EUI-64", address -> octets(hex(address, 8)), MacAddressRefusal.throwing());
+            eui64(reads, "EUI-64 own", address -> new Seen(hex(address, 8)), own);
         }
-        return new Reader(List.of(new Raising("parseEui64", () -> MacAddress.parseEui64(text), 0),
-                new Raising("parseEui64(from, to)", () -> MacAddress.parseEui64(buffer, from, to), from)),
-                List.of(new Quiet("tryParseEui64", () -> MacAddress.tryParseEui64(text)),
-                        new Quiet("tryParseEui64(from, to)", () -> MacAddress.tryParseEui64(buffer, from, to))),
-                List.of(new Test("isEui64", () -> MacAddress.isEui64(text)),
-                        new Test("isEui64(from, to)", () -> MacAddress.isEui64(buffer, from, to))),
-                value, v -> eui((byte[]) v), null);
+        return new Reader(reads, v -> hex((byte[]) v), v -> eui((byte[]) v), null);
+    }
+
+    private static <T> void eui48(Reads reads, String name, MacAddressValue<T> value, MacAddressRefusal<T> refusal) {
+        reads.functions(name + " parse(value, refusal)", t -> MacAddress.parseEui48(t, value, refusal),
+                (t, from, to) -> MacAddress.parseEui48(t, from, to, value, refusal),
+                (t, from, to) -> MacAddress.parseEui48(t, from, to, value, refusal));
+        MacAddressReader<T> reader = MacAddress.eui48Reader(value, refusal);
+        reads.functions(name + " reader", reader::read, reader::read, reader::read);
+    }
+
+    private static <T> void eui64(Reads reads, String name, MacAddressValue<T> value, MacAddressRefusal<T> refusal) {
+        reads.functions(name + " parse(value, refusal)", t -> MacAddress.parseEui64(t, value, refusal),
+                (t, from, to) -> MacAddress.parseEui64(t, from, to, value, refusal),
+                (t, from, to) -> MacAddress.parseEui64(t, from, to, value, refusal));
+        MacAddressReader<T> reader = MacAddress.eui64Reader(value, refusal);
+        reads.functions(name + " reader", reader::read, reader::read, reader::read);
     }
 
     /** An EUI as {@code writeEui48} or {@code writeEui64} writes it, by its length; the octets are the address's. */
@@ -446,8 +635,9 @@ class HubVectorsTest {
     }
 
     /**
-     * A {@code punycode} case, asked of the two entry points the module gives Punycode, which answer nothing where they
-     * refuse: so a refusal is held to its verdict alone, and a writer's refusal is the empty answer.
+     * A {@code punycode} case, asked of the two entry points the port gives Punycode, {@link Idna#decodePunycode} and
+     * {@link Idna#encodePunycode}. Each takes a whole {@code String}, so no case is asked of a range or of octets; and
+     * each answers nothing where it refuses, so a refusal is held to its verdict alone.
      */
     private static List<String> punycode(Case c) {
         List<String> differences = new ArrayList<>();
@@ -476,65 +666,125 @@ class HubVectorsTest {
         return differences;
     }
 
-    private static Reader hostName(Case c, String text) {
-        HostNameParser parser = c.option("allow_idn") == null ? HostNameParser.ANY
-                : HostName.parser().allowIdn((Boolean) c.option("allow_idn")).build();
-        List<Raising> raising = new ArrayList<>(List.of(new Raising("parser.parse", () -> parser.parse(text), 0)));
-        List<Quiet> quiet = new ArrayList<>(List.of(new Quiet("parser.tryParse", () -> parser.tryParse(text))));
-        List<Test> tests = new ArrayList<>(List.of(new Test("parser.isValid", () -> parser.isValid(text))));
-        if (c.options() == null) {
-            raising.add(new Raising("HostName.parse", () -> HostName.parse(text), 0));
-            quiet.add(new Quiet("HostName.tryParse", () -> HostName.tryParse(text)));
-            tests.add(new Test("HostName.isValid", () -> HostName.isValid(text)));
+    private static Reader hostName(Case c, Reads reads) {
+        HostNameParser.Builder builder = HostName.parser();
+        if (c.option("allow_idn") != null) {
+            builder.allowIdn((Boolean) c.option("allow_idn"));
         }
-        return new Reader(raising, quiet, tests, v -> nameValue((HostName) v, false), v -> ((HostName) v).text(),
-                v -> parser.violation((HostName) v));
+        HostNameParser built = builder.build();
+        parsers(c, built, "ANY", HostNameParser.ANY).forEach((name, parser) -> {
+            reads.three(name, parser::parse, parser::parse, parser::tryParse, parser::tryParse, parser::isValid,
+                    parser::isValid);
+            functions(reads, name, parser, HostName.value(), HostNameRefusal.throwing());
+            functions(reads, name + " own", parser, (text, from, to, idn) ->
+                    new Seen(nameValue(HostName.value().of(text, from, to, idn), false)), OWN_NAME);
+        });
+        if (c.options() == null) {
+            reads.three("HostName", HostName::parse, HostName::parse, HostName::tryParse, HostName::tryParse,
+                    HostName::isValid, HostName::isValid);
+        }
+        return new Reader(reads, v -> nameValue((HostName) v, false), v -> ((HostName) v).text(),
+                v -> built.violation((HostName) v));
     }
 
-    private static Reader mailbox(Case c, String text, String buffer, int from, int to) {
-        MailboxParser parser = c.options() == null ? MailboxParser.SMTP : Mailbox.parser()
+    private static final HostNameRefusal<Object> OWN_NAME = new HostNameRefusal<>() {
+        @Override
+        public Object syntax(CharSequence text, int from, int to, HostSyntaxException.Reason reason, int index) {
+            return new Refused(reason.name(), index);
+        }
+
+        @Override
+        public Object constraint(CharSequence text, int from, int to,
+                HostNameConstraintException.Constraint constraint) {
+            return new Constrained(constraint.name(), null);
+        }
+    };
+
+    private static <T> void functions(Reads reads, String name, HostNameParser parser, HostNameValue<T> value,
+            HostNameRefusal<T> refusal) {
+        reads.functions(name + " parse(value, refusal)", t -> parser.parse(t, value, refusal),
+                (t, from, to) -> parser.parse(t, from, to, value, refusal),
+                (t, from, to) -> parser.parse(t, from, to, value, refusal));
+        HostNameReader<T> reader = parser.reader(value, refusal);
+        reads.functions(name + " reader", reader::read, reader::read, reader::read);
+    }
+
+    /** {@link Host}'s three reads take a text whole: a range of one is read through the caller's functions alone. */
+    private static Reader host(Reads reads) {
+        reads.three("Host", Host::parse, null, Host::tryParse, null, Host::isValid, null);
+        functions(reads, "Host", HostValue.<Host>of(HostName.value(),
+                address -> new Host.Address(InternetAddress.inet4Address(address)),
+                (high, low) -> new Host.Address(InternetAddress.inet6Address(high, low))), HostRefusal.throwing());
+        functions(reads, "Host own", HostValue.<Object>of(
+                (text, from, to, idn) -> new Seen(nameValue(HostName.value().of(text, from, to, idn), true)),
+                address -> new Seen(addressValue("ipv4", hex(address, 4))),
+                (high, low) -> new Seen(addressValue("ipv6", hex(high, 8) + hex(low, 8)))),
+                (text, from, to, reason, index) -> new Refused(reason.name(), index));
+        return new Reader(reads, HubVectorsTest::hostValue, v -> ((Host) v).text(), null);
+    }
+
+    private static <T> void functions(Reads reads, String name, HostValue<T> value, HostRefusal<T> refusal) {
+        reads.functions(name + " parse(value, refusal)", t -> Host.parse(t, value, refusal),
+                (t, from, to) -> Host.parse(t, from, to, value, refusal),
+                (t, from, to) -> Host.parse(t, from, to, value, refusal));
+        HostReader<T> reader = Host.reader(value, refusal);
+        reads.functions(name + " reader", reader::read, reader::read, reader::read);
+    }
+
+    private static Reader mailbox(Case c, Reads reads) {
+        MailboxParser built = Mailbox.parser()
                 .allowDotAtomDomain(Boolean.TRUE.equals(c.option("allow_dot_atom_domain")))
                 .allowInternationalized(Boolean.TRUE.equals(c.option("allow_internationalized"))).build();
-        List<Raising> raising = new ArrayList<>(List.of(new Raising("parser.parse", () -> parser.parse(text), 0),
-                new Raising("parser.parse(from, to)", () -> parser.parse(buffer, from, to), from)));
-        List<Quiet> quiet = new ArrayList<>(List.of(new Quiet("parser.tryParse", () -> parser.tryParse(text)),
-                new Quiet("parser.tryParse(from, to)", () -> parser.tryParse(buffer, from, to))));
-        List<Test> tests = new ArrayList<>(List.of(new Test("parser.isValid", () -> parser.isValid(text)),
-                new Test("parser.isValid(from, to)", () -> parser.isValid(buffer, from, to))));
+        parsers(c, built, "SMTP", MailboxParser.SMTP).forEach((name, parser) -> {
+            reads.three(name, parser::parse, parser::parse, parser::tryParse, parser::tryParse, parser::isValid,
+                    parser::isValid);
+            functions(reads, name, parser, Mailbox.value(), MailboxRefusal.throwing());
+            functions(reads, name + " own", parser,
+                    (text, from, to, at) -> new Seen(mailboxValue(Mailbox.value().of(text, from, to, at))),
+                    (text, from, to, reason, index) -> new Refused(reason.name(), index));
+        });
         if (c.options() == null) {
-            raising.add(new Raising("Mailbox.parse", () -> Mailbox.parse(text), 0));
-            quiet.add(new Quiet("Mailbox.tryParse", () -> Mailbox.tryParse(text)));
-            tests.add(new Test("Mailbox.isValid", () -> Mailbox.isValid(text)));
+            reads.three("Mailbox", Mailbox::parse, Mailbox::parse, Mailbox::tryParse, Mailbox::tryParse,
+                    Mailbox::isValid, Mailbox::isValid);
         }
-        return new Reader(raising, quiet, tests,
-                v -> Map.of("domain", ((Mailbox) v).domain(), "local_part", ((Mailbox) v).localPart()), null, null);
+        return new Reader(reads, v -> mailboxValue((Mailbox) v), null, null);
     }
 
-    private static Reader template(Case c, String text, String buffer, int from, int to) {
-        UriTemplateParser parser = c.option("max_level") == null ? UriTemplateParser.ANY
-                : UriTemplate.parser().maxLevel(bound(c.option("max_level"))).build();
-        List<Raising> raising = new ArrayList<>(List.of(new Raising("parser.parse", () -> parser.parse(text), 0),
-                new Raising("parser.parse(from, to)", () -> parser.parse(buffer, from, to), from)));
-        List<Quiet> quiet = new ArrayList<>(List.of(new Quiet("parser.tryParse", () -> parser.tryParse(text)),
-                new Quiet("parser.tryParse(from, to)", () -> parser.tryParse(buffer, from, to))));
-        List<Test> tests = new ArrayList<>(List.of(new Test("parser.isValid", () -> parser.isValid(text)),
-                new Test("parser.isValid(from, to)", () -> parser.isValid(buffer, from, to))));
-        if (c.options() == null) {
-            raising.add(new Raising("UriTemplate.parse", () -> UriTemplate.parse(text), 0));
-            raising.add(new Raising("UriTemplate.parse(from, to)", () -> UriTemplate.parse(buffer, from, to), from));
-            quiet.add(new Quiet("UriTemplate.tryParse", () -> UriTemplate.tryParse(text)));
-            quiet.add(new Quiet("UriTemplate.tryParse(from, to)", () -> UriTemplate.tryParse(buffer, from, to)));
-            tests.add(new Test("UriTemplate.isValid", () -> UriTemplate.isValid(text)));
-            tests.add(new Test("UriTemplate.isValid(from, to)", () -> UriTemplate.isValid(buffer, from, to)));
+    private static Object mailboxValue(Mailbox mailbox) {
+        return Map.of("domain", mailbox.domain(), "local_part", mailbox.localPart());
+    }
+
+    private static <T> void functions(Reads reads, String name, MailboxParser parser, MailboxValue<T> value,
+            MailboxRefusal<T> refusal) {
+        reads.functions(name + " parse(value, refusal)", t -> parser.parse(t, value, refusal),
+                (t, from, to) -> parser.parse(t, from, to, value, refusal),
+                (t, from, to) -> parser.parse(t, from, to, value, refusal));
+        MailboxReader<T> reader = parser.reader(value, refusal);
+        reads.functions(name + " reader", reader::read, reader::read, reader::read);
+    }
+
+    /** A template is parsed once and expanded many times, so it has no read of octets and takes no functions. */
+    private static Reader template(Case c, Reads reads) {
+        UriTemplateParser.Builder builder = UriTemplate.parser();
+        if (c.option("max_level") != null) {
+            builder.maxLevel(bound(c.option("max_level")));
         }
-        return new Reader(raising, quiet, tests, v -> Map.of("level", BigInteger.valueOf(((UriTemplate) v).level()),
-                "variables", ((UriTemplate) v).variables()), null, v -> parser.violation((UriTemplate) v));
+        UriTemplateParser built = builder.build();
+        parsers(c, built, "ANY", UriTemplateParser.ANY).forEach((name, parser) -> reads.three(name, parser::parse,
+                parser::parse, parser::tryParse, parser::tryParse, parser::isValid, parser::isValid));
+        if (c.options() == null) {
+            reads.three("UriTemplate", UriTemplate::parse, UriTemplate::parse, UriTemplate::tryParse,
+                    UriTemplate::tryParse, UriTemplate::isValid, UriTemplate::isValid);
+        }
+        return new Reader(reads, v -> Map.of("level", BigInteger.valueOf(((UriTemplate) v).level()), "variables",
+                ((UriTemplate) v).variables()), null, v -> built.violation((UriTemplate) v));
     }
 
     /**
-     * An expansion case: its template read with no option and expanded through each of the module's three expansions
-     * to text. The module's refusal carries its reason, which is held to the case's; its index, into the template, no
-     * case states.
+     * An expansion case: its template read with no option and expanded through each of the port's three expansions
+     * to text. The two that read the expansion as a reference are asked none: a case states the text alone, and
+     * whether it is a reference is the caller's parser's to judge. The port's refusal carries its reason, which is held
+     * to the case's; its index, into the template, no case states.
      */
     @SuppressWarnings("unchecked") // a case's value is the object the README gives the format, which the checker holds
     private static List<String> expansion(Case c) {
@@ -598,7 +848,7 @@ class HubVectorsTest {
         return UriTemplate.Value.of(pairs);
     }
 
-    private static Reader hostPort(Case c, String text, String buffer, int from, int to) {
+    private static Reader hostPort(Case c, Reads reads) {
         HostPortParser.Builder builder = HostPort.parser();
         if (c.option("allow_idn") != null) {
             builder.allowIdn((Boolean) c.option("allow_idn"));
@@ -612,31 +862,67 @@ class HubVectorsTest {
         if (c.option("max_port") != null) {
             builder.maxPort(bound(c.option("max_port")));
         }
-        HostPortParser parser = c.options() == null ? HostPortParser.ANY : builder.build();
-        List<Raising> raising = new ArrayList<>(List.of(new Raising("parser.parse", () -> parser.parse(text), 0),
-                new Raising("parser.parse(from, to)", () -> parser.parse(buffer, from, to), from)));
-        List<Quiet> quiet = new ArrayList<>(List.of(new Quiet("parser.tryParse", () -> parser.tryParse(text)),
-                new Quiet("parser.tryParse(from, to)", () -> parser.tryParse(buffer, from, to))));
-        List<Test> tests = new ArrayList<>(List.of(new Test("parser.isValid", () -> parser.isValid(text)),
-                new Test("parser.isValid(from, to)", () -> parser.isValid(buffer, from, to))));
+        HostPortParser built = builder.build();
+        parsers(c, built, "ANY", HostPortParser.ANY).forEach((name, parser) -> {
+            reads.three(name, parser::parse, parser::parse, parser::tryParse, parser::tryParse, parser::isValid,
+                    parser::isValid);
+            functions(reads, name, parser, HostPort.value(), HostPortRefusal.throwing());
+            functions(reads, name + " own", parser, OWN_HOST_PORT_VALUE, OWN_HOST_PORT);
+        });
         if (c.options() == null) {
-            raising.add(new Raising("HostPort.parse", () -> HostPort.parse(text), 0));
-            raising.add(new Raising("HostPort.parse(from, to)", () -> HostPort.parse(buffer, from, to), from));
-            quiet.add(new Quiet("HostPort.tryParse", () -> HostPort.tryParse(text)));
-            quiet.add(new Quiet("HostPort.tryParse(from, to)", () -> HostPort.tryParse(buffer, from, to)));
-            tests.add(new Test("HostPort.isValid", () -> HostPort.isValid(text)));
-            tests.add(new Test("HostPort.isValid(from, to)", () -> HostPort.isValid(buffer, from, to)));
+            reads.three("HostPort", HostPort::parse, HostPort::parse, HostPort::tryParse, HostPort::tryParse,
+                    HostPort::isValid, HostPort::isValid);
         }
-        return new Reader(raising, quiet, tests, v -> {
-            HostPort hostPort = (HostPort) v;
-            Map<String, Object> value = new HashMap<>(Map.of("host", hostValue(hostPort.host())));
-            hostPort.port().ifPresent(port -> value.put("port", BigInteger.valueOf(port)));
-            return value;
-        }, v -> ((HostPort) v).text(), v -> parser.violation((HostPort) v));
+        return new Reader(reads, v -> hostPortValue(hostValue(((HostPort) v).host()), ((HostPort) v).port().orElse(-1)),
+                v -> ((HostPort) v).text(), v -> built.violation((HostPort) v));
     }
 
+    private static Object hostPortValue(Object host, int port) {
+        return port < 0 ? Map.of("host", host) : Map.of("host", host, "port", BigInteger.valueOf(port));
+    }
+
+    private static final HostPortValue<Object> OWN_HOST_PORT_VALUE = new HostPortValue<>() {
+        @Override
+        public Object name(CharSequence text, int from, int to, boolean idn, int port) {
+            return new Seen(hostPortValue(nameValue(HostName.value().of(text, from, to, idn), true), port));
+        }
+
+        @Override
+        public Object ipv4(int address, int port) {
+            return new Seen(hostPortValue(addressValue("ipv4", hex(address, 4)), port));
+        }
+
+        @Override
+        public Object ipv6(long high, long low, int port) {
+            return new Seen(hostPortValue(addressValue("ipv6", hex(high, 8) + hex(low, 8)), port));
+        }
+    };
+
+    private static final HostPortRefusal<Object> OWN_HOST_PORT = new HostPortRefusal<>() {
+        @Override
+        public Object syntax(CharSequence text, int from, int to, HostPortSyntaxException.Reason reason, int index) {
+            return new Refused(reason.name(), index);
+        }
+
+        @Override
+        public Object constraint(CharSequence text, int from, int to,
+                HostPortConstraintException.Constraint constraint) {
+            return new Constrained(constraint.name(), null);
+        }
+    };
+
+    private static <T> void functions(Reads reads, String name, HostPortParser parser, HostPortValue<T> value,
+            HostPortRefusal<T> refusal) {
+        reads.functions(name + " parse(value, refusal)", t -> parser.parse(t, value, refusal),
+                (t, from, to) -> parser.parse(t, from, to, value, refusal),
+                (t, from, to) -> parser.parse(t, from, to, value, refusal));
+        HostPortReader<T> reader = parser.reader(value, refusal);
+        reads.functions(name + " reader", reader::read, reader::read, reader::read);
+    }
+
+    /** {@link Iri}'s three reads take a text whole: a range of one is read through an {@link IriReferenceParser}. */
     @SuppressWarnings("unchecked") // the suite's schemes are an array of strings, which the checker holds it to
-    private static Reader reference(Case c, String text) {
+    private static Reader reference(Case c, Reads reads) {
         boolean uri = c.format().equals("uri-reference");
         Iri.Grammar grammar = uri ? Iri.Grammar.URI : Iri.Grammar.IRI;
         IriReferenceParser.Builder builder = uri ? Iri.uriParser() : Iri.iriParser();
@@ -649,18 +935,44 @@ class HubVectorsTest {
         if (c.option("allow_fragment") != null) {
             builder.allowFragment((Boolean) c.option("allow_fragment"));
         }
-        IriReferenceParser parser = builder.build();
-        List<Raising> raising = new ArrayList<>(List.of(new Raising("parser.parse", () -> parser.parse(text), 0)));
-        List<Quiet> quiet = new ArrayList<>(List.of(new Quiet("parser.tryParse", () -> parser.tryParse(text))));
-        List<Test> tests = new ArrayList<>(List.of(new Test("parser.isValid", () -> parser.isValid(text))));
+        IriReferenceParser built = builder.build();
+        parsers(c, built, uri ? "URI_REFERENCE" : "IRI_REFERENCE",
+                uri ? IriReferenceParser.URI_REFERENCE : IriReferenceParser.IRI_REFERENCE).forEach((name, parser) -> {
+                    reads.three(name, parser::parse, parser::parse, parser::tryParse, parser::tryParse,
+                            parser::isValid, parser::isValid);
+                    functions(reads, name, parser, Iri::of, IriRefusal.throwing(grammar));
+                    functions(reads, name + " own", parser, (text, from, to, schemeEnd, userinfoEnd, hostFrom, hostTo,
+                            kind, portAt, pathFrom, queryAt, fragmentAt) -> new Seen(referenceValue(Iri.of(text, from,
+                                    to, schemeEnd, userinfoEnd, hostFrom, hostTo, kind, portAt, pathFrom, queryAt,
+                                    fragmentAt))), OWN_REFERENCE);
+                });
         if (c.options() == null) {
-            IriReferenceParser standard = uri ? IriReferenceParser.URI_REFERENCE : IriReferenceParser.IRI_REFERENCE;
-            raising.add(new Raising("Iri.parse", () -> Iri.parse(text, grammar), 0));
-            raising.add(new Raising("standard.parse", () -> standard.parse(text), 0));
-            quiet.add(new Quiet("Iri.tryParse", () -> Iri.tryParse(text, grammar)));
-            tests.add(new Test("Iri.isValid", () -> Iri.isValid(text, grammar)));
+            reads.three("Iri", t -> Iri.parse(t, grammar), null, t -> Iri.tryParse(t, grammar), null,
+                    t -> Iri.isValid(t, grammar), null);
         }
-        return new Reader(raising, quiet, tests, v -> referenceValue((Iri) v), null, v -> parser.violation((Iri) v));
+        return new Reader(reads, v -> referenceValue((Iri) v), null, v -> built.violation((Iri) v));
+    }
+
+    private static final IriRefusal<Object> OWN_REFERENCE = new IriRefusal<>() {
+        @Override
+        public Object syntax(CharSequence text, int from, int to, IriSyntaxException.Reason reason, int index) {
+            return new Refused(reason.name(), index);
+        }
+
+        @Override
+        public Object constraint(CharSequence text, int from, int to, IriConstraintException.Constraint constraint,
+                int schemeEnd) {
+            return new Constrained(constraint.name(), null);
+        }
+    };
+
+    private static <T> void functions(Reads reads, String name, IriReferenceParser parser, IriValue<T> value,
+            IriRefusal<T> refusal) {
+        reads.functions(name + " parse(value, refusal)", t -> parser.parse(t, value, refusal),
+                (t, from, to) -> parser.parse(t, from, to, value, refusal),
+                (t, from, to) -> parser.parse(t, from, to, value, refusal));
+        IriReader<T> reader = parser.reader(value, refusal);
+        reads.functions(name + " reader", reader::read, reader::read, reader::read);
     }
 
     private static Object referenceValue(Iri iri) {
@@ -684,7 +996,11 @@ class HubVectorsTest {
             return nameValue(name, true);
         }
         InetAddress address = ((Host.Address) host).address();
-        return Map.of("kind", address instanceof Inet4Address ? "ipv4" : "ipv6", "octets", hex(address.getAddress()));
+        return addressValue(address instanceof Inet4Address ? "ipv4" : "ipv6", hex(address.getAddress()));
+    }
+
+    private static Object addressValue(String kind, String octets) {
+        return Map.of("kind", kind, "octets", octets);
     }
 
     private static Object nameValue(HostName name, boolean kind) {
@@ -727,5 +1043,10 @@ class HubVectorsTest {
 
     private static String hex(byte[] octets) {
         return HexFormat.of().formatHex(octets);
+    }
+
+    /** The low {@code octets} octets of {@code bits}, which an address's functions are handed as a number. */
+    private static String hex(long bits, int octets) {
+        return HexFormat.of().toHexDigits(bits, octets * 2);
     }
 }
