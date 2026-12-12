@@ -4,11 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import io.ltr8.internet.Iri.Grammar;
 import io.ltr8.internet.Iri.Host.Kind;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Random;
 import org.junit.jupiter.api.Test;
 
 class IriTest {
@@ -149,6 +152,71 @@ class IriTest {
         assertThrows(IriSyntaxException.class, () -> iri("http://h/#\uE000"));
         assertThrows(IriSyntaxException.class, () -> iri("http://h/\uFFFE"));
         assertEquals("/\uD83D\uDE00", iri("http://h/\uD83D\uDE00").path());
+    }
+
+    /** RFC 3987 §2.2's {@code ucschar} and {@code iprivate}, each range as the ABNF writes it. */
+    @Test
+    void everyCharacterBeyondAsciiIsJudgedByRfc3987sRanges() {
+        int[][] ucschar = {{0xA0, 0xD7FF}, {0xF900, 0xFDCF}, {0xFDF0, 0xFFEF}, {0x10000, 0x1FFFD},
+                {0x20000, 0x2FFFD}, {0x30000, 0x3FFFD}, {0x40000, 0x4FFFD}, {0x50000, 0x5FFFD}, {0x60000, 0x6FFFD},
+                {0x70000, 0x7FFFD}, {0x80000, 0x8FFFD}, {0x90000, 0x9FFFD}, {0xA0000, 0xAFFFD}, {0xB0000, 0xBFFFD},
+                {0xC0000, 0xCFFFD}, {0xD0000, 0xDFFFD}, {0xE1000, 0xEFFFD}};
+        int[][] iprivate = {{0xE000, 0xF8FF}, {0xF0000, 0xFFFFD}, {0x100000, 0x10FFFD}};
+        IriValue<Object> read = (text, from, to, schemeEnd, userinfoEnd, hostFrom, hostTo, kind, portAt, pathFrom,
+                queryAt, fragmentAt) -> "read";
+        IriRefusal<Object> refusal = (text, from, to, reason, index) -> List.of(reason, index);
+        for (int c = 0x80; c <= Character.MAX_CODE_POINT; c++) {
+            String path = "a" + Character.toString(c);
+            boolean admitted = in(ucschar, c);
+            boolean queryAlone = in(iprivate, c);
+            Object refused = List.of(queryAlone ? IriSyntaxException.Reason.PRIVATE_USE
+                    : IriSyntaxException.Reason.NOT_UCSCHAR, 1);
+            if (!(admitted ? "read" : refused).equals(IriReferenceParser.IRI_REFERENCE.parse(path, read, refusal))
+                    || Iri.isValid("?" + path, Grammar.IRI) != (admitted || queryAlone)) {
+                fail("U+%04X".formatted(c));
+            }
+        }
+    }
+
+    private static boolean in(int[][] ranges, int c) {
+        for (int[] range : ranges) {
+            if (c >= range[0] && c <= range[1]) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** One grammar per form: an IP literal and an IPv4 host are exactly {@link InternetAddress}'s texts. */
+    @Test
+    void anIpHostIsExactlyWhatInternetAddressReads() {
+        List<String> texts = new ArrayList<>(List.of("", ":", "::", ":::", "1::2::3", "::1.2.3.4", "::01.2.3.4",
+                "::1.2.3.256", "1:2:3:4:5:6:1.2.3.4", "1:2:3:4:5:6:7:1.2.3.4", "fe80::1%eth0", "fe80::1%25eth0",
+                "12345::", "0001::", "G::", "FE80::A", "1:2:3:4:5:6:7::", "1:2:3:4:5:6:7:8::", "::1/64"));
+        Random random = new Random(11);
+        for (int n = 0; n < 100_000; n++) {
+            StringBuilder text = new StringBuilder();
+            boolean dotted = random.nextBoolean();
+            for (int parts = dotted ? 3 + random.nextInt(3) : 1 + random.nextInt(9); parts > 0; parts--) {
+                text.append(List.of("0", "1", "255", "256", "01", "ff", "abcd", "12345", "g").get(random.nextInt(
+                        random.nextInt(4) == 0 ? 9 : 3)))
+                        .append(dotted ? "." : List.of(":", "::", ".").get(random.nextInt(3)));
+            }
+            texts.add(text.substring(0, text.length() - random.nextInt(2)));
+        }
+        int[] read = new int[2];
+        for (String text : texts) {
+            boolean v6 = InternetAddress.isIpv6(text);
+            assertEquals(v6, Iri.isValid("//[" + text + "]", Grammar.URI), text);
+            if (text.indexOf(':') < 0 && text.indexOf('/') < 0) {
+                boolean v4 = InternetAddress.isIpv4(text);
+                assertEquals(v4 ? Kind.IPV4 : Kind.REG_NAME, uri("//" + text).authority().orElseThrow().host().kind(),
+                        text);
+                read[0] += v4 ? 1 : 0;
+            }
+            read[1] += v6 ? 1 : 0;
+        }
+        assertTrue(read[0] > 1_000 && read[1] > 1_000, read[0] + " IPv4 and " + read[1] + " IPv6 addresses");
     }
 
     /** An IP literal stays US-ASCII under RFC 3987 too. */

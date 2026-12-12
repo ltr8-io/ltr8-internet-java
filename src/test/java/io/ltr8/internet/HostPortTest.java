@@ -274,6 +274,38 @@ class HostPortTest {
         assertEquals(HostPort.parse("[::1]"), value.ipv6(0, 1, -1));
     }
 
+    /** An equal function in the library's place is handed a range it cannot trust, and judges it again. */
+    @Test
+    void aParseJudgesTheHostOnce() {
+        int[] reads = new int[1];
+        CharSequence counted = new MailboxCharSequenceTest.Counted("a.example:5", reads);
+        assertTrue(HostPort.isValid(counted));
+        int once = reads[0];
+        reads[0] = 0;
+        HostPort hostPort = HostPort.parse(counted);
+        assertEquals(once, reads[0]);
+        HostPortValue<HostPort> library = HostPort.value();
+        HostPortValue<HostPort> equal = new HostPortValue<>() {
+            @Override
+            public HostPort name(CharSequence text, int from, int to, boolean idn, int port) {
+                return library.name(text, from, to, idn, port);
+            }
+
+            @Override
+            public HostPort ipv4(int address, int port) {
+                return library.ipv4(address, port);
+            }
+
+            @Override
+            public HostPort ipv6(long high, long low, int port) {
+                return library.ipv6(high, low, port);
+            }
+        };
+        reads[0] = 0;
+        assertEquals(hostPort, HostPortParser.ANY.parse(counted, equal, HostPortRefusal.throwing()));
+        assertTrue(reads[0] > once);
+    }
+
     @Test
     void theNonThrowingFormsAnswerWithoutAnException() {
         assertTrue(HostPort.isValid("example.com:443"));

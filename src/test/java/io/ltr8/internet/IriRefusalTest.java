@@ -62,6 +62,19 @@ class IriRefusalTest {
                 () -> Iri.parse("http://[::1]x/\u00E9\u00E8", Grammar.IRI)).reason());
     }
 
+    /** A refusal function's caller hands the two back, so a pair no parse answers is a defect and is not worded. */
+    @Test
+    void aDetailIsOfTheRefusalAParseMakesAndOfNoOther() {
+        assertEquals(assertThrows(IriSyntaxException.class, () -> Iri.parse("/a b", Grammar.URI)).detail(),
+                IriSyntaxException.detail("/a b", 0, 4, Grammar.URI, Reason.CHARACTER, 2));
+        assertThrows(IllegalArgumentException.class,
+                () -> IriSyntaxException.detail("/a b", 0, 4, Grammar.URI, Reason.CHARACTER, 1));
+        assertThrows(IllegalArgumentException.class,
+                () -> IriSyntaxException.detail("/a b", 0, 4, Grammar.URI, Reason.PORT, 2));
+        assertThrows(IllegalArgumentException.class,
+                () -> IriSyntaxException.detail("/ab", 0, 3, Grammar.URI, Reason.CHARACTER, 2));
+    }
+
     @Test
     void aGrammarIsRequired() {
         assertThrows(NullPointerException.class, () -> Iri.parse("a:b", null));

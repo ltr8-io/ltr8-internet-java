@@ -160,7 +160,7 @@ part; the upload is `curl`.
 
 ## Invariants
 
-Each is easy to break silently; the test that holds it is named.
+Each is easy to break silently; the test that holds it is named, or it says that review does.
 
 - The port passes the hub's conformance suite, every case, skipping none: it declares no capability lacking
   (`HubVectorsTest`, through `HubSuite`). A failing case is a defect of the port or of the case, and either is a hub
@@ -176,10 +176,13 @@ Each is easy to break silently; the test that holds it is named.
 - IDNA2008 maps nothing: `HostName` refuses what is not already a valid label and names the fix. UTS #46's mapping
   (and `java.net.IDN`, which is IDNA2003) are never used (`HostNameTest.uppercaseBeyondAsciiIsRefusedWithItsFix`,
   `aFullwidthSpellingIsRefused`).
-- `Idna` reads `ltr8-unicode-identifier` through its public API alone, and no public signature here names one of its types,
-  which keeps the dependency `implementation`. `IdnaDerivationTest` holds the derivation to IANA's Unicode 12.0
-  table. Its checks keep `ltr8-unicode-identifier`'s rules: a label that passes allocates nothing for a refusal it does not
-  make, data never throws and answers with the refusing value, and `null` or an index out of bounds throws at entry
+- `Idna` reads `ltr8-unicode-identifier` through its public API alone, and no public signature here names one of its
+  types, which keeps the dependency `implementation`
+  (`PublicSurfaceTest.noPublicSignatureNamesATypeOfTheDependency`). `IdnaDerivationTest` holds the derivation to
+  IANA's Unicode 12.0 table, and it and `BidiRuleTest` hold the contextual rules and the Bidi rule to characters
+  beyond the BMP, which the suite's cases of them do not hold. Its checks keep `ltr8-unicode-identifier`'s rules: a
+  label that passes allocates nothing for a refusal it does not make (`NameParseAllocationTest.idna`), data never
+  throws and answers with the refusing value, and `null` or an index out of bounds throws at entry
   (`IdnaInvalidInputTest`).
 - Never delegate to `java.net.URI` (RFC 2396, no non-ASCII host) or `InetAddress`'s literal parsing (leading
   zeros, short forms, bare integers). A JDK type holds a value, never judges text: `Iri.toJavaUri` converts a
@@ -189,56 +192,76 @@ Each is easy to break silently; the test that holds it is named.
   `IriConversionException`, never percent-encoded, since `URI.equals` holds a character and its escaped octets apart
   and the round trip back through `toJavaUri` is to an equal `URI` (`IriFromJavaUriTest`).
 - Every format refuses one way, a `…SyntaxException` with a `reason()` code and an `index()` that every port of the
-  library agrees on, and a value outside a parser's options is a `…ConstraintException`, another type. A host's and
-  a reference's exception also carry `detail()`, the sentence naming the label and the fix, which a caller may show
-  and which is not the contract. The non-throwing forms (`tryParse…`, `is…`, `isValid`, `violation`) never catch: every
+  library agrees on, and a value outside a parser's options is a `…ConstraintException`, another type. A host's and a
+  reference's exception also carry `detail()`, the sentence naming the label and the fix, which a caller may show and
+  which is not the contract. The non-throwing forms (`tryParse…`, `is…`, `isValid`, `violation`) never catch: every
   judgement answers a refusal as a packed `long` of reason and index, and only the throwing form builds an exception
   from it. A host's and a reference's sentence is built by reading the text again (`HostSyntaxException.detail`,
   `IriSyntaxException.detail`), since a refusal function is handed the reason and index alone; the judgement builds
   its words only when asked for them (`HostJudgement.WORDS`, `IriGrammar.WORDS`), and a read that is not asked
-  allocates nothing for a refusal. `Iri.tryToJavaUri` is the one that catches, since `java.net.URI` answers only by
-  throwing; it builds no exception of its own. `AddressScannerEquivalenceTest` holds the scanners to a
-  regex-and-split oracle of the same RFC productions; `HostEquivalenceTest` and `IriEquivalenceTest` hold the host
-  and reference judgements to `LegacyHostName` and `LegacyIriGrammar`, a throwing implementation of each kept as the
-  oracle, message for message.
+  allocates nothing for a refusal, which the `…ParseAllocationTest` classes measure. An internationalized label is
+  the exception: its IDNA2008 checks answer with an `Idna.Violation` and a predicate, asked for or not.
+  `Iri.tryToJavaUri` is the one that catches, since `java.net.URI` answers only by throwing; it builds no exception
+  of its own. `AddressScannerEquivalenceTest` holds the scanners to a regex-and-split oracle of the same RFC
+  productions; `HostEquivalenceTest` and `IriEquivalenceTest` hold the host and reference judgements to
+  `LegacyHostName` and `LegacyIriGrammar`, a throwing implementation of each kept as the oracle, message for message.
+  An oracle sees no defect in what it shares with the code it judges: `LegacyHostName` has `HostName`'s own checks of
+  a U-label, which `HostRefusalTest` and the suite hold, and calls `Idna` and `Punycode`, which `IdnaDerivationTest`,
+  `BidiRuleTest` and `PunycodeTest` hold to stated answers, and `LegacyIriGrammar` has `IriGrammar`'s `ucschar` and
+  `iprivate`, which `IriTest.everyCharacterBeyondAsciiIsJudgedByRfc3987sRanges` holds to the ABNF's ranges.
 - An address, a network and an EUI are read twice over: an admit-only reader (`AddressGrammar.admitIpv4`,
   `admitIpv6`, `MacAddress.read`) that takes a `CharSequence` or a `byte[]` and yields numbers, and the scanner, the
-  one judge of a refusal's reason and index, run only on what the reader did not admit. Change the language of
-  either and `AdmitOracleTest` fails: the two must admit exactly the same texts, and the scanner accepting what the
-  reader refused is an `IllegalStateException`. Options are judged on the numbers (`Networks`), never on a built value.
-- One grammar per form: `Iri`'s IP literals read through `InternetAddress`.
-- Text is a `CharSequence`, read by `charAt` within `[from, to)` and never by `toString()`, `subSequence()`, `indexOf`
-  or `substring` short of building a value or a refusal, and a refusal's index is into the caller's sequence; the
-  unranged form is the ranged one over `[0, length)`. The one exception is a host-name label beyond ASCII or an
-  A-label, decoded to a `String` for IDNA2008. `CharSequenceInputTest`, and `HostPortAndUriTemplateInputTest` for a
-  host and port and a template, hold it with a sequence that throws on a copy or an out-of-range read.
+  one judge of a refusal's reason and index, run only on what the reader did not admit. Change the language of either
+  and `AdmitOracleTest` fails: the two must admit exactly the same texts, and the scanner accepting what the reader
+  refused is an `IllegalStateException`. Options are judged on the numbers (`Networks`), never on a built value
+  (`AddressParseAllocationTest`).
+- One grammar per form: `Iri`'s IPv6 literals and IPv4 hosts are read by `InternetAddress`'s own reader,
+  `AddressGrammar` (`IriTest.anIpHostIsExactlyWhatInternetAddressReads`).
+- Text is a `CharSequence`, read by `charAt` within `[from, to)` and never by `toString()`, `subSequence()`,
+  `indexOf` or `substring` short of building a value or a refusal, and a refusal's index is into the caller's
+  sequence; the unranged form is the ranged one over `[0, length)`. The one exception is a host-name label beyond
+  ASCII or an A-label, decoded to a `String` for IDNA2008. `CharSequenceInputTest`, and
+  `HostPortAndUriTemplateInputTest` for a host and port and a template, hold it with a sequence that throws on a copy
+  or an out-of-range read. A range may end between a surrogate pair's halves, and the second is not read
+  (`CharSequenceInputTest.aRangeThatCutsASurrogatePairIsRefusedAtTheHalfItHolds`).
 - Every format but a URI Template, which is parsed once and expanded many times, also reads a range of a `byte[]` as
-  UTF-8 (`Octets`), through the caller's functions. A refusal's index is then in octets
+  UTF-8 (`Octets`), through the caller's functions: strict UTF-8, with no overlong form and no encoded surrogate
+  (`OctetsTest`). A refusal's index is then in octets
   (`CallerFunctionsTest.aHostNamesRefusalOverOctetsIsIndexedInOctets`,
-  `aReferencesRefusalOverOctetsIsIndexedInOctets`, and `HubVectorsTest` over the suite), and a range that cuts a
-  sequence is refused where the sequence begins, the octets after the range not read
+  `aReferencesRefusalOverOctetsIsIndexedInOctets`, and `HubVectorsTest` over the suite), and over text in `char`s,
+  two of them for a character beyond the BMP
+  (`HostNameTest.aRefusalAfterACharacterBeyondTheBmpIsIndexedInTheTextsOwnUnits`,
+  `MailboxTest.anIndexAfterACharacterBeyondTheBmpIsInTheTextsOwnUnits`). A range that cuts a sequence is refused
+  where the sequence begins, the octets after the range not read
   (`aHostNamesRangeOfOctetsThatCutsASequenceIsRefusedWhereItBegins`,
   `aReferencesRangeOfOctetsThatCutsASequenceIsRefusedWhereItBegins`).
 - A hot read is sized for the JIT, which inlines a hot callee only under 325 bytes of bytecode: `MailboxParser.scan`
   keeps the host-name domain apart, and `Octets.string` the octets' decoding, and a `String` is searched by its own
-  `indexOf` (`HostName.indexOf`, `plainLdh`). Time a change to one with each row in its own JVM against `main`'s
-  classes, a `parse` as well as an `isValid`: the gap between them is the build.
-- A parse given the library's own value function (`HostName.value()`, `Mailbox.value()`, `Iri.NEW`) recognises it
-  by identity and builds the value it has judged. `HostName.value()` and `Mailbox.value()` called directly judge their
-  range again, since a caller can hand them anything, so an equal lambda in their place judges twice; `Iri.of` trusts
-  its boundaries, as the record's constructor does. `NameParseAllocationTest` holds a host name's parse to one
-  judgement, and `MailboxCharSequenceTest.aParseJudgesTheMailboxOnce` a mailbox's.
+  `indexOf` (`HostName.indexOf`, `plainLdh`). `HotReadSizeTest` holds these methods to the size. That a change to one
+  is no slower is held by review: time it with each row in its own JVM against `main`'s classes, a `parse` as well as
+  an `isValid`, since the gap between them is the build.
+- A parse given the library's own value function (`HostName.value()`, `HostPort.value()`, `Mailbox.value()`,
+  `Iri.NEW`) recognises it by identity and builds the value it has judged. `NameParseAllocationTest` holds a host
+  name's parse to one judgement, `HostPortTest.aParseJudgesTheHostOnce` a host and port's, and
+  `MailboxCharSequenceTest.aParseJudgesTheMailboxOnce` a mailbox's. The first three called directly judge their range
+  again, since a caller can hand them anything, so an equal lambda in their place judges twice
+  (`HostNameTest.theValueFunctionCalledDirectlyJudgesItsRange`,
+  `HostPortTest.theLibrarysValueFunctionCalledDirectlyJudgesItsRangeAgain`,
+  `MailboxTest.theValueFunctionCalledDirectlyJudgesItsRange`). `Iri.of` trusts its boundaries, as the record's
+  constructor does, so `Iri.NEW` by identity spares a call and no judgement.
 - A mailbox's language is the owner's ruling, never a fix: by default RFC 5321's, its domain `HostName`'s to judge
-  and nothing else's, so a mailbox and a host name never disagree on a domain. `allowDotAtomDomain` is the pattern the
-  default replaced, `LegacyMailboxPattern`, which `MailboxEquivalenceTest` holds it to; `allowInternationalized`
+  and nothing else's, so a mailbox and a host name never disagree on a domain. `allowDotAtomDomain` is the pattern
+  the default replaced, `LegacyMailboxPattern`, which `MailboxEquivalenceTest` holds it to; `allowInternationalized`
   widens `atext` and lets the domain hold U-labels. The judging order and the reasons match the `ltr8-internet` hub's
-  mailbox cases. Its scanner answers the `@`'s index or a refusal with the sign bit set, and a parse copies the range
-  once, into the value (`MailboxCharSequenceTest`).
+  mailbox cases (`HubVectorsTest`, `MailboxTest.theJudgingOrder`). Its scanner answers the `@`'s index or a refusal
+  with the sign bit set, and a parse copies the range once, into the value (`MailboxCharSequenceTest`).
 - `HostPort` judges its host through `HostGrammar.judge`, a packed copy of `HostGrammar.read`'s routing (an IPv6
   host's numbers it leaves to `AddressGrammar.admitIpv6`, with the port's `:` passed in place of a prefix length),
   so that no function capturing the port is made per call. Change how `Host` routes a text and change both:
   `HostPortTest.hostGrammarsPackedJudgementIsHostsReading` holds them to one verdict, and `HostPortSyntaxException`'s
   cause is built by `HostSyntaxException.of`, which throws where they disagree.
-- `UriTemplate` refuses a literal `'`, as RFC 6570 §2.1's ABNF does, though two cases of the uritemplate-test
-  corpus expect it read; an exploded pair with an empty value follows §3.2.1, not Appendix A's hint. Neither is a
-  bug to fix toward the corpus or the hint: the README's table is the ruling.
+- `UriTemplate` refuses a literal `'`, as RFC 6570 §2.1's ABNF does, though two cases of the uritemplate-test corpus
+  expect it read; an exploded pair with an empty value follows §3.2.1, not Appendix A's hint. Neither is a bug to fix
+  toward the corpus or the hint: the README's table is the ruling
+  (`UriTemplateTest.eachRefusalNamesItsReasonAndIndex`, `anExplodedPairWithAnEmptyValueIsItsNameUnlessFormStyle`, and
+  `HubVectorsTest`).

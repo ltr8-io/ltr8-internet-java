@@ -201,6 +201,18 @@ class NameParseAllocationTest {
         ledger.atMost("allowIdn(false) parser .isValid refused", () -> sink = NO_IDN.isValid(IDN), 2000);
     }
 
+    /** A label that passes costs the derived property of its characters beyond ASCII and nothing for its checks. */
+    @Test
+    void idna() {
+        AllocationProbe.Ledger ledger = new AllocationProbe.Ledger("IDNA2008 checks of a label that passes");
+        ledger.none("Idna.characterViolation of ASCII", () -> sink = Idna.characterViolation("abc"));
+        ledger.noneBeyond("Idna.characterViolation beyond ASCII", () -> sink = Idna.characterViolation("b\u00FCcher"),
+                () -> sink = Idna.property('\u00FC'));
+        ledger.none("Idna.bidiViolation", () -> sink = Idna.bidiViolation("\u05E9\u05DC\u05D5\u05DD"));
+        ledger.none("Idna.bidiViolation left to right", () -> sink = Idna.bidiViolation("b\u00FCcher"));
+        ledger.none("Idna.hasRightToLeft", () -> sink = Idna.hasRightToLeft("b\u00FCcher"));
+    }
+
     @Test
     void host() {
         AllocationProbe.Ledger ledger = new AllocationProbe.Ledger("Host");

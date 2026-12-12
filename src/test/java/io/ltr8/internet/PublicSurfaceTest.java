@@ -5,11 +5,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Executable;
 import java.lang.reflect.Field;
+import java.lang.reflect.Member;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.StringJoiner;
@@ -25,21 +28,9 @@ class PublicSurfaceTest {
 
     @Test
     void theOnlyPublicTypesAreTheSettled() throws Exception {
-        Path root = Path.of(InternetAddress.class.getProtectionDomain().getCodeSource().getLocation().toURI());
-        String packageName = InternetAddress.class.getPackageName();
-        Path dir = root.resolve(packageName.replace('.', '/'));
         Set<String> exported = new TreeSet<>();
-        try (Stream<Path> files = Files.list(dir)) {
-            for (Path file : (Iterable<Path>) files::iterator) {
-                String name = file.getFileName().toString();
-                if (!name.endsWith(".class") || name.equals("package-info.class")) {
-                    continue;
-                }
-                String binary = packageName + "." + name.substring(0, name.length() - ".class".length());
-                if (accessible(Class.forName(binary))) {
-                    exported.add(binary.substring(packageName.length() + 1));
-                }
-            }
+        for (Class<?> type : exportedTypes()) {
+            exported.add(type.getName().substring(type.getPackageName().length() + 1));
         }
         assertEquals(new TreeSet<>(List.of("CidrConstraintException", "CidrConstraintException$Constraint",
                 "CidrInet4Network", "CidrInet4NetworkRefusal", "CidrInet4NetworkValue", "CidrInet6Network",
@@ -68,6 +59,43 @@ class PublicSurfaceTest {
                 "UriTemplateExpansionException", "UriTemplateExpansionException$Reason", "UriTemplateParser",
                 "UriTemplateParser$Builder", "UriTemplateSyntaxException", "UriTemplateSyntaxException$Reason")),
                 exported);
+    }
+
+    private static List<Class<?>> exportedTypes() throws Exception {
+        Path root = Path.of(InternetAddress.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        String packageName = InternetAddress.class.getPackageName();
+        Path dir = root.resolve(packageName.replace('.', '/'));
+        List<Class<?>> exported = new ArrayList<>();
+        try (Stream<Path> files = Files.list(dir)) {
+            for (Path file : (Iterable<Path>) files::iterator) {
+                String name = file.getFileName().toString();
+                if (!name.endsWith(".class") || name.equals("package-info.class")) {
+                    continue;
+                }
+                String binary = packageName + "." + name.substring(0, name.length() - ".class".length());
+                if (accessible(Class.forName(binary))) {
+                    exported.add(Class.forName(binary));
+                }
+            }
+        }
+        return exported;
+    }
+
+    /** A signature that named a type of the dependency would put it on a caller's compile path. */
+    @Test
+    void noPublicSignatureNamesATypeOfTheDependency() throws Exception {
+        for (Class<?> type : exportedTypes()) {
+            List<Object> signatures = new ArrayList<>(List.of(type.getGenericInterfaces()));
+            signatures.add(type.getGenericSuperclass());
+            Stream.of(type.getDeclaredMethods(), type.getDeclaredConstructors(), type.getDeclaredFields())
+                    .flatMap(Stream::of).filter(member -> (((Member) member).getModifiers()
+                            & (Modifier.PUBLIC | Modifier.PROTECTED)) != 0)
+                    .forEach(member -> signatures.add(member instanceof Executable executable
+                            ? executable.toGenericString() : ((Field) member).toGenericString()));
+            for (Object signature : signatures) {
+                assertFalse(String.valueOf(signature).contains("io.ltr8.unicode"), () -> type + ": " + signature);
+            }
+        }
     }
 
     @Test

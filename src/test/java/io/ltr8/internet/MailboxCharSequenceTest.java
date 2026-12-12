@@ -163,7 +163,7 @@ class MailboxCharSequenceTest {
     }
 
     /** A sequence that counts in {@code reads} the characters read from it. */
-    private record Counted(String text, int[] reads) implements CharSequence {
+    record Counted(String text, int[] reads) implements CharSequence {
 
         @Override
         public int length() {
