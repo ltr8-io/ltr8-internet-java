@@ -18,6 +18,10 @@ java {
 }
 
 dependencies {
+    // IDNA2008 derives a code point's validity from Unicode properties the JDK lacks (Joining_Type, the viramas,
+    // Default_Ignorable_Code_Point, White_Space, NFKC_Casefold), and a host name is judged in NFC. `implementation`: no
+    // public signature here names one of its types.
+    implementation("io.ltr8:ltr8-unicode-identifier:1.0.0")
     testImplementation(platform("org.junit:junit-bom:6.0.3"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
@@ -40,6 +44,27 @@ tasks.withType<Javadoc> {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+    // The conformance reader reads these as it runs, so a run is stale once the pin or the suite fetched has moved.
+    inputs.file("SUITE_PIN").withPropertyName("suitePin").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(fileTree(".suite")).withPropertyName("suite").withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
+// What a parse allocates is measured in the interpreter, which allocates exactly what the bytecode does. Compiled code
+// can only allocate less, and C2 removes an allocation at one call site and not at another, so a compiled figure
+// moves with what was inlined; the interpreter's is the most any caller's call allocates, the same on every run. On
+// its own task so that the rest of the suite keeps the JIT; `test` runs it.
+val parseAllocation = tasks.register<Test>("parseAllocation") {
+    description = "Measures what each parse allocates, in the interpreter, against the figures the README states."
+    group = "verification"
+    testClassesDirs = sourceSets["test"].output.classesDirs
+    classpath = sourceSets["test"].runtimeClasspath
+    filter { includeTestsMatching("*ParseAllocationTest") }
+    jvmArgs("-Xint")
+}
+
+tasks.test {
+    filter { excludeTestsMatching("*ParseAllocationTest") }
+    dependsOn(parseAllocation)
 }
 
 // Each jar is redistributed on its own, the sources and the Javadoc too, so each carries the terms it is under.
@@ -67,7 +92,8 @@ publishing {
                 name.set(project.name)
                 description.set(
                     "The text forms of network identifiers, each to its RFC: URI and IRI references, IPv4 and IPv6 " +
-                        "addresses, CIDR networks, EUI-48 and EUI-64 addresses, host names (IDNA2008), hosts and mailboxes"
+                        "addresses, CIDR networks, EUI-48 and EUI-64 addresses, host names (IDNA2008), hosts, hosts with " +
+                        "a port, mailboxes and URI Templates"
                 )
                 url.set("https://github.com/ltr8-io/ltr8-internet-java")
                 licenses {
