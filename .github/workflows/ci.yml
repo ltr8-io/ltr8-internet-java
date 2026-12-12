@@ -28,11 +28,25 @@ jobs:
           distribution: temurin
           java-version: ${{ matrix.java }}
 
+      # The conformance suite: a runner has no clone of the hub beside this one, so the hub is checked out at the
+      # commit pinned here. Moving the pin is a change of its own, from a hub issue.
+      - name: Check out the hub's conformance suite
+        uses: actions/checkout@v7
+        with:
+          repository: ltr8-io/ltr8-internet
+          ref: 8b520a537fcc159323e56a5eda123663646627c4
+          path: .hub/ltr8-internet
+          persist-credentials: false
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
 
       # Compiles for 21 whichever JDK runs it, generates the Javadoc under doclint, and runs the tests on this JDK.
+      # A suite that is not found fails the build: a skipped suite reads green.
       - name: Build and test
+        env:
+          LTR8_HUB_INTERNET: ${{ github.workspace }}/.hub/ltr8-internet
+          LTR8_REQUIRE_HUB_VECTORS: "true"
         run: ./gradlew build
 
       # Nothing else exercises the publication: a POM wired wrong is otherwise invisible until something depends on it.
