@@ -30,11 +30,24 @@ final class Punycode {
     private static final int INITIAL_BIAS = 72;
     private static final int INITIAL_N = 128;
 
+    /**
+     * The most octets of Punycode read or written. Decoding and encoding take time that grows with the square of the
+     * text, and RFC 3492 bounds neither.
+     */
+    static final int LONGEST = 256;
+
     private Punycode() {
     }
 
-    /** {@code null} where the arithmetic overflows (RFC 3492 §6.4). */
+    /**
+     * {@code null} where the Punycode is more than {@link #LONGEST} octets. Every code point takes one or more, so a text
+     * of more than that many is refused before any is encoded, and within them the delta never reaches RFC 3492 §6.4's
+     * overflow.
+     */
     static String encode(String text) {
+        if (text.length() > 2 * LONGEST || text.codePointCount(0, text.length()) > LONGEST) {
+            return null;
+        }
         int[] input = new int[text.codePointCount(0, text.length())];
         for (int i = 0, j = 0; j < input.length; j++) {
             input[j] = text.codePointAt(i);
@@ -61,16 +74,10 @@ final class Punycode {
                     m = cp;
                 }
             }
-            if ((long) (m - n) * (handled + 1) > Integer.MAX_VALUE - delta) {
-                return null;
-            }
             delta += (m - n) * (handled + 1);
             n = m;
             for (int cp : input) {
                 if (cp < n) {
-                    if (delta == Integer.MAX_VALUE) {
-                        return null;
-                    }
                     delta++;
                 }
                 if (cp == n) {
@@ -92,11 +99,15 @@ final class Punycode {
             delta++;
             n++;
         }
-        return output.toString();
+        return output.length() > LONGEST ? null : output.toString();
     }
 
-    /** {@code null} where {@code encoded} is not Punycode. */
+    /** {@code null} where {@code encoded} is not Punycode, or is more than {@link #LONGEST} characters. */
     static String decode(String encoded) {
+        // Punycode is ASCII, so a text of fewer characters and more octets is none.
+        if (encoded.length() > LONGEST) {
+            return null;
+        }
         int delimiter = encoded.lastIndexOf('-');
         int length = Math.max(delimiter, 0);
         int[] result = new int[Math.max(16, encoded.length())];

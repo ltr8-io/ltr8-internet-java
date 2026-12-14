@@ -38,7 +38,7 @@ public final class IriReader<T> {
      * @throws NullPointerException if {@code text} is null
      */
     public T read(CharSequence text, int from, int to) {
-        return IriGrammar.read(text, from, to, parser, value, refusal);
+        return parser.read(text, from, to, value, refusal);
     }
 
     /**
@@ -49,7 +49,7 @@ public final class IriReader<T> {
      * @throws NullPointerException if {@code text} is null
      */
     public T read(byte[] text, int from, int to) {
-        return IriGrammar.read(text, from, to, parser, value, refusal);
+        return parser.read(text, from, to, value, refusal);
     }
 
     public IriReferenceParser parser() {

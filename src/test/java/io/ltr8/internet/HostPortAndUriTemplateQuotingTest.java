@@ -17,7 +17,9 @@ class HostPortAndUriTemplateQuotingTest {
     private static final String QUOTED = "\"\\u0007\\u0085\\u200B\\u{E0001}\\u2028\\u2029\\uD800\u115F\u3164\uFFA0"
             + "\\uDC00\u00E9\"";
 
-    private static final String LONG = "\u0007" + "a".repeat(1 << 20);
+    private static final UriTemplateParser LONGEST = UriTemplate.parser().maxLength(1 << 16).build();
+
+    private static final String LONG = "\u0007" + "a".repeat((1 << 16) - 1);
 
     @Test
     void aRefusedTextIsQuotedWithEachControlFormatSeparatorAndSurrogateEscaped() {
@@ -46,7 +48,7 @@ class HostPortAndUriTemplateQuotingTest {
                 .getMessage();
         assertTrue(message.contains("has the port \"" + "9".repeat(Quoting.BOUND) + "...\""), message);
         assertTrue(message.length() < 400, message);
-        message = assertThrows(UriTemplateExpansionException.class, () -> UriTemplate.parse("a".repeat(1 << 20)
+        message = assertThrows(UriTemplateExpansionException.class, () -> UriTemplate.parse("a".repeat(8_000)
                 + "{x:1}").expand(Map.of("x", UriTemplate.Value.of(List.of("y"))))).getMessage();
         assertTrue(message.startsWith("\"" + "a".repeat(Quoting.BOUND) + "...\" cannot expand \"x\""), message);
         assertTrue(message.length() < 400, message);
@@ -64,6 +66,6 @@ class HostPortAndUriTemplateQuotingTest {
         return List.of(
                 assertThrows(HostPortSyntaxException.class, () -> HostPort.parse(text)).getMessage(),
                 assertThrows(HostPortSyntaxException.class, () -> HostPort.parse(text + ":80")).getMessage(),
-                assertThrows(UriTemplateSyntaxException.class, () -> UriTemplate.parse(text)).getMessage());
+                assertThrows(UriTemplateSyntaxException.class, () -> LONGEST.parse(text)).getMessage());
     }
 }

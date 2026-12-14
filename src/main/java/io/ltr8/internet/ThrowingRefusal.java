@@ -94,6 +94,12 @@ final class ThrowingRefusal {
             }
 
             @Override
+            public Object length(CharSequence text, int from, int to, IriConstraintException.Constraint constraint,
+                    int limit) {
+                throw new IriConstraintException(constraint, limit, text, from, to);
+            }
+
+            @Override
             public Object constraint(CharSequence text, int from, int to, IriConstraintException.Constraint constraint,
                     int schemeEnd) {
                 throw new IriConstraintException(constraint, IriGrammar.read(Octets.source(text), from, to,
@@ -102,8 +108,17 @@ final class ThrowingRefusal {
         };
     }
 
-    static final MailboxRefusal<Object> MAILBOX = (text, from, to, reason, index) -> {
-        throw new MailboxSyntaxException(reason, index, Octets.string(Octets.source(text), from, to));
+    static final MailboxRefusal<Object> MAILBOX = new MailboxRefusal<>() {
+        @Override
+        public Object syntax(CharSequence text, int from, int to, MailboxSyntaxException.Reason reason, int index) {
+            throw new MailboxSyntaxException(reason, index, Octets.string(Octets.source(text), from, to));
+        }
+
+        @Override
+        public Object length(CharSequence text, int from, int to, MailboxConstraintException.Constraint constraint,
+                int limit) {
+            throw new MailboxConstraintException(constraint, limit, text, from, to);
+        }
     };
 
     static final HostPortRefusal<Object> HOST_PORT = new HostPortRefusal<>() {

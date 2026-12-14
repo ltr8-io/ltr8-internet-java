@@ -10,7 +10,8 @@ import java.util.Optional;
  * <p><b>The order a name is judged in</b>, which decides the reason where text breaks two rules: the whole text
  * ({@code EMPTY}, {@code PERCENT_ENCODED}, {@code TRAILING_DOT}); then each label from the left, wholly before the
  * next; then the name ({@code LAST_LABEL_DIGIT}, {@code BIDI_RULE}, {@code NAME_TOO_LONG}). A label is
- * {@code EMPTY_LABEL}, or else judged by its form, then {@code LABEL_TOO_LONG}. An ASCII label beginning
+ * {@code EMPTY_LABEL}; or {@code LABEL_TOO_LONG} where its size alone tells, at more than 63 characters, or more than 59
+ * where one is beyond ASCII; or else judged by its form, then {@code LABEL_TOO_LONG}. An ASCII label beginning
  * {@code xn--} (any case) is an A-label: {@code NOT_AN_A_LABEL} where it does not decode to a label beyond ASCII,
  * its U-label's checks, then {@code NOT_AN_A_LABEL} where the U-label does not encode back to it. Another ASCII
  * label is an LDH label: {@code LABEL_CHARACTER}, {@code LABEL_HYPHEN}, {@code RESERVED_HYPHENS}. A label beyond
@@ -81,8 +82,7 @@ public final class HostSyntaxException extends IllegalArgumentException {
         CHARACTER_NOT_PERMITTED,
 
         /**
-         * A label is more than 63 octets in its A-label form, or a U-label too long for Punycode to encode; the
-         * index is the label's first character.
+         * A label is more than 63 octets in its A-label form; the index is the label's first character.
          */
         LABEL_TOO_LONG,
 

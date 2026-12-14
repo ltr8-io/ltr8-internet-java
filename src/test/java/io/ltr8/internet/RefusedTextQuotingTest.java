@@ -20,7 +20,9 @@ class RefusedTextQuotingTest {
     private static final String QUOTED = "\"\\u0007\\u0085\\u200B\\u{E0001}\\u2028\\u2029\\uD800\u115F\u3164\uFFA0"
             + "\\uDC00\u00E9\"";
 
-    private static final String LONG = "\u0007" + "a".repeat(1 << 20);
+    private static final IriReferenceParser LONGEST = Iri.iriParser().maxLength(1 << 16).build();
+
+    private static final String LONG = "\u0007" + "a".repeat((1 << 16) - 1);
 
     @Test
     void aRefusedTextIsQuotedWithEachControlFormatSeparatorAndSurrogateEscaped() {
@@ -64,7 +66,7 @@ class RefusedTextQuotingTest {
 
     private static List<String> messages(String text) {
         return List.of(
-                assertThrows(IriSyntaxException.class, () -> Iri.parse(text, Iri.Grammar.IRI)).getMessage(),
+                assertThrows(IriSyntaxException.class, () -> LONGEST.parse(text)).getMessage(),
                 assertThrows(MailboxSyntaxException.class, () -> Mailbox.parse(text)).getMessage(),
                 assertThrows(InternetAddressSyntaxException.class, () -> InternetAddress.parseIpv4(text)).getMessage(),
                 assertThrows(MacAddressSyntaxException.class, () -> MacAddress.parseEui48(text)).getMessage());

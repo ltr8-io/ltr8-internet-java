@@ -60,6 +60,11 @@ final class LegacyHostName {
                 throw new Refused("has an empty label -- two dots together, or a leading dot", text);
             }
             String label = asciiLowercase(written);
+            long characters = label.codePoints().count();
+            if (characters > 63 || characters > 59 && !isAscii(label)) {
+                throw new Refused("has the label " + Quoting.quote(written) + ", and a label is at most 63 octets as an "
+                        + "A-label", text);
+            }
             if (isAscii(label)) {
                 if (label.startsWith("xn--")) {
                     String uLabel = Idna.decodePunycode(label.substring(4)).orElse(null);
@@ -95,7 +100,8 @@ final class LegacyHostName {
                 }
                 String encoded = Idna.encodePunycode(label).orElse(null);
                 if (encoded == null) {
-                    throw new Refused("has the label " + Quoting.quote(written) + ", too long to encode", text);
+                    throw new Refused("has the label " + Quoting.quote(written) + ", and a label is at most 63 octets as "
+                            + "an A-label", text);
                 }
                 unicodeLabels.add(label);
                 asciiLabels.add("xn--" + encoded);

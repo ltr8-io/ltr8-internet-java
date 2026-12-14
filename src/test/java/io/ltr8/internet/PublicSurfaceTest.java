@@ -50,6 +50,7 @@ class PublicSurfaceTest {
                 "IriRefusal", "IriSyntaxException", "IriSyntaxException$Reason", "IriValue",
                 "JavaUriConversionException", "MacAddress", "MacAddressReader", "MacAddressRefusal",
                 "MacAddressSyntaxException", "MacAddressSyntaxException$Reason", "MacAddressValue", "Mailbox",
+                "MailboxConstraintException", "MailboxConstraintException$Constraint",
                 "MailboxParser", "MailboxParser$Builder", "MailboxReader", "MailboxRefusal", "MailboxSyntaxException",
                 "MailboxSyntaxException$Reason", "MailboxValue", "HostPort", "HostPortConstraintException",
                 "HostPortConstraintException$Constraint", "HostPortParser", "HostPortParser$Builder", "HostPortReader",
@@ -218,7 +219,7 @@ class PublicSurfaceTest {
         assertEquals(union(parse, Set.of("field URI_REFERENCE", "field IRI_REFERENCE",
                 "parse(CharSequence,IriValue,IriRefusal)", "parse(CharSequence,int,int,IriValue,IriRefusal)",
                 "parse(byte[],int,int,IriValue,IriRefusal)", "reader(IriValue,IriRefusal)", "violation(Iri)",
-                "grammar()", "schemes()", "allowRelative()", "allowFragment()")),
+                "grammar()", "schemes()", "allowRelative()", "allowFragment()", "minLength()", "maxLength()")),
                 publicMembers(IriReferenceParser.class));
         assertEquals(read, publicMembers(IriReader.class));
         assertEquals(union(parse, Set.of("parser()", "value()", "localPart()", "domain()", "toString()",
@@ -226,7 +227,8 @@ class PublicSurfaceTest {
         assertEquals(union(parse, Set.of("field SMTP", "parse(CharSequence,MailboxValue,MailboxRefusal)",
                 "parse(CharSequence,int,int,MailboxValue,MailboxRefusal)",
                 "parse(byte[],int,int,MailboxValue,MailboxRefusal)", "reader(MailboxValue,MailboxRefusal)",
-                "allowDotAtomDomain()", "allowInternationalized()")), publicMembers(MailboxParser.class));
+                "allowDotAtomDomain()", "allowInternationalized()", "minLength()", "maxLength()")),
+                publicMembers(MailboxParser.class));
         assertEquals(read, publicMembers(MailboxReader.class));
     }
 
@@ -246,10 +248,10 @@ class PublicSurfaceTest {
         assertEquals(Set.of("of(CharSequence,int,int,int,int,int,int,Kind,int,int,int,int)"),
                 publicMembers(IriValue.class));
         assertEquals(Set.of("syntax(CharSequence,int,int,Reason,int)", "constraint(CharSequence,int,int,Constraint,int)",
-                "throwing(Grammar)"), publicMembers(IriRefusal.class));
+                "length(CharSequence,int,int,Constraint,int)", "throwing(Grammar)"), publicMembers(IriRefusal.class));
         assertEquals(Set.of("of(CharSequence,int,int,int)"), publicMembers(MailboxValue.class));
-        assertEquals(Set.of("syntax(CharSequence,int,int,Reason,int)", "throwing()"),
-                publicMembers(MailboxRefusal.class));
+        assertEquals(Set.of("syntax(CharSequence,int,int,Reason,int)", "length(CharSequence,int,int,Constraint,int)",
+                "throwing()"), publicMembers(MailboxRefusal.class));
     }
 
     @Test
@@ -279,9 +281,15 @@ class PublicSurfaceTest {
                 "expand(Map,IriReferenceParser)", "equals(Object)", "hashCode()", "toString()")),
                 publicMembers(UriTemplate.class));
         assertEquals(Set.of("of(String)", "of(List)", "of(SequencedMap)"), publicMembers(UriTemplate.Value.class));
-        assertEquals(union(parse, Set.of("field ANY", "violation(UriTemplate)", "maxLevel()")),
+        assertEquals(union(parse, Set.of("field ANY", "violation(UriTemplate)", "minLength()", "maxLength()",
+                "maxLevel()")),
                 publicMembers(UriTemplateParser.class));
-        assertEquals(Set.of("maxLevel(int)", "build()"), publicMembers(UriTemplateParser.Builder.class));
+        assertEquals(Set.of("minLength(int)", "maxLength(int)", "maxLevel(int)", "build()"),
+                publicMembers(UriTemplateParser.Builder.class));
+        assertEquals(Set.of("minLength(int)", "maxLength(int)", "schemes(Collection)", "allowRelative(boolean)",
+                "allowFragment(boolean)", "build()"), publicMembers(IriReferenceParser.Builder.class));
+        assertEquals(Set.of("minLength(int)", "maxLength(int)", "allowDotAtomDomain(boolean)",
+                "allowInternationalized(boolean)", "build()"), publicMembers(MailboxParser.Builder.class));
         for (Class<?> type : List.of(HostPortParser.class, HostPortParser.Builder.class, HostPortReader.class,
                 UriTemplate.class, UriTemplateParser.class, UriTemplateParser.Builder.class)) {
             for (Constructor<?> constructor : type.getDeclaredConstructors()) {

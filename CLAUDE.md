@@ -211,6 +211,13 @@ Each is easy to break silently; the test that holds it is named, or it says that
   and `ReservedHyphensTest` holds to stated answers; and it calls `Idna` and `Punycode`, which `IdnaDerivationTest`,
   `BidiRuleTest` and `PunycodeTest` hold to stated answers, and `LegacyIriGrammar` has `IriGrammar`'s `ucschar` and
   `iprivate`, which `IriTest.everyCharacterBeyondAsciiIsJudgedByRfc3987sRanges` holds to the ABNF's ranges.
+- A reference, a template and a mailbox of any dot-atom domain are held to a length before any character is judged, and
+  nothing else is: `Utf8Length`'s two questions, asked in the parser's `read` and never in the grammar's, which words a
+  refusal from a text of a length some parser took (`LengthLimitTest`). Neither question is made from the other, and
+  neither answers a length. A text refused for one was not read, so its exception has no value. A value made, an expansion
+  and a `java.net.URI` converted are no text read (`LengthLimitTest.whatIsNoTextReadHasNoLimit`).
+- What takes time that grows with the square of a text is bounded before it runs: a label is refused by its size before
+  its other checks (`LabelLengthTest`), and Punycode by itself at 256 octets, read and written (`PunycodeTest`).
 - An address, a network and an EUI are read twice over: an admit-only reader (`AddressGrammar.admitIpv4`,
   `admitIpv6`, `MacAddress.read`) that takes a `CharSequence` or a `byte[]` and yields numbers, and the scanner, the
   one judge of a refusal's reason and index, run only on what the reader did not admit. Change the language of either

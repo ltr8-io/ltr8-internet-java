@@ -15,9 +15,12 @@
  */
 package io.ltr8.internet;
 
+import java.time.Duration;
+import java.util.Random;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** RFC 3492's Punycode, against §7.1's sample strings. A literal's characters beyond ASCII are escapes. */
@@ -80,15 +83,58 @@ class PunycodeTest {
         assertEquals("xn--bcher-u9a", Idna.encodePunycode("xn--b\u00FCcher").orElseThrow());
     }
 
+    /** 256 octets are the library's own limit: what is counted is the Punycode, the delimiter in it, on both sides. */
+    @Test
+    void punycodeOfMoreThan256OctetsIsNeitherReadNorWritten() {
+        String longest = "a".repeat(255);
+        roundTrips(longest, longest + "-");
+        assertTrue(Idna.encodePunycode(longest + "a").isEmpty());
+        assertTrue(Idna.decodePunycode(longest + "a-").isEmpty());
+        // one character beyond ASCII among basic ones, whose digits the octets hold too
+        String basic = "a".repeat(252);
+        assertEquals(256, Idna.encodePunycode(basic + "\u0080").orElseThrow().length());
+        assertTrue(Idna.encodePunycode("a" + basic + "\u0080").isEmpty());
+        assertTrue(Idna.encodePunycode("\uD83D\uDE00".repeat(1 << 20)).isEmpty());
+        assertTrue(Idna.decodePunycode("-".repeat(1 << 20)).isEmpty());
+    }
+
+    /** No answer tells when the limit is judged. To encode these 400,000 code points first takes minutes. */
+    @Test
+    void aTextTooLongIsRefusedBeforeItIsEncoded() {
+        StringBuilder distinct = new StringBuilder();
+        for (int i = 0; i < 400_000; i++) {
+            distinct.appendCodePoint(0x10000 + i);
+        }
+        String text = distinct.toString();
+        assertTimeoutPreemptively(Duration.ofSeconds(10), () -> assertTrue(Idna.encodePunycode(text).isEmpty()));
+    }
+
     /**
-     * RFC 3492 \u00A76.3 fails where an increment of delta passes maxint, here 2^31 - 1: 1,999 basic code points ahead
-     * of one that brings delta to 2^31 - 1,647 before they are counted, and one code point less, which stays within.
+     * RFC 3492 \u00A76.4's overflow is of no text within the limit: the greatest delta is of the greatest code point
+     * after as many others as there is room for, and each text here is read back as itself.
      */
     @Test
-    void anEncodingWhoseDeltaPassesMaxintFails() {
-        String basic = "a".repeat(1999);
-        assertEquals(basic + "-ts06146o", Idna.encodePunycode(basic + Character.toString(0x1062CC)).orElseThrow());
-        assertTrue(Idna.encodePunycode(basic + Character.toString(0x1062CD)).isEmpty());
+    void noDeltaWithinTheLimitOverflows() {
+        for (int basic = 0; basic < 248; basic++) {
+            String text = "a".repeat(basic) + "\uDBFF\uDFFF";
+            assertEquals(text, Idna.decodePunycode(Idna.encodePunycode(text).orElseThrow()).orElseThrow());
+        }
+        Random random = new Random(7);
+        int written = 0;
+        for (int i = 0; i < 20_000; i++) {
+            StringBuilder text = new StringBuilder();
+            for (int n = random.nextInt(257); n > 0; n--) {
+                int c = random.nextInt(random.nextInt(4) == 0 ? 0x110000 : 0x100);
+                text.appendCodePoint(c >= 0xD800 && c < 0xE000 ? 'b' : c);
+            }
+            String encoded = Idna.encodePunycode(text.toString()).orElse(null);
+            if (encoded != null) {
+                written++;
+                assertTrue(encoded.length() <= 256);
+                assertEquals(text.toString(), Idna.decodePunycode(encoded).orElseThrow());
+            }
+        }
+        assertTrue(written > 5_000 && written < 15_000, written + " of 20,000 written");
     }
 
     @Test

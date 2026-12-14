@@ -125,7 +125,8 @@ public final class HostNameParser {
 
     /** The first option {@code name} breaks, or empty where every one admits it. */
     public Optional<Constraint> violation(HostName name) {
-        return Optional.ofNullable(!allowIdn && Objects.requireNonNull(name, "name").isIdn() ? Constraint.ALLOW_IDN : null);
+        boolean idn = Objects.requireNonNull(name, "name").isIdn();
+        return Optional.ofNullable(idn && !allowIdn ? Constraint.ALLOW_IDN : null);
     }
 
     public boolean allowIdn() {
