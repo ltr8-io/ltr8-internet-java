@@ -122,7 +122,7 @@ class HubVectorsTest {
     }
 
     /** What the suite holds at {@code SUITE_PIN}: every case, and those of octets that are no UTF-8. */
-    private static final List<Integer> COUNTS = List.of(6579, 305);
+    private static final List<Integer> COUNTS = List.of(7353, 1079);
 
     /** The suite's tests, and after them that the cases judged are as many as {@link #COUNTS} says. */
     @TestFactory
