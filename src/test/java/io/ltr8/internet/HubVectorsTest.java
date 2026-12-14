@@ -101,11 +101,11 @@ class HubVectorsTest {
         formats.put("host-name", format(Set.of("allow_idn"), HOST_NAME, Set.of("allow_idn")));
         formats.put("host", format(Set.of(), host, Set.of()));
         formats.put("mailbox", format(Set.of("allow_dot_atom_domain", "allow_internationalized", "min_length",
-                "max_length"), MAILBOX, LENGTHS));
-        formats.put("uri-reference", format(REFERENCE_OPTIONS, REFERENCE, REFERENCE_OPTIONS));
-        formats.put("iri-reference", format(REFERENCE_OPTIONS, REFERENCE, REFERENCE_OPTIONS));
+                "max_length"), MAILBOX, LENGTHS).writingNothing());
+        formats.put("uri-reference", format(REFERENCE_OPTIONS, REFERENCE, REFERENCE_OPTIONS).writingNothing());
+        formats.put("iri-reference", format(REFERENCE_OPTIONS, REFERENCE, REFERENCE_OPTIONS).writingNothing());
         formats.put("punycode", format(Set.of(), PUNYCODE, Set.of()));
-        formats.put("uri-template", format(TEMPLATE_OPTIONS, TEMPLATE, TEMPLATE_OPTIONS));
+        formats.put("uri-template", format(TEMPLATE_OPTIONS, TEMPLATE, TEMPLATE_OPTIONS).writingNothing());
         formats.put("uri-template-expansion", new Format(Set.of(),
                 Map.of("PREFIX_OF_COMPOSITE", false, "NOT_UNICODE", false), Set.of()));
         formats.put("host-port", format(HOST_PORT_OPTIONS, HOST_PORT, HOST_PORT_OPTIONS));
