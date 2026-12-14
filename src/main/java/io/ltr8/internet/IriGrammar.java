@@ -306,10 +306,9 @@ final class IriGrammar {
         if (text instanceof byte[] octets) {
             return Octets.codePoint(octets, index, to);
         }
-        CharSequence sequence = (CharSequence) text;
-        char c = sequence.charAt(index);
-        if (Character.isHighSurrogate(c) && index + 1 < to && Character.isLowSurrogate(sequence.charAt(index + 1))) {
-            return Character.toCodePoint(c, sequence.charAt(index + 1));
+        char c = Octets.at(text, index);
+        if (Character.isHighSurrogate(c) && index + 1 < to && Character.isLowSurrogate(Octets.at(text, index + 1))) {
+            return Character.toCodePoint(c, Octets.at(text, index + 1));
         }
         return c;
     }

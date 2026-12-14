@@ -311,12 +311,11 @@ public final class MailboxParser {
             int codePoint = Octets.codePoint(octets, i, to);
             return codePoint < 0 ? 0 : Octets.length(codePoint);
         }
-        CharSequence sequence = (CharSequence) text;
-        char c = sequence.charAt(i);
+        char c = Octets.at(text, i);
         if (!Character.isSurrogate(c)) {
             return 1;
         }
-        return Character.isHighSurrogate(c) && i + 1 < to && Character.isLowSurrogate(sequence.charAt(i + 1)) ? 2
+        return Character.isHighSurrogate(c) && i + 1 < to && Character.isLowSurrogate(Octets.at(text, i + 1)) ? 2
                 : 0;
     }
 

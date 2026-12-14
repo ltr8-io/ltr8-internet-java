@@ -226,7 +226,10 @@ Each is easy to break silently; the test that holds it is named, or it says that
   (`AddressParseAllocationTest`).
 - One grammar per form: `Iri`'s IPv6 literals and IPv4 hosts are read by `InternetAddress`'s own reader,
   `AddressGrammar` (`IriTest.anIpHostIsExactlyWhatInternetAddressReads`).
-- Text is a `CharSequence`, read by `charAt` within `[from, to)` and never by `toString()`, `subSequence()`,
+- A character of a sequence is read by `Octets.at`, never by the sequence's own method, which is an interface call in a
+  program that passes sequences of several types, and several times as slow for a `String` (`CharacterReadTest`, over the
+  sources).
+- Text is a `CharSequence`, read by `Octets.at` within `[from, to)` and never by `toString()`, `subSequence()`,
   `indexOf` or `substring` short of building a value or a refusal, and a refusal's index is into the caller's
   sequence; the unranged form is the ranged one over `[0, length)`. The one exception is a host-name label beyond
   ASCII or an A-label, decoded to a `String` for IDNA2008. `CharSequenceInputTest`, and

@@ -63,7 +63,7 @@ final class AddressGrammar {
                 if (pos == to) {
                     return refusal(Reason.UNEXPECTED_END, to);
                 }
-                if (text.charAt(pos) != '.') {
+                if (Octets.at(text, pos) != '.') {
                     return refusal(Reason.UNEXPECTED_CHARACTER, pos);
                 }
                 pos++;
@@ -71,12 +71,12 @@ final class AddressGrammar {
             if (pos == to) {
                 return refusal(Reason.UNEXPECTED_END, to);
             }
-            int value = digit(text.charAt(pos));
+            int value = digit(Octets.at(text, pos));
             if (value < 0) {
                 return refusal(Reason.UNEXPECTED_CHARACTER, pos);
             }
             pos++;
-            for (int d; pos < to && (d = digit(text.charAt(pos))) >= 0; pos++) {
+            for (int d; pos < to && (d = digit(Octets.at(text, pos))) >= 0; pos++) {
                 if (value == 0) {
                     return refusal(Reason.LEADING_ZERO, pos);
                 }
@@ -90,7 +90,7 @@ final class AddressGrammar {
             }
         }
         if (pos < to) {
-            return refusal(text.charAt(pos) == '.' ? Reason.OCTET_COUNT : Reason.UNEXPECTED_CHARACTER, pos);
+            return refusal(Octets.at(text, pos) == '.' ? Reason.OCTET_COUNT : Reason.UNEXPECTED_CHARACTER, pos);
         }
         return ACCEPTED;
     }
@@ -100,11 +100,11 @@ final class AddressGrammar {
         int groups = 0; // groups read, a dotted quad counting two
         int compressedAt = -1; // the groups before the `::`
         int pos = from;
-        if (pos < to && text.charAt(pos) == ':') {
+        if (pos < to && Octets.at(text, pos) == ':') {
             if (pos + 1 == to) {
                 return refusal(Reason.UNEXPECTED_END, to);
             }
-            if (text.charAt(pos + 1) != ':') {
+            if (Octets.at(text, pos + 1) != ':') {
                 return refusal(Reason.UNEXPECTED_CHARACTER, pos + 1);
             }
             compressedAt = 0;
@@ -120,18 +120,18 @@ final class AddressGrammar {
                 return refusal(Reason.GROUP_COUNT, pos);
             }
             int start = pos;
-            int value = hex(text.charAt(pos));
+            int value = hex(Octets.at(text, pos));
             if (value < 0) {
                 return refusal(Reason.UNEXPECTED_CHARACTER, pos);
             }
             pos++;
-            for (int h; pos < to && (h = hex(text.charAt(pos))) >= 0; pos++) {
+            for (int h; pos < to && (h = hex(Octets.at(text, pos))) >= 0; pos++) {
                 if (pos - start == 4) {
                     return refusal(Reason.GROUP_TOO_LONG, pos);
                 }
                 value = value << 4 | h;
             }
-            if (pos < to && text.charAt(pos) == '.') {
+            if (pos < to && Octets.at(text, pos) == '.') {
                 long tail = dottedTail(text, start, pos, to, groups, compressedAt, out);
                 if (tail != ACCEPTED) {
                     return tail;
@@ -147,10 +147,10 @@ final class AddressGrammar {
             if (pos == to) {
                 break;
             }
-            if (text.charAt(pos) != ':') {
+            if (Octets.at(text, pos) != ':') {
                 return refusal(Reason.UNEXPECTED_CHARACTER, pos);
             }
-            if (pos + 1 < to && text.charAt(pos + 1) == ':') {
+            if (pos + 1 < to && Octets.at(text, pos + 1) == ':') {
                 if (compressedAt >= 0) {
                     return refusal(Reason.SECOND_COMPRESSION, pos + 1);
                 }
@@ -191,13 +191,13 @@ final class AddressGrammar {
         }
         int value = 0;
         for (int i = start; i < dot; i++) {
-            int d = digit(text.charAt(i));
+            int d = digit(Octets.at(text, i));
             if (d < 0) {
                 return refusal(Reason.UNEXPECTED_CHARACTER, dot);
             }
             value = value * 10 + d;
         }
-        if (dot - start > 1 && text.charAt(start) == '0') {
+        if (dot - start > 1 && Octets.at(text, start) == '0') {
             return refusal(Reason.LEADING_ZERO, dot);
         }
         if (value > 255) {
@@ -409,7 +409,7 @@ final class AddressGrammar {
         }
         int prefixLength = 0;
         for (int i = start; i < to; i++) {
-            int d = digit(text.charAt(i));
+            int d = digit(Octets.at(text, i));
             if (d < 0 || i - start == PREFIX_DIGITS || (i > start && prefixLength == 0)) {
                 return cidrRefusal(CidrSyntaxException.Reason.PREFIX_LENGTH, i);
             }

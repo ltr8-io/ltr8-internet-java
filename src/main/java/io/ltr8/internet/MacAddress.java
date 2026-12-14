@@ -322,7 +322,7 @@ public final class MacAddress {
         int end = to - from > length ? from + length : to;
         char separator = 0;
         for (int i = from; i < end; i++) {
-            char c = text.charAt(i);
+            char c = Octets.at(text, i);
             int at = i - from;
             if (at % 3 == 2) {
                 if (at == 2 ? c != ':' && c != '-' : c != separator) {
