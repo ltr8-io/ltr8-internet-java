@@ -1,5 +1,8 @@
 package io.ltr8.internet;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.DynamicTest.dynamicTest;
+
 import io.ltr8.internet.HubSuite.Case;
 import io.ltr8.internet.HubSuite.Format;
 import java.math.BigInteger;
@@ -75,6 +78,9 @@ class HubVectorsTest {
     // Text about a range, so that a refusal's index is seen to count from the start of the caller's text.
     private static final String BEFORE = "1.2/";
     private static final String AFTER = "@:]";
+    // Octets about a range of octets that are no UTF-8, with which its first or its last would be a character.
+    private static final byte[] LEADS = {'a', (byte) 0xC3};
+    private static final byte[] CONTINUATIONS = {(byte) 0x80, (byte) 0x80, (byte) 0x80};
 
     private static Map<String, Format> formats() {
         List<String> ipv6 = new ArrayList<>(ADDRESS);
@@ -115,9 +121,22 @@ class HubVectorsTest {
         return new Format(options, indexed, constraints, limits);
     }
 
+    /** What the suite holds at {@code SUITE_PIN}: every case, and those of octets that are no UTF-8. */
+    private static final List<Integer> COUNTS = List.of(6579, 305);
+
+    /** The suite's tests, and after them that the cases judged are as many as {@link #COUNTS} says. */
     @TestFactory
     List<DynamicTest> everyCaseOfTheHubsSuiteHolds() {
-        return HubSuite.tests("ltr8-internet", FORMATS, HubVectorsTest::otherFamily, Set.of(), HubVectorsTest::judge);
+        int[] judged = new int[2];
+        List<DynamicTest> tests = new ArrayList<>(HubSuite.tests("ltr8-internet", FORMATS, HubVectorsTest::otherFamily,
+                Set.of(), c -> {
+                    judged[0]++;
+                    judged[1] += c.octets() == null ? 0 : 1;
+                    return judge(c);
+                }));
+        tests.add(dynamicTest("the cases judged, and those of octets", () ->
+                assertEquals(COUNTS, List.of(judged[0], judged[1]))));
+        return tests;
     }
 
     /** The hub's capability {@code other_family_network}: an option's network of the other family than the format's. */
@@ -177,7 +196,8 @@ class HubVectorsTest {
      * The reads of one case's text, each entry point given the text in every form it takes.
      *
      * <p>A text holding a lone surrogate is asked of no read of octets, as the case format says: no UTF-8 encodes it,
-     * and {@code getBytes} would give the octets of another text.
+     * and {@code getBytes} would give the octets of another text. Octets that are no UTF-8 are no text, and are asked
+     * of the reads of octets alone.
      */
     private static final class Reads {
 
@@ -187,6 +207,8 @@ class HubVectorsTest {
         private final int to;
         private final byte[] octets;
         private final byte[] octetBuffer;
+        private final int octetsFrom;
+        private final IntUnaryOperator ofOctet;
         final List<Read> parses = new ArrayList<>();
         final List<Read> tries = new ArrayList<>();
         final List<Read> tests = new ArrayList<>();
@@ -198,6 +220,23 @@ class HubVectorsTest {
             boolean encodes = StandardCharsets.UTF_8.newEncoder().canEncode(text);
             this.octets = encodes ? text.getBytes(StandardCharsets.UTF_8) : null;
             this.octetBuffer = encodes ? buffer.getBytes(StandardCharsets.UTF_8) : null;
+            // What stands before the text is ASCII, so it is as many octets as characters.
+            this.octetsFrom = from;
+            this.ofOctet = this::codePoints;
+        }
+
+        /** Octets that are no UTF-8, of which a case's index counts octets. */
+        Reads(byte[] octets) {
+            this.text = null;
+            this.buffer = null;
+            this.to = -1;
+            this.octets = octets;
+            this.octetsFrom = LEADS.length;
+            this.octetBuffer = new byte[LEADS.length + octets.length + CONTINUATIONS.length];
+            System.arraycopy(LEADS, 0, octetBuffer, 0, LEADS.length);
+            System.arraycopy(octets, 0, octetBuffer, octetsFrom, octets.length);
+            System.arraycopy(CONTINUATIONS, 0, octetBuffer, octetsFrom + octets.length, CONTINUATIONS.length);
+            this.ofOctet = index -> index;
         }
 
         /** The three reads of a type or a parser, its ranged forms null where it has none. */
@@ -213,14 +252,17 @@ class HubVectorsTest {
             characters(parses, name, read, range);
             if (octets != null) {
                 parses.add(new Read(name + " of octets", () -> octetRange.read(octets, 0, octets.length),
-                        this::ofOctet));
-                // What stands about the text is ASCII, so an index there is the same in octets.
+                        ofOctet));
                 parses.add(new Read(name + " of octets, ranged",
-                        () -> octetRange.read(octetBuffer, from, from + octets.length), i -> ofOctet(i - from)));
+                        () -> octetRange.read(octetBuffer, octetsFrom, octetsFrom + octets.length),
+                        i -> ofOctet.applyAsInt(i - octetsFrom)));
             }
         }
 
         private void characters(List<Read> reads, String name, Whole whole, Ranged range) {
+            if (text == null) {
+                return;
+            }
             reads.add(new Read(name, () -> whole.read(text), i -> Case.codePoints(text, i)));
             reads.add(new Read(name + " of a StringBuilder", () -> whole.read(new StringBuilder(text)),
                     i -> Case.codePoints(text, i)));
@@ -231,7 +273,7 @@ class HubVectorsTest {
         }
 
         /** As {@link Case#codePoints}, of an index into the text's octets, and raising as it does. */
-        private int ofOctet(int index) {
+        private int codePoints(int index) {
             if (index < 0 || index > octets.length) {
                 throw new IllegalArgumentException("the index " + index + " is outside a text of " + octets.length
                         + " octets");
@@ -262,7 +304,7 @@ class HubVectorsTest {
         String text = c.input() == null ? "" : c.input();
         Reader reader;
         try {
-            reader = reader(c, new Reads(text));
+            reader = reader(c, c.octets() == null ? new Reads(text) : new Reads(c.octets()));
         } catch (IllegalArgumentException e) {
             return c.refused() != null && c.refused().options() ? List.of()
                     : List.of("building the parser was refused: " + e.getMessage());
@@ -271,6 +313,9 @@ class HubVectorsTest {
         }
         if (c.refused() != null && c.refused().options()) {
             return List.of("the parser was built, and the case refuses its options");
+        }
+        if (reader.reads().parses.isEmpty()) {
+            return List.of("no entry point was asked the case");
         }
         Object read = null;
         for (Read parse : reader.reads().parses) {
@@ -495,9 +540,13 @@ class HubVectorsTest {
     /**
      * A network's text with host bits admitted, which the value types' statics read. {@link CidrNetworkParser}, which
      * alone takes octets and the caller's functions, holds every network to zero host bits as well, and is asked the
-     * formats that state that rule ({@link #networkParser}).
+     * formats that state that rule ({@link #networkParser}). It is asked octets that are no UTF-8 here too: they are no
+     * network's text, whatever its bits.
      */
     private static Reader network(Case c, Reads reads) {
+        if (c.octets() != null) {
+            return networkParser(c, reads);
+        }
         if (c.format().equals("cidr4")) {
             reads.three("CidrInet4Network", CidrInet4Network::parse, CidrInet4Network::parse,
                     CidrInet4Network::tryParse, CidrInet4Network::tryParse, CidrInet4Network::isWellFormed,
@@ -512,7 +561,7 @@ class HubVectorsTest {
 
     @SuppressWarnings({"unchecked", "rawtypes"}) // as address(): a network of the other family is build()'s to refuse
     private static Reader networkParser(Case c, Reads reads) {
-        boolean four = c.format().equals("cidr4-network");
+        boolean four = c.format().startsWith("cidr4");
         CidrNetworkParser.Builder builder = four ? CidrInet4Network.parser() : CidrInet6Network.parser();
         if (c.option("min_prefix") != null) {
             builder.minPrefix(bound(c.option("min_prefix")));
