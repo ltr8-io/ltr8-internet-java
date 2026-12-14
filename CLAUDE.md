@@ -68,7 +68,7 @@ commit and otherwise from GitHub, replaces a `.suite/` at another commit and lea
 before the build. Without `.suite/`, or with `.suite/PIN` other than `SUITE_PIN`, the reader fails and says to run the
 script; it never skips. `.suite/` is ignored by git and is in no jar. The reader parses the suite with `Json`, a strict
 JSON reader in the test sources, since the JDK has none and JUnit stays the tests' one dependency. Moving the pin is a
-change of its own, from a hub issue, and the report gives the count of cases run.
+change of its own, from a hub issue, and the report gives the count of cases run, which `HubVectorsTest` asserts.
 
 What a parse allocates is measured in the interpreter by `./gradlew parseAllocation`, which runs the
 `*ParseAllocationTest` classes under `-Xint`; `test` excludes them and depends on it, so `build` runs both.
@@ -169,7 +169,8 @@ Each is easy to break silently; the test that holds it is named, or it says that
   the reads that take the caller's functions and the readers bound to them, of each of those and of a `byte[]`, whole
   and over a range, with functions that build the value or throw and with ones that answer what they are handed. Where an
   entry point cannot be asked a case, the reader says why beside the format: a text holding a lone surrogate has no
-  octets, and `expand` into an `Iri` judges what no case states. A new entry point joins the reader with its change.
+  octets, octets that are no UTF-8 are asked of the reads of a `byte[]` alone, and `expand` into an `Iri` judges what no
+  case states. A new entry point joins the reader with its change.
 - `Iri` rewrites nothing: no resolution, normalisation, case folding or percent-decoding; callers compare as written.
   A value type is equal by its value instead -- `HostName` by name in either label form and `Host.Address` by octets
   (`IriTest.equalityIsTheText`, `HostTest.anIpv6AddressComparesByItsOctets`).
