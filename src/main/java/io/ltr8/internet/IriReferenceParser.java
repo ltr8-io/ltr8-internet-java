@@ -10,7 +10,11 @@ import java.util.Optional;
  * Reads a reference under one grammar and judges it against the options: from {@link Iri#uriParser()} or
  * {@link Iri#iriParser()}. Immutable, and safe to share between threads.
  *
- * <p>A reference is judged in the order {@link Constraint} declares: it must have a scheme where
+ * <p>The text's length is judged before anything else of it, {@code minLength} and then {@code maxLength}, in UTF-8
+ * bytes: a surrogate standing alone, which UTF-8 does not encode, counts three. A parser given no {@code maxLength} takes
+ * a text of up to 8,192.
+ *
+ * <p>A reference is then judged in the order {@link Constraint} declares: it must have a scheme where
  * {@code allowRelative} is false; its scheme must be one of {@code schemes} where that list is set, so a
  * reference with no scheme is outside every list; and it must have no fragment where {@code allowFragment} is false,
  * an empty one included. A scheme is compared without ASCII case, as RFC 3986 §3.1 compares one.
@@ -19,8 +23,8 @@ import java.util.Optional;
  * value from the boundaries of the reference's components and the one that answers a refusal, and {@code reader}
  * binds the two once. {@link #parse(CharSequence)} is that form with {@link Iri#of} and
  * {@link IriRefusal#throwing}. {@code tryParse}, {@code isValid} and {@link #violation} consult no caller's function:
- * they state what the grammar and the options admit. The options are judged on the boundaries, so a refused
- * reference is never built.
+ * they state what the grammar and the options admit. A reference's options are judged on the boundaries, so a refused
+ * one is never built.
  *
  * <p>Text is any {@link CharSequence}, read in place by {@code charAt}, taken whole or as a range
  * {@code [from, to)}, or a range of octets in a {@code byte[]}, read as UTF-8. It must not change during a call, and
@@ -28,19 +32,21 @@ import java.util.Optional;
  */
 public final class IriReferenceParser {
 
-    /** The parser of every URI-reference: no option set. */
+    /** The parser of every URI-reference of up to 8,192 UTF-8 bytes: no option set. */
     public static final IriReferenceParser URI_REFERENCE = Iri.uriParser().build();
 
-    /** The parser of every IRI-reference: no option set. */
+    /** The parser of every IRI-reference of up to 8,192 UTF-8 bytes: no option set. */
     public static final IriReferenceParser IRI_REFERENCE = Iri.iriParser().build();
 
-    private static final IriValue<Optional<Iri>> PRESENT = (text, from, to, schemeEnd, userinfoEnd, hostFrom,
+    static final IriValue<Optional<Iri>> PRESENT = (text, from, to, schemeEnd, userinfoEnd, hostFrom,
             hostTo, hostKind, portAt, pathFrom, queryAt, fragmentAt) -> Optional.of(Iri.of(text, from, to, schemeEnd,
             userinfoEnd, hostFrom, hostTo, hostKind, portAt, pathFrom, queryAt, fragmentAt));
     private static final IriValue<Boolean> ADMITTED = (text, from, to, schemeEnd, userinfoEnd, hostFrom, hostTo,
             hostKind, portAt, pathFrom, queryAt, fragmentAt) -> Boolean.TRUE;
 
     private final Iri.Grammar grammar;
+    private final int minLength;
+    private final int maxLength;
     private final List<String> schemes;
     private final List<String> foldedSchemes;
     private final boolean allowRelative;
@@ -49,6 +55,8 @@ public final class IriReferenceParser {
 
     private IriReferenceParser(Builder builder) {
         this.grammar = builder.grammar;
+        this.minLength = builder.minLength;
+        this.maxLength = builder.maxLength;
         this.schemes = builder.schemes == null ? List.of() : builder.schemes;
         this.foldedSchemes = schemes.stream().map(IriReferenceParser::asciiLowercase).toList();
         this.allowRelative = builder.allowRelative;
@@ -60,7 +68,7 @@ public final class IriReferenceParser {
      * The reference {@code text} is, if the options admit it.
      *
      * @throws IriSyntaxException if the text is not a reference under the grammar
-     * @throws IriConstraintException if it is one and an option refuses it
+     * @throws IriConstraintException if an option refuses its length, or the reference it is
      * @throws NullPointerException if {@code text} is null
      */
     public Iri parse(CharSequence text) {
@@ -71,12 +79,12 @@ public final class IriReferenceParser {
      * The reference {@code text} is over {@code [from, to)}, if the options admit it.
      *
      * @throws IriSyntaxException if the text is not a reference under the grammar
-     * @throws IriConstraintException if it is one and an option refuses it
+     * @throws IriConstraintException if an option refuses its length, or the reference it is
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if {@code text} is null
      */
     public Iri parse(CharSequence text, int from, int to) {
-        return IriGrammar.read(text, from, to, this, Iri.NEW, throwing);
+        return read(text, from, to, Iri.NEW, throwing);
     }
 
     /** The reference {@code text} is, or empty where it is not one or an option refuses it. */
@@ -86,7 +94,7 @@ public final class IriReferenceParser {
 
     /** The reference {@code text} is over {@code [from, to)}, or empty where it is not one or is refused. */
     public Optional<Iri> tryParse(CharSequence text, int from, int to) {
-        return IriGrammar.read(text, from, to, this, PRESENT, Answer.empty());
+        return read(text, from, to, PRESENT, Answer.empty());
     }
 
     /** Whether {@link #parse} would return a reference; allocates nothing. */
@@ -96,7 +104,7 @@ public final class IriReferenceParser {
 
     /** Whether {@link #parse(CharSequence, int, int)} would return a reference; allocates nothing. */
     public boolean isValid(CharSequence text, int from, int to) {
-        return IriGrammar.read(text, from, to, this, ADMITTED, Answer.REFUSED);
+        return read(text, from, to, ADMITTED, Answer.REFUSED);
     }
 
     /**
@@ -118,8 +126,7 @@ public final class IriReferenceParser {
      * @throws NullPointerException if an argument is null
      */
     public <T> T parse(CharSequence text, int from, int to, IriValue<T> value, IriRefusal<T> refusal) {
-        return IriGrammar.read(text, from, to, this, Objects.requireNonNull(value, "value"),
-                Objects.requireNonNull(refusal, "refusal"));
+        return read(text, from, to, Objects.requireNonNull(value, "value"), Objects.requireNonNull(refusal, "refusal"));
     }
 
     /**
@@ -133,8 +140,7 @@ public final class IriReferenceParser {
      * @throws NullPointerException if an argument is null
      */
     public <T> T parse(byte[] text, int from, int to, IriValue<T> value, IriRefusal<T> refusal) {
-        return IriGrammar.read(text, from, to, this, Objects.requireNonNull(value, "value"),
-                Objects.requireNonNull(refusal, "refusal"));
+        return read(text, from, to, Objects.requireNonNull(value, "value"), Objects.requireNonNull(refusal, "refusal"));
     }
 
     /**
@@ -147,7 +153,10 @@ public final class IriReferenceParser {
         return new IriReader<>(this, value, refusal);
     }
 
-    /** The first option {@code value} breaks, or empty where every one admits it; the grammar is not judged. */
+    /**
+     * The first option {@code value} breaks, or empty where every one admits it. Neither the grammar nor the length is
+     * judged: a length is of a text that is read.
+     */
     public Optional<Constraint> violation(Iri value) {
         Objects.requireNonNull(value, "value");
         String scheme = value.scheme().orElse("");
@@ -157,6 +166,16 @@ public final class IriReferenceParser {
 
     public Iri.Grammar grammar() {
         return grammar;
+    }
+
+    /** The least length of a text, in UTF-8 bytes, 0 where the option is not set. */
+    public int minLength() {
+        return minLength;
+    }
+
+    /** The greatest length of a text, in UTF-8 bytes, 8,192 where the option is not set. */
+    public int maxLength() {
+        return maxLength;
     }
 
     /** The schemes admitted, as given; empty where every scheme is, no parser holding an empty list. */
@@ -170,6 +189,28 @@ public final class IriReferenceParser {
 
     public boolean allowFragment() {
         return allowFragment;
+    }
+
+    /**
+     * The read behind every form, of a {@link CharSequence} or a {@code byte[]}: the text's length, and then what
+     * {@link IriGrammar#read} reads of it. The length is judged here and not there, where a refusal is worded from a
+     * text whose length some parser admitted.
+     */
+    <T> T read(Object text, int from, int to, Object value, Object refusal) {
+        Octets.checkRange(text, from, to);
+        if (Utf8Length.isShorterThan(text, from, to, minLength)) {
+            return refuseLength(text, from, to, refusal, Constraint.MIN_LENGTH, minLength);
+        }
+        if (Utf8Length.isLongerThan(text, from, to, maxLength)) {
+            return refuseLength(text, from, to, refusal, Constraint.MAX_LENGTH, maxLength);
+        }
+        return IriGrammar.read(text, from, to, this, value, refusal);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> T refuseLength(Object text, int from, int to, Object refusal, Constraint broken, int limit) {
+        return refusal instanceof Answer<?> answer ? (T) answer.answer()
+                : ((IriRefusal<T>) refusal).length(Octets.of(text), from, to, broken, limit);
     }
 
     /** The first option a reference breaks, its scheme {@code [from, schemeEnd)} of {@code text} or absent at -1. */
@@ -222,6 +263,8 @@ public final class IriReferenceParser {
     public static final class Builder {
 
         private final Iri.Grammar grammar;
+        private int minLength;
+        private int maxLength = LengthLimit.REFERENCE;
         /** Null where unset. */
         private List<String> schemes;
         private boolean allowRelative = true;
@@ -229,6 +272,18 @@ public final class IriReferenceParser {
 
         Builder(Iri.Grammar grammar) {
             this.grammar = grammar;
+        }
+
+        /** The least length of a text, in UTF-8 bytes; 0, which is none, by default. */
+        public Builder minLength(int minLength) {
+            this.minLength = minLength;
+            return this;
+        }
+
+        /** The greatest length of a text, in UTF-8 bytes, 0 to 65,536; 8,192 by default. */
+        public Builder maxLength(int maxLength) {
+            this.maxLength = maxLength;
+            return this;
         }
 
         /**
@@ -255,9 +310,11 @@ public final class IriReferenceParser {
         /**
          * The parser of these options.
          *
-         * @throws IllegalArgumentException where {@code schemes} is empty, which would admit nothing
+         * @throws IllegalArgumentException where {@code schemes} is empty, which would admit nothing; or where
+         *         {@code minLength} is negative or above {@code maxLength}, or {@code maxLength} is outside 0 to 65,536
          */
         public IriReferenceParser build() {
+            LengthLimit.check(minLength, maxLength, 0, LengthLimit.REFERENCE);
             if (schemes != null && schemes.isEmpty()) {
                 throw new IllegalArgumentException("schemes is empty, so the parser would admit nothing");
             }

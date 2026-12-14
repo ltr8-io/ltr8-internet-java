@@ -211,6 +211,13 @@ Each is easy to break silently; the test that holds it is named, or it says that
   and `ReservedHyphensTest` holds to stated answers; and it calls `Idna` and `Punycode`, which `IdnaDerivationTest`,
   `BidiRuleTest` and `PunycodeTest` hold to stated answers, and `LegacyIriGrammar` has `IriGrammar`'s `ucschar` and
   `iprivate`, which `IriTest.everyCharacterBeyondAsciiIsJudgedByRfc3987sRanges` holds to the ABNF's ranges.
+- A reference, a template and a mailbox of any dot-atom domain are held to a length before any character is judged, and
+  nothing else is: `Utf8Length`'s two questions, asked in the parser's `read` and never in the grammar's, which words a
+  refusal from a text of a length some parser took (`LengthLimitTest`). Neither question is made from the other, and
+  neither answers a length. A text refused for one was not read, so its exception has no value. A value made, an expansion
+  and a `java.net.URI` converted are no text read (`LengthLimitTest.whatIsNoTextReadHasNoLimit`).
+- What takes time that grows with the square of a text is bounded before it runs: a label is refused by its size before
+  its other checks (`LabelLengthTest`), and Punycode by itself at 256 octets, read and written (`PunycodeTest`).
 - An address, a network and an EUI are read twice over: an admit-only reader (`AddressGrammar.admitIpv4`,
   `admitIpv6`, `MacAddress.read`) that takes a `CharSequence` or a `byte[]` and yields numbers, and the scanner, the
   one judge of a refusal's reason and index, run only on what the reader did not admit. Change the language of either
@@ -219,7 +226,10 @@ Each is easy to break silently; the test that holds it is named, or it says that
   (`AddressParseAllocationTest`).
 - One grammar per form: `Iri`'s IPv6 literals and IPv4 hosts are read by `InternetAddress`'s own reader,
   `AddressGrammar` (`IriTest.anIpHostIsExactlyWhatInternetAddressReads`).
-- Text is a `CharSequence`, read by `charAt` within `[from, to)` and never by `toString()`, `subSequence()`,
+- A character of a sequence is read by `Octets.at`, never by the sequence's own method, which is an interface call in a
+  program that passes sequences of several types, and several times as slow for a `String` (`CharacterReadTest`, over the
+  sources).
+- Text is a `CharSequence`, read by `Octets.at` within `[from, to)` and never by `toString()`, `subSequence()`,
   `indexOf` or `substring` short of building a value or a refusal, and a refusal's index is into the caller's
   sequence; the unranged form is the ranged one over `[0, length)`. The one exception is a host-name label beyond
   ASCII or an A-label, decoded to a `String` for IDNA2008. `CharSequenceInputTest`, and

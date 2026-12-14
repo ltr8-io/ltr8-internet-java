@@ -129,10 +129,9 @@ public final class HostPortSyntaxException extends IllegalArgumentException {
         if (source instanceof byte[] octets) {
             codePoint = Octets.codePoint(octets, index, to);
         } else {
-            CharSequence text = (CharSequence) source;
-            char c = text.charAt(index);
-            codePoint = Character.isHighSurrogate(c) && index + 1 < to && Character.isLowSurrogate(text.charAt(
-                    index + 1)) ? Character.toCodePoint(c, text.charAt(index + 1)) : c;
+            char c = Octets.at(source, index);
+            codePoint = Character.isHighSurrogate(c) && index + 1 < to && Character.isLowSurrogate(Octets.at(source,
+                    index + 1)) ? Character.toCodePoint(c, Octets.at(source, index + 1)) : c;
         }
         return Quoting.quote(Character.toString(codePoint < 0 ? 0xFFFD : codePoint));
     }

@@ -57,9 +57,11 @@ public record Iri(String text, Optional<String> scheme, Optional<Authority> auth
     }
 
     /**
-     * {@code text} as a reference under {@code grammar}.
+     * {@code text} as a reference under {@code grammar}, as {@link IriReferenceParser#URI_REFERENCE} or
+     * {@link IriReferenceParser#IRI_REFERENCE} reads it: a text of up to 8,192 UTF-8 bytes.
      *
      * @throws IriSyntaxException if the grammar does not admit it
+     * @throws IriConstraintException if it is longer
      * @throws NullPointerException if {@code text} or {@code grammar} is null
      */
     public static Iri parse(CharSequence text, Grammar grammar) {
@@ -108,12 +110,18 @@ public record Iri(String text, Optional<String> scheme, Optional<Authority> auth
                 fragmentAt >= 0 ? Optional.of(Octets.string(text, fragmentAt + 1, to)) : Optional.empty());
     }
 
-    /** A builder of a parser of URI-references (RFC 3986) that may refuse a relative one, a scheme or a fragment. */
+    /**
+     * A builder of a parser of URI-references (RFC 3986) that may refuse a length, a relative one, a scheme or a
+     * fragment.
+     */
     public static IriReferenceParser.Builder uriParser() {
         return new IriReferenceParser.Builder(Grammar.URI);
     }
 
-    /** A builder of a parser of IRI-references (RFC 3987) that may refuse a relative one, a scheme or a fragment. */
+    /**
+     * A builder of a parser of IRI-references (RFC 3987) that may refuse a length, a relative one, a scheme or a
+     * fragment.
+     */
     public static IriReferenceParser.Builder iriParser() {
         return new IriReferenceParser.Builder(Grammar.IRI);
     }
@@ -175,16 +183,21 @@ public record Iri(String text, Optional<String> scheme, Optional<Authority> auth
      * @throws NullPointerException if {@code uri} or {@code grammar} is null
      */
     public static Iri fromJavaUri(URI uri, Grammar grammar) {
-        return parser(grammar).parse(Objects.requireNonNull(uri, "uri").toString(), NEW,
-                (text, from, to, reason, index) -> {
-                    throw new IriConversionException(uri, grammar, IriSyntaxException.of(text, from, to, grammar,
-                            reason, index));
-                });
+        IriRefusal<Iri> refusal = (text, from, to, reason, index) -> {
+            throw new IriConversionException(uri, grammar, IriSyntaxException.of(text, from, to, grammar, reason, index));
+        };
+        return fromJavaUri(uri, grammar, NEW, refusal);
     }
 
     /** {@link #fromJavaUri}, empty where {@code grammar} does not admit the reference {@code uri} holds. */
     public static Optional<Iri> tryFromJavaUri(URI uri, Grammar grammar) {
-        return parser(grammar).tryParse(Objects.requireNonNull(uri, "uri").toString());
+        return fromJavaUri(uri, grammar, IriReferenceParser.PRESENT, Answer.<Iri>empty());
+    }
+
+    /** A {@code URI} is a value and not a text to read, so its length is not limited, as {@link #toJavaUri} has none. */
+    private static <T> T fromJavaUri(URI uri, Grammar grammar, Object value, Object refusal) {
+        String text = Objects.requireNonNull(uri, "uri").toString();
+        return IriGrammar.read(text, 0, text.length(), parser(grammar), value, refusal);
     }
 
     private static String javaUriText(String text) {

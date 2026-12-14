@@ -30,7 +30,7 @@ final class UriTemplateGrammar {
         int level = 1;
         int i = from;
         while (i < to) {
-            char c = text.charAt(i);
+            char c = Octets.at(text, i);
             if (c < 0x80) {
                 if (c == '{') {
                     int close = indexOf(text, '}', i + 1, to);
@@ -68,7 +68,7 @@ final class UriTemplateGrammar {
     private static long expression(CharSequence text, int from, int to) {
         int level = 1;
         int i = from;
-        char first = i < to ? text.charAt(i) : '}';
+        char first = i < to ? Octets.at(text, i) : '}';
         if (first == '+' || first == '#') {
             level = 2;
             i++;
@@ -85,7 +85,7 @@ final class UriTemplateGrammar {
             int dot = -1;
             boolean needsVarchar = true;
             while (i < to) {
-                char c = text.charAt(i);
+                char c = Octets.at(text, i);
                 if (c == '%') {
                     if (!isPercentEncoded(text, i, to)) {
                         return refusal(Reason.PERCENT_ENCODING, i);
@@ -112,18 +112,18 @@ final class UriTemplateGrammar {
                 return refusal(Reason.VARIABLE_NAME, dot);
             }
             boolean modified = false;
-            if (i < to && text.charAt(i) == ':') {
+            if (i < to && Octets.at(text, i) == ':') {
                 modified = true;
                 i++;
-                if (i == to || text.charAt(i) < '1' || text.charAt(i) > '9') {
+                if (i == to || Octets.at(text, i) < '1' || Octets.at(text, i) > '9') {
                     return refusal(Reason.MODIFIER, i);
                 }
                 int digits = i + 1;
                 i++;
-                while (i < to && i - digits < 3 && isDigit(text.charAt(i))) {
+                while (i < to && i - digits < 3 && isDigit(Octets.at(text, i))) {
                     i++;
                 }
-            } else if (i < to && text.charAt(i) == '*') {
+            } else if (i < to && Octets.at(text, i) == '*') {
                 modified = true;
                 i++;
             }
@@ -133,7 +133,7 @@ final class UriTemplateGrammar {
             if (i == to) {
                 return varspecs > 1 ? Math.max(level, 3) : level;
             }
-            if (text.charAt(i) != ',') {
+            if (Octets.at(text, i) != ',') {
                 return refusal(modified ? Reason.MODIFIER : Reason.VARIABLE_NAME, i);
             }
             i++;
@@ -247,14 +247,14 @@ final class UriTemplateGrammar {
     }
 
     private static boolean isPercentEncoded(CharSequence text, int i, int to) {
-        return i + 2 < to && isHex(text.charAt(i + 1)) && isHex(text.charAt(i + 2));
+        return i + 2 < to && isHex(Octets.at(text, i + 1)) && isHex(Octets.at(text, i + 2));
     }
 
     /** The code point at {@code index} within {@code to}, a surrogate standing alone as itself. */
     private static int codePoint(CharSequence text, int index, int to) {
-        char c = text.charAt(index);
-        if (Character.isHighSurrogate(c) && index + 1 < to && Character.isLowSurrogate(text.charAt(index + 1))) {
-            return Character.toCodePoint(c, text.charAt(index + 1));
+        char c = Octets.at(text, index);
+        if (Character.isHighSurrogate(c) && index + 1 < to && Character.isLowSurrogate(Octets.at(text, index + 1))) {
+            return Character.toCodePoint(c, Octets.at(text, index + 1));
         }
         return c;
     }
@@ -264,7 +264,7 @@ final class UriTemplateGrammar {
             return string.indexOf(c, from, to);
         }
         for (int i = from; i < to; i++) {
-            if (text.charAt(i) == c) {
+            if (Octets.at(text, i) == c) {
                 return i;
             }
         }

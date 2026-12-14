@@ -21,7 +21,8 @@ import org.junit.jupiter.api.Test;
  */
 class MailboxEquivalenceTest {
 
-    private static final MailboxParser DOT_ATOM = Mailbox.parser().allowDotAtomDomain(true).build();
+    private static final MailboxParser DOT_ATOM =
+            Mailbox.parser().allowDotAtomDomain(true).maxLength(8_192).build();
 
     private static final String ATEXT = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
             + "!#$%&'*+-/=?^_`{|}~";
@@ -150,8 +151,8 @@ class MailboxEquivalenceTest {
      */
     @Test
     void whereThePatternOverflowsTheScannerAnswers() throws InterruptedException {
-        String accepted = "a@" + "y.".repeat(10_000) + "z";
-        String refused = "x.".repeat(10_000) + "@y";
+        String accepted = "a@" + "y.".repeat(4_094) + "z";
+        String refused = "x.".repeat(4_095) + "@y";
         Throwable[] oracle = new Throwable[2];
         Thread small = new Thread(null, () -> {
             for (int i = 0; i < 2; i++) {
@@ -167,7 +168,7 @@ class MailboxEquivalenceTest {
         assertTrue(oracle[0] instanceof StackOverflowError && oracle[1] instanceof StackOverflowError);
         assertEquals("y.", DOT_ATOM.parse(accepted).domain().substring(0, 2));
         MailboxSyntaxException thrown = assertThrows(MailboxSyntaxException.class, () -> DOT_ATOM.parse(refused));
-        assertEquals(List.of(MailboxSyntaxException.Reason.EMPTY_ATOM, 20_000),
+        assertEquals(List.of(MailboxSyntaxException.Reason.EMPTY_ATOM, 8_190),
                 List.of(thrown.reason(), thrown.index()));
     }
 

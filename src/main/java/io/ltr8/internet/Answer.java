@@ -74,6 +74,11 @@ record Answer<T>(T answer) implements Inet4AddressRefusal<T>, Inet6AddressRefusa
     }
 
     @Override
+    public T length(CharSequence text, int from, int to, IriConstraintException.Constraint constraint, int limit) {
+        return answer;
+    }
+
+    @Override
     public T constraint(CharSequence text, int from, int to, IriConstraintException.Constraint constraint,
             int schemeEnd) {
         return answer;
@@ -81,6 +86,11 @@ record Answer<T>(T answer) implements Inet4AddressRefusal<T>, Inet6AddressRefusa
 
     @Override
     public T syntax(CharSequence text, int from, int to, MailboxSyntaxException.Reason reason, int index) {
+        return answer;
+    }
+
+    @Override
+    public T length(CharSequence text, int from, int to, MailboxConstraintException.Constraint constraint, int limit) {
         return answer;
     }
 

@@ -59,8 +59,12 @@ class HubVectorsTest {
     /** The network parser's constraints: its options, and the rule of zero host bits it holds every network to. */
     private static final Set<String> NETWORK_CONSTRAINTS =
             Set.of("zero_host_bits", "min_prefix", "max_prefix", "within", "excluding");
-    private static final Set<String> REFERENCE_OPTIONS = Set.of("schemes", "allow_relative", "allow_fragment");
-    private static final List<String> PUNYCODE = List.of("NOT_BASIC", "DIGIT", "TRUNCATED", "OVERFLOW", "CODE_POINT");
+    private static final Set<String> LENGTHS = Set.of("min_length", "max_length");
+    private static final Set<String> REFERENCE_OPTIONS =
+            Set.of("min_length", "max_length", "schemes", "allow_relative", "allow_fragment");
+    private static final Set<String> TEMPLATE_OPTIONS = Set.of("min_length", "max_length", "max_level");
+    private static final List<String> PUNYCODE = List.of("NOT_BASIC", "DIGIT", "TRUNCATED", "OVERFLOW", "CODE_POINT",
+            "TOO_LONG");
     private static final List<String> TEMPLATE = List.of("LITERAL", "NOT_UCSCHAR", "PERCENT_ENCODING",
             "UNCLOSED_EXPRESSION", "RESERVED_OPERATOR", "VARIABLE_NAME", "MODIFIER");
     private static final List<String> HOST_PORT = List.of("UNCLOSED_IP_LITERAL", "AFTER_IP_LITERAL",
@@ -90,11 +94,12 @@ class HubVectorsTest {
         formats.put("eui64", format(Set.of(), List.of("DIGIT", "SEPARATOR", "LENGTH"), Set.of()));
         formats.put("host-name", format(Set.of("allow_idn"), HOST_NAME, Set.of("allow_idn")));
         formats.put("host", format(Set.of(), host, Set.of()));
-        formats.put("mailbox", format(Set.of("allow_dot_atom_domain", "allow_internationalized"), MAILBOX, Set.of()));
+        formats.put("mailbox", format(Set.of("allow_dot_atom_domain", "allow_internationalized", "min_length",
+                "max_length"), MAILBOX, LENGTHS));
         formats.put("uri-reference", format(REFERENCE_OPTIONS, REFERENCE, REFERENCE_OPTIONS));
         formats.put("iri-reference", format(REFERENCE_OPTIONS, REFERENCE, REFERENCE_OPTIONS));
         formats.put("punycode", format(Set.of(), PUNYCODE, Set.of()));
-        formats.put("uri-template", format(Set.of("max_level"), TEMPLATE, Set.of("max_level")));
+        formats.put("uri-template", format(TEMPLATE_OPTIONS, TEMPLATE, TEMPLATE_OPTIONS));
         formats.put("uri-template-expansion", new Format(Set.of(),
                 Map.of("PREFIX_OF_COMPOSITE", false, "NOT_UNICODE", false), Set.of()));
         formats.put("host-port", format(HOST_PORT_OPTIONS, HOST_PORT, HOST_PORT_OPTIONS));
@@ -106,7 +111,8 @@ class HubVectorsTest {
         for (String reason : reasons) {
             indexed.put(reason, !UNINDEXED.contains(reason));
         }
-        return new Format(options, indexed, constraints);
+        Set<String> limits = options.contains("max_length") ? Set.of("max_length") : Set.of();
+        return new Format(options, indexed, constraints, limits);
     }
 
     @TestFactory
@@ -160,7 +166,10 @@ class HubVectorsTest {
     private record Refused(String reason, int index) {
     }
 
-    /** A refusal by an option, thrown with the value refused or answered by the caller's own function without it. */
+    /**
+     * A refusal by an option, thrown with the value refused or answered by the caller's own function without it. A text
+     * refused for its length has no value.
+     */
     private record Constrained(String constraint, Object value) {
     }
 
@@ -354,8 +363,10 @@ class HubVectorsTest {
             case InternetAddressConstraintException x -> new Constrained(x.constraint().name(), x.address());
             case CidrConstraintException x -> new Constrained(x.constraint().name(), x.network());
             case HostNameConstraintException x -> new Constrained(x.constraint().name(), x.hostName());
-            case IriConstraintException x -> new Constrained(x.constraint().name(), x.iri());
-            case UriTemplateConstraintException x -> new Constrained(x.constraint().name(), x.template());
+            case IriConstraintException x -> new Constrained(x.constraint().name(), x.iri().orElse(null));
+            case UriTemplateConstraintException x -> new Constrained(x.constraint().name(),
+                    x.template().orElse(null));
+            case MailboxConstraintException x -> new Constrained(x.constraint().name(), null);
             case HostPortConstraintException x -> new Constrained(x.constraint().name(), x.hostPort());
             default -> null;
         };
@@ -732,16 +743,22 @@ class HubVectorsTest {
     }
 
     private static Reader mailbox(Case c, Reads reads) {
-        MailboxParser built = Mailbox.parser()
+        MailboxParser.Builder builder = Mailbox.parser()
                 .allowDotAtomDomain(Boolean.TRUE.equals(c.option("allow_dot_atom_domain")))
-                .allowInternationalized(Boolean.TRUE.equals(c.option("allow_internationalized"))).build();
+                .allowInternationalized(Boolean.TRUE.equals(c.option("allow_internationalized")));
+        if (c.option("min_length") != null) {
+            builder.minLength(bound(c.option("min_length")));
+        }
+        if (c.option("max_length") != null) {
+            builder.maxLength(bound(c.option("max_length")));
+        }
+        MailboxParser built = builder.build();
         parsers(c, built, "SMTP", MailboxParser.SMTP).forEach((name, parser) -> {
             reads.three(name, parser::parse, parser::parse, parser::tryParse, parser::tryParse, parser::isValid,
                     parser::isValid);
             functions(reads, name, parser, Mailbox.value(), MailboxRefusal.throwing());
             functions(reads, name + " own", parser,
-                    (text, from, to, at) -> new Seen(mailboxValue(Mailbox.value().of(text, from, to, at))),
-                    (text, from, to, reason, index) -> new Refused(reason.name(), index));
+                    (text, from, to, at) -> new Seen(mailboxValue(Mailbox.value().of(text, from, to, at))), OWN_MAILBOX);
         });
         if (c.options() == null) {
             reads.three("Mailbox", Mailbox::parse, Mailbox::parse, Mailbox::tryParse, Mailbox::tryParse,
@@ -749,6 +766,19 @@ class HubVectorsTest {
         }
         return new Reader(reads, v -> mailboxValue((Mailbox) v), null, null);
     }
+
+    private static final MailboxRefusal<Object> OWN_MAILBOX = new MailboxRefusal<>() {
+        @Override
+        public Object syntax(CharSequence text, int from, int to, MailboxSyntaxException.Reason reason, int index) {
+            return new Refused(reason.name(), index);
+        }
+
+        @Override
+        public Object length(CharSequence text, int from, int to, MailboxConstraintException.Constraint constraint,
+                int limit) {
+            return new Constrained(constraint.name(), null);
+        }
+    };
 
     private static Object mailboxValue(Mailbox mailbox) {
         return Map.of("domain", mailbox.domain(), "local_part", mailbox.localPart());
@@ -766,6 +796,12 @@ class HubVectorsTest {
     /** A template is parsed once and expanded many times, so it has no read of octets and takes no functions. */
     private static Reader template(Case c, Reads reads) {
         UriTemplateParser.Builder builder = UriTemplate.parser();
+        if (c.option("min_length") != null) {
+            builder.minLength(bound(c.option("min_length")));
+        }
+        if (c.option("max_length") != null) {
+            builder.maxLength(bound(c.option("max_length")));
+        }
         if (c.option("max_level") != null) {
             builder.maxLevel(bound(c.option("max_level")));
         }
@@ -926,6 +962,12 @@ class HubVectorsTest {
         boolean uri = c.format().equals("uri-reference");
         Iri.Grammar grammar = uri ? Iri.Grammar.URI : Iri.Grammar.IRI;
         IriReferenceParser.Builder builder = uri ? Iri.uriParser() : Iri.iriParser();
+        if (c.option("min_length") != null) {
+            builder.minLength(bound(c.option("min_length")));
+        }
+        if (c.option("max_length") != null) {
+            builder.maxLength(bound(c.option("max_length")));
+        }
         if (c.option("schemes") != null) {
             builder.schemes((List<String>) c.option("schemes"));
         }
@@ -957,6 +999,12 @@ class HubVectorsTest {
         @Override
         public Object syntax(CharSequence text, int from, int to, IriSyntaxException.Reason reason, int index) {
             return new Refused(reason.name(), index);
+        }
+
+        @Override
+        public Object length(CharSequence text, int from, int to, IriConstraintException.Constraint constraint,
+                int limit) {
+            return new Constrained(constraint.name(), null);
         }
 
         @Override

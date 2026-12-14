@@ -54,6 +54,14 @@ class NameAndReferenceParserTest {
         assertFalse(ASCII_NAMES.allowIdn());
     }
 
+    /** Whatever the options, and not only where the one that asks of the name is set. */
+    @Test
+    void theViolationOfNoNameIsRefused() {
+        for (HostNameParser parser : List.of(HostNameParser.ANY, ASCII_NAMES)) {
+            assertEquals("name", assertThrows(NullPointerException.class, () -> parser.violation(null)).getMessage());
+        }
+    }
+
     @Test
     void aHostNameConstraintCarriesTheNameRefused() {
         HostNameConstraintException thrown = assertThrows(HostNameConstraintException.class,
@@ -96,7 +104,7 @@ class NameAndReferenceParserTest {
     void aReferenceConstraintCarriesTheReferenceRefused() {
         IriConstraintException thrown = assertThrows(IriConstraintException.class,
                 () -> WEB.parse("ftp://example.com/"));
-        assertEquals(Iri.parse("ftp://example.com/", Iri.Grammar.URI), thrown.iri());
+        assertEquals(Iri.parse("ftp://example.com/", Iri.Grammar.URI), thrown.iri().orElseThrow());
         assertEquals(Optional.of(IriConstraintException.Constraint.ALLOW_RELATIVE),
                 WEB.violation(Iri.parse("foo", Iri.Grammar.URI)));
         assertEquals(Optional.empty(), WEB.violation(Iri.parse("http://h/", Iri.Grammar.URI)));

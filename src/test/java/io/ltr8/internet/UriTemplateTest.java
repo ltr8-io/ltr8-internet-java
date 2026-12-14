@@ -524,7 +524,7 @@ class UriTemplateTest {
         UriTemplateConstraintException e = assertThrows(UriTemplateConstraintException.class,
                 () -> two.parse("{x,y}"));
         assertEquals(UriTemplateConstraintException.Constraint.MAX_LEVEL, e.constraint());
-        assertEquals(3, e.template().level());
+        assertEquals(3, e.template().orElseThrow().level());
         assertFalse(two.isValid("{x,y}"));
         assertEquals(Optional.empty(), two.tryParse("{x,y}"));
         assertEquals(Optional.of(UriTemplateConstraintException.Constraint.MAX_LEVEL),

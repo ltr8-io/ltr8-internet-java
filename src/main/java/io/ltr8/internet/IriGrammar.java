@@ -85,11 +85,11 @@ final class IriGrammar {
     /**
      * The read behind every form: what {@code value} makes of the reference {@code text} is over {@code [from, to)}
      * under {@code parser}'s grammar, if its options admit it, and otherwise what {@code refusal} answers -- an
-     * {@link Answer}'s answer, or a call of an {@link IriRefusal}. {@link Iri#NEW} is built here.
+     * {@link Answer}'s answer, or a call of an {@link IriRefusal}. {@link Iri#NEW} is built here. The caller has judged
+     * the range to be within the text, and the length where it judges one: this limits none.
      */
     @SuppressWarnings("unchecked")
     static <T> T read(Object text, int from, int to, IriReferenceParser parser, Object value, Object refusal) {
-        Octets.checkRange(text, from, to);
         boolean iri = parser.grammar() == Iri.Grammar.IRI;
         int fragmentAt = HostName.indexOf(text, '#', from, to);
         int afterQuery = fragmentAt < 0 ? to : fragmentAt;
@@ -306,10 +306,9 @@ final class IriGrammar {
         if (text instanceof byte[] octets) {
             return Octets.codePoint(octets, index, to);
         }
-        CharSequence sequence = (CharSequence) text;
-        char c = sequence.charAt(index);
-        if (Character.isHighSurrogate(c) && index + 1 < to && Character.isLowSurrogate(sequence.charAt(index + 1))) {
-            return Character.toCodePoint(c, sequence.charAt(index + 1));
+        char c = Octets.at(text, index);
+        if (Character.isHighSurrogate(c) && index + 1 < to && Character.isLowSurrogate(Octets.at(text, index + 1))) {
+            return Character.toCodePoint(c, Octets.at(text, index + 1));
         }
         return c;
     }
@@ -356,6 +355,7 @@ final class IriGrammar {
      * @throws IllegalArgumentException if the grammar does not refuse the text so
      */
     static String detail(Object text, int from, int to, Iri.Grammar grammar, Reason reason, int index) {
+        Octets.checkRange(text, from, to);
         Object refused = read(text, from, to, grammar == Iri.Grammar.IRI ? IriReferenceParser.IRI_REFERENCE
                 : IriReferenceParser.URI_REFERENCE, null, WORDS);
         if (!(refused instanceof Long packed) || REASONS[reason(packed)] != reason || index(packed) != index) {

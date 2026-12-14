@@ -209,6 +209,10 @@ public final class HostName implements Host {
                 return refuse(Reason.EMPTY_LABEL, start, words, "has an empty label -- two dots together, or a "
                         + "leading dot");
             }
+            if (tooLongBySize(text, start, end)) {
+                return refuse(Reason.LABEL_TOO_LONG, start, words, words == null ? null
+                        : tooLong(Octets.string(text, start, end)));
+            }
             int labelOctets;
             if (Octets.isAscii(text, start, end) && !isALabel(text, start, end)) {
                 long problem = ldhProblem(text, start, end);
@@ -254,8 +258,7 @@ public final class HostName implements Host {
                     }
                     String encoded = Punycode.encode(label);
                     if (encoded == null) {
-                        return refuse(Reason.LABEL_TOO_LONG, start, words, words == null ? null : "has the label "
-                                + Quoting.quote(written) + ", too long to encode");
+                        return refuse(Reason.LABEL_TOO_LONG, start, words, words == null ? null : tooLong(written));
                     }
                     uLabel = label;
                     labelOctets = 4 + encoded.length();
@@ -389,6 +392,34 @@ public final class HostName implements Host {
         Problem(Reason reason, int offset, String predicate) {
             this(reason, offset, predicate, null);
         }
+    }
+
+    /**
+     * Whether a label's size alone tells that it is more than 63 octets as an A-label: more than 63 characters, or more
+     * than 59 where one is beyond ASCII, an A-label being {@code xn--} and an octet or more for each. The checks after
+     * this one take time that grows with a label's length, and some with its square, so they read 63 characters at most;
+     * this reads one more at most.
+     */
+    private static boolean tooLongBySize(Object text, int start, int end) {
+        int most = 63;
+        int characters = 0;
+        for (int i = start; i < end; i++) {
+            char c = Octets.at(text, i);
+            if (c >= 0x80) {
+                most = 59;
+                if (Character.isHighSurrogate(c) && i + 1 < end && Character.isLowSurrogate(Octets.at(text, i + 1))) {
+                    i++;
+                }
+            }
+            if (++characters > 63) {
+                return true;
+            }
+        }
+        return characters > most;
+    }
+
+    private static String tooLong(String label) {
+        return "has the label " + Quoting.quote(label) + ", and a label is at most 63 octets as an A-label";
     }
 
     /** Whether an ASCII label begins {@code xn--} in any case, and so is judged as an A-label. */

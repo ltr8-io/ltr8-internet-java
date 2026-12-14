@@ -165,10 +165,10 @@ public final class Idna {
     }
 
     /**
-     * {@code text}'s Punycode (RFC 3492, with \u00A75's parameters), or empty where the arithmetic overflows (\u00A76.4):
-     * given a U-label, the part of its A-label after the {@code xn--} prefix, which the caller adds. Basic code
-     * points are copied as given, in whatever case, and {@code text} is encoded whole, so an {@code xn--} in it is
-     * encoded as four more basic code points.
+     * {@code text}'s Punycode (RFC 3492, with \u00A75's parameters), or empty where it would be more than 256 octets,
+     * the library's own limit, which no option raises: given a U-label, the part of its A-label after the {@code xn--}
+     * prefix, which the caller adds. Basic code points are copied as given, in whatever case, and {@code text} is
+     * encoded whole, so an {@code xn--} in it is encoded as four more basic code points.
      *
      * <p>Text all ASCII encodes to itself and the delimiter, {@code abc} to {@code abc-}, as RFC 3492 \u00A76.3 has it.
      * That is no A-label's rest: an A-label is the form of a U-label, which holds a character beyond ASCII (RFC 5890
@@ -179,11 +179,12 @@ public final class Idna {
     }
 
     /**
-     * The text {@code encoded} decodes to, or empty where it is not Punycode: a non-basic code point before the
-     * last delimiter, a character that is not a digit after it, a truncated integer, or overflow. {@code encoded} is
-     * the part of an A-label after its {@code xn--} prefix, and the answer the U-label. Given the whole A-label it
-     * decodes the prefix as basic code points like any other, so {@code xn--bcher-kva} answers {@code xn--b},
-     * U+00CA, {@code cher}: present, and another text. Text with no delimiter is read as digits alone, so
+     * The text {@code encoded} decodes to, or empty where it is not Punycode: a non-basic code point before the last
+     * delimiter, a character that is not a digit after it, a truncated integer, or overflow. It is empty too where
+     * {@code encoded} is more than 256 octets, the library's own limit, judged before any of it is read.
+     * {@code encoded} is the part of an A-label after its {@code xn--} prefix, and the answer the U-label. Given the
+     * whole A-label it decodes the prefix as basic code points like any other, so {@code xn--bcher-kva} answers
+     * {@code xn--b}, U+00CA, {@code cher}: present, and another text. Text with no delimiter is read as digits alone, so
      * {@code abc} decodes to U+0082 U+0081 U+0080.
      */
     public static Optional<String> decodePunycode(String encoded) {
