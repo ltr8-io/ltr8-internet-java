@@ -60,22 +60,28 @@ public final class HubSuite {
      * What a hub's README lists for a format, which a case naming anything else breaches: each reason, read or
      * written, with whether it names an index where a text is read; the constraints, those that are no option being
      * rules of the format's parser; and, of the options, the limits on a length that have a default. A case may refuse a
-     * text for such a limit without setting it.
+     * text for such a limit without setting it. {@code writes} is whether the format writes: where it does, every text
+     * accepted has its {@code written}, and where it does not, none has.
      */
     public record Format(Set<String> options, Map<String, Boolean> reasons, Set<String> constraints,
-                         Set<String> limits, boolean whether) {
+                         Set<String> limits, boolean whether, boolean writes) {
 
         public Format(Set<String> options, Map<String, Boolean> reasons, Set<String> constraints) {
             this(options, reasons, constraints, Set.of());
         }
 
         public Format(Set<String> options, Map<String, Boolean> reasons, Set<String> constraints, Set<String> limits) {
-            this(options, reasons, constraints, limits, false);
+            this(options, reasons, constraints, limits, false, true);
         }
 
         /** A format that answers only whether a text is of it: {@code accepted} is a boolean, and only options refuse. */
         public static Format whether(Set<String> options) {
-            return new Format(options, Map.of(), Set.of(), Set.of(), true);
+            return new Format(options, Map.of(), Set.of(), Set.of(), true, false);
+        }
+
+        /** This format, which writes nothing. */
+        public Format writingNothing() {
+            return new Format(options, reasons, constraints, limits, whether, false);
         }
     }
 
@@ -470,6 +476,9 @@ public final class HubSuite {
                 : !answers.equals(List.of("refused")) && !answers.equals(List.of("accepted"))
                         && !answers.equals(List.of("accepted", "written"))) {
             faults.add(where + " holds " + subjects + " with " + answers + ", which the contract does not admit");
+        } else if (answers.contains("accepted") && answers.contains("written") != format.writes()) {
+            faults.add(where + (format.writes() ? " is accepted with no written, and its format writes"
+                    : " holds written, and its format writes nothing"));
         }
         String input = object.containsKey("input") ? text(object.get("input"), where + ": its input", faults) : null;
         byte[] octets = null;
