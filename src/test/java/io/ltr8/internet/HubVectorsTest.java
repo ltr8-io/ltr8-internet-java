@@ -80,7 +80,7 @@ class HubVectorsTest {
     private static final String AFTER = "@:]";
     // Octets about a range of octets that are no UTF-8, with which its first or its last would be a character.
     private static final byte[] LEADS = {'a', (byte) 0xC3};
-    private static final byte[] CONTINUATIONS = {(byte) 0x80, (byte) 0x80, (byte) 0x80};
+    private static final byte[] CONTINUATIONS = {(byte) 0xA0, (byte) 0xA0, (byte) 0xA0};
 
     private static Map<String, Format> formats() {
         List<String> ipv6 = new ArrayList<>(ADDRESS);
