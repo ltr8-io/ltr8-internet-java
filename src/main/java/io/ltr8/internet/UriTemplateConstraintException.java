@@ -13,7 +13,10 @@ public final class UriTemplateConstraintException extends IllegalArgumentExcepti
 
     private static final long serialVersionUID = 1L;
 
-    /** The option that refused the text or the template, in the order a parser judges them. */
+    /**
+     * The option that refused the text or the template, in the order a parser judges them. A minor
+     * version may add a constraint; a caller that matches every constraint keeps a default arm.
+     */
     public enum Constraint {
 
         /** The text has fewer code points than {@code minLength}. It may be no template. */

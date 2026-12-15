@@ -10,7 +10,10 @@ public final class CidrConstraintException extends IllegalArgumentException {
 
     private static final long serialVersionUID = 1L;
 
-    /** What refused the network, in the order a parser judges them. */
+    /**
+     * What refused the network, in the order a parser judges them. A minor version may add a
+     * constraint; a caller that matches every constraint keeps a default arm.
+     */
     public enum Constraint {
 
         /** A bit past the prefix is set, so the value is an address inside a network rather than the network. */

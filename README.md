@@ -82,6 +82,8 @@ What each refuses, and the JDK's answer it does not use:
 
 A refusal is a `…SyntaxException` with a `reason()` and an `index()`; a value a configured parser's options refuse is
 a `…ConstraintException` naming the option. Both extend `IllegalArgumentException`.
+A minor version may add a reason or a constraint; a caller that matches every reason, or every
+constraint, keeps a default arm.
 
 ## Mailboxes
 

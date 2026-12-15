@@ -12,7 +12,10 @@ public final class HostNameConstraintException extends IllegalArgumentException 
 
     private static final long serialVersionUID = 1L;
 
-    /** The option that refused the name. */
+    /**
+     * The option that refused the name. A minor version may add a constraint; a caller that matches
+     * every constraint keeps a default arm.
+     */
     public enum Constraint {
 
         /** The name holds an internationalized label, and {@code allowIdn} is false. */

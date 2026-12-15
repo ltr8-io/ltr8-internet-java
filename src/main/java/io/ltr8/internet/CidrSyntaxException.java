@@ -14,7 +14,10 @@ public final class CidrSyntaxException extends IllegalArgumentException {
 
     private static final long serialVersionUID = 1L;
 
-    /** What was wrong with the text. */
+    /**
+     * What was wrong with the text. A minor version may add a reason; a caller that matches every
+     * reason keeps a default arm.
+     */
     public enum Reason {
 
         /** The text does not hold exactly one {@code /}; the index is the second, or the text's end. */

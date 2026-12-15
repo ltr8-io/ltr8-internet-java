@@ -12,7 +12,10 @@ public final class InternetAddressConstraintException extends IllegalArgumentExc
 
     private static final long serialVersionUID = 1L;
 
-    /** The option that refused the address. */
+    /**
+     * The option that refused the address. A minor version may add a constraint; a caller that
+     * matches every constraint keeps a default arm.
+     */
     public enum Constraint {
 
         /** The address lies inside none of the {@code within} networks, a list that is not empty. */

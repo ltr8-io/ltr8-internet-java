@@ -13,7 +13,10 @@ public final class MailboxConstraintException extends IllegalArgumentException {
 
     private static final long serialVersionUID = 1L;
 
-    /** The option that refused a text for its length, which is counted in code points. */
+    /**
+     * The option that refused a text for its length, which is counted in code points. A minor
+     * version may add a constraint; a caller that matches every constraint keeps a default arm.
+     */
     public enum Constraint {
 
         /** The text has fewer code points than {@code minLength}. */
