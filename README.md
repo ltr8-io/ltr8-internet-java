@@ -28,8 +28,10 @@ https://ltr8.io. Nothing is released yet.
 The coordinates are `io.ltr8:ltr8-internet`.
 
 A host name beyond ASCII is judged by the runtime's Unicode version: Java 21 carries Unicode 15.0. Every case of the
-project's conformance suite answers alike in each version from its floor to its ceiling; two runtimes may part only on
-a code point assigned between their versions.
+project's conformance suite answers alike in each version from its floor to its ceiling; two runtimes may part on a
+code point assigned between their versions, and on the few characters a version changed: U+1171E at
+16.0, which became a spacing mark, and U+1B3A, U+1B3C and U+1B42 at 18.0, whose Bidi_Class changed
+(the hub's [`docs/differences.md`](https://github.com/ltr8-io/ltr8-internet/blob/main/docs/differences.md)).
 
 ## What it reads
 
