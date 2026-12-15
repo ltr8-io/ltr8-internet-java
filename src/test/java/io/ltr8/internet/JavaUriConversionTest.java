@@ -1,6 +1,7 @@
 package io.ltr8.internet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -103,9 +104,9 @@ class JavaUriConversionTest {
         JavaUriConversionException refused = assertThrows(JavaUriConversionException.class, value::toJavaUri);
         assertSame(value, refused.iri());
         assertEquals("Malformed IPv6 address", refused.reason());
-        assertEquals(refused.reason(), refused.getCause().getReason());
-        assertEquals("http://[v7.abc]/%E3%80%80", refused.getCause().getInput());
-        assertEquals(8, refused.getCause().getIndex());
+        // in "http://[v7.abc]/%E3%80%80", the text java.net.URI was given
+        assertEquals(8, refused.index());
+        assertNull(refused.getCause());
         assertEquals("\"http://[v7.abc]/\u3000\" cannot be held by java.net.URI",
                 refused.getMessage());
         assertTrue(value.tryToJavaUri().isEmpty());

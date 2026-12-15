@@ -267,8 +267,10 @@ A refusal's message quotes the text as every ltr8 library quotes text it refused
 in double quotes, its first 40 code points, each control, separator and invisible character escaped, and `...` where
 more follow. Octets are quoted as the text UTF-8 decodes them to. A host's, a reference's and a host and port's
 message also words what is wrong, and may quote a label, a character or a fix, each by the same quotation and so 40
-code points at most; it holds nothing more of the text. A `JavaUriConversionException`'s message holds none of
-`java.net.URI`'s words, which are its `reason()`.
+code points at most; it holds nothing more of the text. A refusal's cause, where it has one, is another refusal of
+the library's, worded by the same rules, and none has a suppressed exception. A `JavaUriConversionException` has no
+cause: `java.net.URI`'s own exception holds the text whole, and its words and index are the refusal's `reason()` and
+`index()`.
 
 A quotation of a URI or IRI reference, refused or not, shows nothing after the first `:` of a userinfo, as RFC 3986
 §3.2.1 asks: `"https://user:***@host/"`. The part is found in the text as written, not by the grammar, so that a
