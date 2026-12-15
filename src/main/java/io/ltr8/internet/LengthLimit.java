@@ -1,5 +1,7 @@
 package io.ltr8.internet;
 
+import io.ltr8.unicode.units.Utf8;
+
 /**
  * The limits on the length of a text, in UTF-8 bytes, of the formats whose standard sets none: what each is by default,
  * the most an option may set, what a builder refuses and how a refusal is worded.
@@ -30,14 +32,19 @@ final class LengthLimit {
         }
     }
 
+    /** Whether {@code [from, to)} of {@code text}, a {@link CharSequence} or octets, is more than {@code max} octets. */
+    static boolean isLongerThan(Object text, int from, int to, int max) {
+        return text instanceof byte[] ? to - from > max : Utf8.isLongerThan((CharSequence) text, from, to, max);
+    }
+
+    /** Whether {@code [from, to)} of {@code text}, a {@link CharSequence} or octets, is fewer than {@code min} octets. */
+    static boolean isShorterThan(Object text, int from, int to, int min) {
+        return text instanceof byte[] ? to - from < min : Utf8.isShorterThan((CharSequence) text, from, to, min);
+    }
+
     /** The message of a constraint exception for a text's length. No more of the text is copied than it quotes. */
     static String refusal(boolean tooShort, int limit, CharSequence text, int from, int to) {
-        // A character quoted is four octets at most, and one past the bound is what the quotation's end tells of.
-        int quoted = 4 * (Quoting.BOUND + 1);
-        String start = Octets.source(text) instanceof byte[] octets
-                ? Quoting.quote(Octets.string(octets, from, to - from > quoted ? from + quoted : to))
-                : Quoting.quote(text, from, to);
-        return start + (tooShort ? " is shorter than minLength, " : " is longer than maxLength, ") + limit
-                + " UTF-8 bytes";
+        return Octets.quote(text, from, to) + (tooShort ? " is shorter than minLength, " : " is longer than maxLength, ")
+                + limit + " UTF-8 bytes";
     }
 }

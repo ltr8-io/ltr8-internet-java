@@ -18,6 +18,7 @@ package io.ltr8.internet;
 import io.ltr8.internet.Idna.Violation;
 import io.ltr8.unicode.identifier.JoiningType;
 import io.ltr8.unicode.identifier.Unicode;
+import io.ltr8.unicode.units.CodePoints;
 
 import java.util.Optional;
 
@@ -86,7 +87,7 @@ final class IdnaDerivation {
                 case UNASSIGNED -> Violation.Rule.UNASSIGNED_CHARACTER;
             };
             if (broken != null) {
-                return Optional.of(new Violation(broken, i, cp, "U+%04X at index %d ".formatted(cp, i)
+                return Optional.of(new Violation(broken, i, cp, CodePoints.name(cp) + " at index " + i + " "
                         + switch (broken) {
                             case CHARACTER_OUT_OF_CONTEXT -> "stands where RFC 5892 Appendix A's rule for it does "
                                     + "not hold";

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.ltr8.unicode.units.Quote;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -154,7 +155,7 @@ class LengthLimitTest {
             String expected = bytes < min ? "MIN_LENGTH" : bytes > max ? "MAX_LENGTH"
                     : format.parser(null, null).answer(text);
             answers[expected.startsWith("MIN") ? 0 : expected.startsWith("MAX") ? 1 : expected.startsWith("read") ? 2 : 3]++;
-            String of = format + " " + Quoting.quote(text) + ", " + bytes + " bytes, min " + min + ", max " + max;
+            String of = format + " " + Quote.of(text) + ", " + bytes + " bytes, min " + min + ", max " + max;
             assertEquals(expected, parser.answer(text), of);
             // beside each end, the other half of a pair the text may begin or end with half of
             String buffer = "\uD83D" + text + "\uDE00";

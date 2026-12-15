@@ -198,10 +198,10 @@ public final class IriReferenceParser {
      */
     <T> T read(Object text, int from, int to, Object value, Object refusal) {
         Octets.checkRange(text, from, to);
-        if (Utf8Length.isShorterThan(text, from, to, minLength)) {
+        if (LengthLimit.isShorterThan(text, from, to, minLength)) {
             return refuseLength(text, from, to, refusal, Constraint.MIN_LENGTH, minLength);
         }
-        if (Utf8Length.isLongerThan(text, from, to, maxLength)) {
+        if (LengthLimit.isLongerThan(text, from, to, maxLength)) {
             return refuseLength(text, from, to, refusal, Constraint.MAX_LENGTH, maxLength);
         }
         return IriGrammar.read(text, from, to, this, value, refusal);

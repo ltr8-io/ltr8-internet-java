@@ -1,5 +1,8 @@
 package io.ltr8.internet;
 
+import io.ltr8.unicode.units.CodePoints;
+import io.ltr8.unicode.units.Quote;
+
 /**
  * Thrown when text is not a {@link HostPort}. {@link #reason()} and {@link #index()} say what was wrong and where, and
  * are the same in every port of this library; {@link #detail()} and the message are for reading, and may change.
@@ -90,7 +93,7 @@ public final class HostPortSyntaxException extends IllegalArgumentException {
                     return Boolean.FALSE;
                 });
         if (refused[0] != reason || !Integer.valueOf(index).equals(refused[1])) {
-            throw new IllegalArgumentException(Quoting.quote(Octets.string(source, from, to)) + " is not refused as "
+            throw new IllegalArgumentException(Quote.of(Octets.string(source, from, to)) + " is not refused as "
                     + reason + " at index " + index);
         }
     }
@@ -115,29 +118,23 @@ public final class HostPortSyntaxException extends IllegalArgumentException {
             case UNBRACKETED_IPV6 -> "has a second ':' at index " + index + ", and a host holds ':' only as an IPv6 "
                     + "address, written in brackets, as in \"[2001:db8::1]:443\"";
             case HOST, HOST_TOO_LONG -> cause.text().isEmpty() ? "has no host" + (to > from ? " before its ':'" : "")
-                    : "has the host " + Quoting.quote(cause.text()) + ", which " + cause.detail();
+                    : "has the host " + Quote.of(cause.text()) + ", which " + cause.detail();
             case PORT -> "has " + character(source, index, to) + " at index " + index + " in the port, which is "
                     + "digits only";
-            case PORT_RANGE -> "has the port " + Quoting.quote(Octets.string(source, index, to)) + " at index "
+            case PORT_RANGE -> "has the port " + Quote.of(Octets.string(source, index, to)) + " at index "
                     + index + ", above 65535 (RFC 6335 §6)";
         };
     }
 
     /** The character at {@code index} quoted, octets read as UTF-8 and ill-formed ones as U+FFFD. */
     private static String character(Object source, int index, int to) {
-        int codePoint;
-        if (source instanceof byte[] octets) {
-            codePoint = Octets.codePoint(octets, index, to);
-        } else {
-            char c = Octets.at(source, index);
-            codePoint = Character.isHighSurrogate(c) && index + 1 < to && Character.isLowSurrogate(Octets.at(source,
-                    index + 1)) ? Character.toCodePoint(c, Octets.at(source, index + 1)) : c;
-        }
-        return Quoting.quote(Character.toString(codePoint < 0 ? 0xFFFD : codePoint));
+        int codePoint = source instanceof byte[] octets ? Octets.codePoint(octets, index, to)
+                : CodePoints.at((CharSequence) source, index, to);
+        return Quote.of(Character.toString(codePoint < 0 ? 0xFFFD : codePoint));
     }
 
     private HostPortSyntaxException(Reason reason, int index, String detail, String text, HostSyntaxException cause) {
-        super(Quoting.quote(text) + " " + detail, cause);
+        super(Quote.of(text) + " " + detail, cause);
         this.reason = reason;
         this.index = index;
         this.text = text;

@@ -2,10 +2,13 @@ package io.ltr8.internet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import io.ltr8.unicode.units.CodePoints;
+import io.ltr8.unicode.units.Utf8;
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
 import java.nio.charset.CharsetDecoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -73,14 +76,21 @@ class OctetsTest {
         }
     }
 
-    /** What stands in for octets of no character is one U+FFFD an octet, and an index moves back over the same. */
+    /**
+     * What stands in for octets of no character is one U+FFFD a maximal subpart: {@code ED A0} two, the surrogate's
+     * lead refused at its second octet, and {@code E2 82}, a character cut short, one. An index into that text moves
+     * back over the same.
+     */
     @Test
     void theTextOfOctetsAndAnIndexIntoItCountAlike() {
         byte[] octets = {'<', (byte) 0xF0, (byte) 0x9F, (byte) 0x98, (byte) 0x80, (byte) 0xC3, (byte) 0xA9, (byte) 0xED,
-            (byte) 0xA0, 'b', '>'};
-        assertEquals("\uD83D\uDE00\u00E9\uFFFD\uFFFDb", Octets.string(octets, 1, 10));
-        assertEquals(List.of(1, 5, 7, 8, 9, 10), List.of(Octets.index(octets, 1, 10, 0),
-                Octets.index(octets, 1, 10, 2), Octets.index(octets, 1, 10, 3), Octets.index(octets, 1, 10, 4),
-                Octets.index(octets, 1, 10, 5), Octets.index(octets, 1, 10, 6)));
+            (byte) 0xA0, (byte) 0xE2, (byte) 0x82, 'b', '>'};
+        String text = Octets.string(octets, 1, 12);
+        assertEquals("\uD83D\uDE00\u00E9\uFFFD\uFFFD\uFFFDb", text);
+        List<Integer> indexes = new ArrayList<>();
+        for (int index : new int[] {0, 2, 3, 4, 5, 6, 7}) {
+            indexes.add(Utf8.index(octets, 1, 12, CodePoints.index(text, index)));
+        }
+        assertEquals(List.of(1, 5, 7, 8, 9, 11, 12), indexes);
     }
 }

@@ -31,7 +31,7 @@ final class Punycode {
     private static final int INITIAL_N = 128;
 
     /**
-     * The most octets of Punycode read or written. Decoding and encoding take time that grows with the square of the
+     * The most code points of Punycode read or written. Decoding and encoding take time that grows with the square of the
      * text, and RFC 3492 bounds neither.
      */
     static final int LONGEST = 256;
@@ -40,9 +40,9 @@ final class Punycode {
     }
 
     /**
-     * {@code null} where the Punycode is more than {@link #LONGEST} octets. Every code point takes one or more, so a text
-     * of more than that many is refused before any is encoded, and within them the delta never reaches RFC 3492 §6.4's
-     * overflow.
+     * {@code null} where the Punycode is more than {@link #LONGEST} code points. Every code point takes one or more, so a
+     * text of more than that many is refused before any is encoded, and within them the delta never reaches RFC 3492
+     * §6.4's overflow.
      */
     static String encode(String text) {
         if (text.length() > 2 * LONGEST || text.codePointCount(0, text.length()) > LONGEST) {
@@ -102,10 +102,9 @@ final class Punycode {
         return output.length() > LONGEST ? null : output.toString();
     }
 
-    /** {@code null} where {@code encoded} is not Punycode, or is more than {@link #LONGEST} characters. */
+    /** {@code null} where {@code encoded} is not Punycode, or is more than {@link #LONGEST} code points. */
     static String decode(String encoded) {
-        // Punycode is ASCII, so a text of fewer characters and more octets is none.
-        if (encoded.length() > LONGEST) {
+        if (encoded.length() > 2 * LONGEST || encoded.codePointCount(0, encoded.length()) > LONGEST) {
             return null;
         }
         int delimiter = encoded.lastIndexOf('-');

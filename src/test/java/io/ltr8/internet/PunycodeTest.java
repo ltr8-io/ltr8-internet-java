@@ -83,14 +83,17 @@ class PunycodeTest {
         assertEquals("xn--bcher-u9a", Idna.encodePunycode("xn--b\u00FCcher").orElseThrow());
     }
 
-    /** 256 octets are the library's own limit: what is counted is the Punycode, the delimiter in it, on both sides. */
+    /**
+     * 256 code points are the library's own limit: what is counted is the Punycode, the delimiter in it, on both sides.
+     * Punycode is ASCII, so a text that is Punycode counts as many octets.
+     */
     @Test
-    void punycodeOfMoreThan256OctetsIsNeitherReadNorWritten() {
+    void punycodeOfMoreThan256CodePointsIsNeitherReadNorWritten() {
         String longest = "a".repeat(255);
         roundTrips(longest, longest + "-");
         assertTrue(Idna.encodePunycode(longest + "a").isEmpty());
         assertTrue(Idna.decodePunycode(longest + "a-").isEmpty());
-        // one character beyond ASCII among basic ones, whose digits the octets hold too
+        // one character beyond ASCII among basic ones, whose digits the Punycode holds too
         String basic = "a".repeat(252);
         assertEquals(256, Idna.encodePunycode(basic + "\u0080").orElseThrow().length());
         assertTrue(Idna.encodePunycode("a" + basic + "\u0080").isEmpty());

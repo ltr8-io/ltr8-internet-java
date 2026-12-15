@@ -333,7 +333,7 @@ class NameParseAllocationTest {
         ledger.beyondAtMost("Iri.tryFromJavaUri IRI", () -> sink = Iri.tryFromJavaUri(JAVA_IRI, Iri.Grammar.IRI),
                 iri, 24);
         ledger.throwsAtMost("Iri.fromJavaUri URI refused, the IRI", IriConversionException.class,
-                () -> sink = Iri.fromJavaUri(JAVA_IRI, Iri.Grammar.URI), 12544);
+                () -> sink = Iri.fromJavaUri(JAVA_IRI, Iri.Grammar.URI), 11960);
         ledger.none("Iri.tryFromJavaUri URI refused, the IRI", () -> sink = Iri.tryFromJavaUri(JAVA_IRI,
                 Iri.Grammar.URI));
     }

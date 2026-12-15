@@ -4,11 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.ltr8.unicode.units.Quote;
 import java.util.Random;
 import org.junit.jupiter.api.Test;
 
 /** The two checks of a text's length, against each code point's bytes added up, and how much of a text each reads. */
-class Utf8LengthTest {
+class LengthCountTest {
 
     /** The rule with no shortcut, a lone surrogate being a code point of three. */
     private static int bytes(String text) {
@@ -17,9 +18,9 @@ class Utf8LengthTest {
 
     private static void holds(String text, int from, int to, int limit) {
         int bytes = bytes(text.substring(from, to));
-        String of = "[" + from + ", " + to + ") of " + Quoting.quote(text) + ", " + bytes + " bytes, at " + limit;
-        assertEquals(bytes > limit, Utf8Length.isLongerThan(text, from, to, limit), of);
-        assertEquals(bytes < limit, Utf8Length.isShorterThan(text, from, to, limit), of);
+        String of = "[" + from + ", " + to + ") of " + Quote.of(text) + ", " + bytes + " bytes, at " + limit;
+        assertEquals(bytes > limit, LengthLimit.isLongerThan(text, from, to, limit), of);
+        assertEquals(bytes < limit, LengthLimit.isShorterThan(text, from, to, limit), of);
     }
 
     @Test
@@ -56,8 +57,8 @@ class Utf8LengthTest {
     void aNeighbourOfTheSurrogatesIsNoHalfOfAPair() {
         for (String text : new String[] {"\uD7FF\uDC00", "\uDBFF\uE000"}) {
             for (int limit = 4; limit < 9; limit++) {
-                assertEquals(limit < 6, Utf8Length.isLongerThan(text, 0, 2, limit));
-                assertEquals(limit > 6, Utf8Length.isShorterThan(text, 0, 2, limit));
+                assertEquals(limit < 6, LengthLimit.isLongerThan(text, 0, 2, limit));
+                assertEquals(limit > 6, LengthLimit.isShorterThan(text, 0, 2, limit));
             }
         }
     }
@@ -66,8 +67,8 @@ class Utf8LengthTest {
     void octetsAreAsLongAsTheirNumber() {
         byte[] octets = new byte[9];
         for (int limit = 0; limit < 9; limit++) {
-            assertEquals(5 > limit, Utf8Length.isLongerThan(octets, 2, 7, limit));
-            assertEquals(5 < limit, Utf8Length.isShorterThan(octets, 2, 7, limit));
+            assertEquals(5 > limit, LengthLimit.isLongerThan(octets, 2, 7, limit));
+            assertEquals(5 < limit, LengthLimit.isShorterThan(octets, 2, 7, limit));
         }
     }
 
@@ -102,13 +103,13 @@ class Utf8LengthTest {
 
     private static void longer(boolean answer, int read, int length, char unit, int maxBytes) {
         Watched text = new Watched(length, unit);
-        assertEquals(answer, Utf8Length.isLongerThan(text, 0, length, maxBytes));
+        assertEquals(answer, LengthLimit.isLongerThan(text, 0, length, maxBytes));
         assertEquals(read, text.read);
     }
 
     private static void shorter(boolean answer, int read, int length, char unit, int minBytes) {
         Watched text = new Watched(length, unit);
-        assertEquals(answer, Utf8Length.isShorterThan(text, 0, length, minBytes));
+        assertEquals(answer, LengthLimit.isShorterThan(text, 0, length, minBytes));
         assertEquals(read, text.read);
     }
 
@@ -132,7 +133,7 @@ class Utf8LengthTest {
         longer(false, 86, 100, 'a', 128);
         shorter(false, 14, 100, '中', 128);
         shorter(true, 87, 100, 'a', 128);
-        assertTrue(Utf8Length.isLongerThan("é".repeat(65), 0, 65, 128));
-        assertFalse(Utf8Length.isLongerThan("é".repeat(64), 0, 64, 128));
+        assertTrue(LengthLimit.isLongerThan("é".repeat(65), 0, 65, 128));
+        assertFalse(LengthLimit.isLongerThan("é".repeat(64), 0, 64, 128));
     }
 }

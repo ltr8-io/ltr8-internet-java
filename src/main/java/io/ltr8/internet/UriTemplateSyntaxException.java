@@ -69,7 +69,7 @@ public final class UriTemplateSyntaxException extends IllegalArgumentException {
             case RESERVED_OPERATOR -> "expected an operator RFC 6570 defines, not one it reserves";
             case VARIABLE_NAME -> "expected a variable name";
             case MODIFIER -> "expected a prefix length of 1 to 9999 or '*', then ',' or '}'";
-        } + " at index " + index + " in " + Quoting.quote(text, from, to));
+        } + " at index " + index + " in " + Octets.quote(text, from, to));
         this.reason = reason;
         this.index = index;
     }

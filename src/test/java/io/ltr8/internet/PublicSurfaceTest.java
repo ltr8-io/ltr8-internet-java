@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.InputStream;
+import java.lang.module.ModuleDescriptor;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Executable;
 import java.lang.reflect.Field;
@@ -17,6 +19,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.StringJoiner;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
@@ -97,6 +100,23 @@ class PublicSurfaceTest {
                 assertFalse(String.valueOf(signature).contains("io.ltr8.unicode"), () -> type + ": " + signature);
             }
         }
+    }
+
+    @Test
+    void theModuleExportsTheOnePackageAndRequiresTheBaseAndTheTwoUnicodeLibrariesAlone() throws Exception {
+        ModuleDescriptor module;
+        Path classes = Path.of(Iri.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        try (InputStream in = Files.newInputStream(classes.resolve("module-info.class"))) {
+            module = ModuleDescriptor.read(in);
+        }
+        assertEquals("io.ltr8.internet", module.name());
+        assertEquals(Set.of("io.ltr8.internet"),
+                module.exports().stream().map(ModuleDescriptor.Exports::source).collect(Collectors.toSet()));
+        assertEquals(Set.of("java.base", "io.ltr8.unicode.identifier", "io.ltr8.unicode.units"),
+                module.requires().stream().map(ModuleDescriptor.Requires::name).collect(Collectors.toSet()));
+        // No type of either library is in this surface, so a caller is not handed its module.
+        assertTrue(module.requires().stream().noneMatch(r -> r.modifiers().contains(ModuleDescriptor.Requires.Modifier
+                .TRANSITIVE)));
     }
 
     @Test

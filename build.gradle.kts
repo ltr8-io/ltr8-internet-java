@@ -22,6 +22,7 @@ dependencies {
     // Default_Ignorable_Code_Point, White_Space, NFKC_Casefold), and a host name is judged in NFC. `implementation`: no
     // public signature here names one of its types.
     implementation("io.ltr8:ltr8-unicode-identifier:1.0.0")
+    implementation("io.ltr8:ltr8-unicode-units:1.0.0-SNAPSHOT")
     testImplementation(platform("org.junit:junit-bom:6.0.3"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")

@@ -109,10 +109,10 @@ public final class UriTemplateParser {
 
     private Object read(CharSequence text, int from, int to, int form) {
         Octets.checkRange(text, from, to);
-        if (Utf8Length.isShorterThan(text, from, to, minLength)) {
+        if (LengthLimit.isShorterThan(text, from, to, minLength)) {
             return refuseLength(text, from, to, form, Constraint.MIN_LENGTH, minLength);
         }
-        if (Utf8Length.isLongerThan(text, from, to, maxLength)) {
+        if (LengthLimit.isLongerThan(text, from, to, maxLength)) {
             return refuseLength(text, from, to, form, Constraint.MAX_LENGTH, maxLength);
         }
         long scanned = UriTemplateGrammar.scan(text, from, to);

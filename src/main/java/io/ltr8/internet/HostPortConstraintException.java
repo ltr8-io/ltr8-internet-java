@@ -1,5 +1,7 @@
 package io.ltr8.internet;
 
+import io.ltr8.unicode.units.Quote;
+
 /**
  * Thrown by {@link HostPortParser#parse} when the text is a host and port and the parser's options refuse it: a
  * different type from {@link HostPortSyntaxException} so that text not of the format and a value outside the options
@@ -30,7 +32,7 @@ public final class HostPortConstraintException extends IllegalArgumentException 
     private final transient HostPort hostPort;
 
     HostPortConstraintException(Constraint constraint, HostPort hostPort, String text) {
-        super(Quoting.quote(text) + switch (constraint) {
+        super(Quote.of(text) + switch (constraint) {
             case ALLOW_IDN -> " has an internationalized host name, and only ASCII labels are admitted";
             case ALLOW_NO_PORT -> " has no port, and a port is required";
             case MIN_PORT -> " has a port below the minimum";

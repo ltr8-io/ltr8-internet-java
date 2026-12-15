@@ -1,5 +1,6 @@
 package io.ltr8.internet;
 
+import io.ltr8.unicode.units.Quote;
 import java.net.URISyntaxException;
 
 /**
@@ -20,7 +21,7 @@ public final class JavaUriConversionException extends IllegalArgumentException {
     private final transient Iri iri;
 
     JavaUriConversionException(Iri iri, URISyntaxException cause) {
-        super(Quoting.quote(iri.text()) + " cannot be held by java.net.URI: " + cause.getReason(), cause);
+        super(Quote.of(iri.text()) + " cannot be held by java.net.URI", cause);
         this.iri = iri;
     }
 

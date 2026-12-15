@@ -22,8 +22,13 @@ https://ltr8.io. Nothing is released yet.
 
 - Java 21 or later: the jar is compiled with `--release 21`.
 - JPMS module `io.ltr8.internet`, exporting `io.ltr8.internet`.
-- One dependency, `io.ltr8:ltr8-unicode-identifier`, for NFC, the runtime's Unicode version and the Unicode
-  properties IDNA2008 reads that `java.lang.Character` lacks.
+- Two dependencies, and none outside the ltr8 libraries:
+  [ltr8-unicode-identifier](https://github.com/ltr8-io/ltr8-unicode-identifier) (`io.ltr8:ltr8-unicode-identifier`,
+  module `io.ltr8.unicode.identifier`), for NFC, the runtime's Unicode version and the Unicode properties IDNA2008
+  reads that `java.lang.Character` lacks; and [ltr8-unicode-units](https://github.com/ltr8-io/ltr8-unicode-units)
+  (`io.ltr8:ltr8-unicode-units`, module `io.ltr8.unicode.units`), which counts a text's code points and its UTF-8,
+  judges and steps through it, names a code point and quotes a refused text. ltr8-unicode-units is not yet released,
+  so neither is this library: until it is, the build compiles it from its source (see [Building](#building)).
 
 The coordinates are `io.ltr8:ltr8-internet`.
 
@@ -63,8 +68,8 @@ What each refuses, and the JDK's answer it does not use:
   and text that is not is refused with what to write instead. Refused with their fix: uppercase beyond ASCII, a
   trailing dot, percent-encoding, and a last label beginning with a digit. A label is at most 63 octets as an A-label,
   and one of more than 63 characters, or of more than 59 where one is beyond ASCII, is refused for that before any other
-  check of it. `Idna.encodePunycode` and `decodePunycode`, which take Punycode by itself, write and read 256 octets of it
-  at most, the library's own limit, and answer empty past it.
+  check of it. `Idna.encodePunycode` and `decodePunycode`, which take Punycode by itself, write and read 256 code points
+  of it at most, the library's own limit, and answer empty past it.
 - **Hosts with a port.** The host is `Host`'s, a DNS name or an address, never RFC 3986's wider `reg-name` (any
   `unreserved`, `sub-delims` or percent-encoding, and empty) or an IPvFuture literal (`[v1.x]`). An IPv6 address is
   bracketed: bare, its `:` and the port's are one character, so `::1` and `2001:db8::1:443` are refused naming the
@@ -251,7 +256,17 @@ Each format reads three ways: a throwing `parse`, a `tryParse` answering an `Opt
 functions (below), a reference through an `IriReferenceParser`, since `Iri`'s statics read a text whole, and every
 other format by the same three. Each but a URI Template reads a range of a `byte[]` through the caller's functions; a
 template takes neither octets nor functions. Octets are read as UTF-8, and for octet input every index, in a refusal
-or handed to a function, counts octets; for a `CharSequence` it counts UTF-16 units.
+or handed to a function, counts octets; for a `CharSequence` it counts UTF-16 units. Octets that are no UTF-8 are read
+as ltr8-unicode-units reads them, each maximal subpart of an ill-formed sequence (Unicode §3.9) one character that no
+format admits, the one U+FFFD a decoder puts in its place: the octet BF alone is one character, and `E2 82`, a
+character cut short, is one. A host name's label counts them so, of the 59 characters a label beyond ASCII may hold.
+
+A refusal's message quotes the text as every ltr8 library quotes text it refused, by ltr8-unicode-units' quotation:
+in double quotes, its first 40 code points, each control, separator and invisible character escaped, and `...` where
+more follow. Octets are quoted as the text UTF-8 decodes them to. A host's, a reference's and a host and port's
+message also words what is wrong, and may quote a label, a character or a fix, each by the same quotation and so 40
+code points at most; it holds nothing more of the text. A `JavaUriConversionException`'s message holds none of
+`java.net.URI`'s words, which are its `reason()`.
 
 ```java
 Inet4Address address = InternetAddress.parseIpv4("192.0.2.1");          // InternetAddressSyntaxException if not
@@ -620,7 +635,7 @@ refused `https://例え.jp/パ ス`. Figures are URI / IRI.
 | the same parser, `.isValid` | `boolean` | 0 | | 0 |
 | `Iri.toJavaUri` of the IRI / of `https://例え.jp/a` U+3000 `b` | `java.net.URI` | 0 / 192: the percent-encoded text's builder, and the character's UTF-8 bytes | | |
 | `Iri.tryToJavaUri` of the same | `Optional<URI>` | 16 / 208 | | |
-| `Iri.fromJavaUri` of the `URI` read from each, under its grammar | `Iri` (528 / 496) | 24: the refusal function, which holds the `URI` | 10,032, the IRI's `URI` under the URI grammar: the conversion's refusal and its cause | |
+| `Iri.fromJavaUri` of the `URI` read from each, under its grammar | `Iri` (528 / 496) | 24: the refusal function, which holds the `URI` | 9,568, the IRI's `URI` under the URI grammar: the conversion's refusal and its cause | |
 | `Iri.tryFromJavaUri` of the same | `Optional<Iri>` | 16 | | 0 |
 
 A conversion's value is `new URI` over the text it gives `URI`, so its figure is what the conversion adds to `URI`'s
@@ -630,10 +645,17 @@ text a `URI` read from text holds, so it costs what `Iri.parse` costs.
 ## Building
 
 ```
+scripts/fetch-units.sh           # fetches ltr8-unicode-units, which the build compiles from its source
 scripts/fetch-suite.sh           # fetches the project's conformance suite, which the tests read
 ./gradlew build                  # compiles, generates the Javadoc and runs the tests
 ./gradlew publishToMavenLocal    # installs io.ltr8:ltr8-internet:1.0.0-SNAPSHOT in ~/.m2
 ```
+
+ltr8-unicode-units is not yet released, so the build takes it from its source: `scripts/fetch-units.sh` copies
+[ltr8-unicode-units-java](https://github.com/ltr8-io/ltr8-unicode-units-java) at the commit the file `UNITS_PIN`
+names into `.units/`, from a clone beside this repository, `../ltr8-unicode-units-java`, when it holds that commit,
+and otherwise from GitHub, and Gradle builds it as part of this build. Without it, or at another commit, the build
+stops and says to run the script.
 
 The build compiles for Java 21 on whichever JDK runs it, 21 or later, and the tests run on that JDK. To test on
 another, run the build with `JAVA_HOME` set to it.

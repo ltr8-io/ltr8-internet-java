@@ -1,5 +1,6 @@
 package io.ltr8.internet;
 
+import io.ltr8.unicode.units.Quote;
 import java.util.Optional;
 
 /**
@@ -29,7 +30,7 @@ public final class UriTemplateConstraintException extends IllegalArgumentExcepti
     private final transient UriTemplate template;
 
     UriTemplateConstraintException(int maxLevel, UriTemplate template) {
-        super(Quoting.quote(template.text()) + " is a Level " + template.level() + " template, above the maximum, "
+        super(Quote.of(template.text()) + " is a Level " + template.level() + " template, above the maximum, "
                 + maxLevel);
         this.constraint = Constraint.MAX_LEVEL;
         this.template = template;

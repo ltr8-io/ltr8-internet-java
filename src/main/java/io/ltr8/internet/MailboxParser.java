@@ -2,6 +2,8 @@ package io.ltr8.internet;
 
 import io.ltr8.internet.MailboxConstraintException.Constraint;
 import io.ltr8.internet.MailboxSyntaxException.Reason;
+import io.ltr8.unicode.units.CodePoints;
+import io.ltr8.unicode.units.Utf8;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -183,10 +185,10 @@ public final class MailboxParser {
     <T> T read(Object text, int from, int to, Object value, Object refusal) {
         Octets.checkRange(text, from, to);
         if (allowDotAtomDomain) {
-            if (Utf8Length.isShorterThan(text, from, to, minLength)) {
+            if (LengthLimit.isShorterThan(text, from, to, minLength)) {
                 return refuseLength(text, from, to, refusal, Constraint.MIN_LENGTH, minLength);
             }
-            if (Utf8Length.isLongerThan(text, from, to, maxLength)) {
+            if (LengthLimit.isLongerThan(text, from, to, maxLength)) {
                 return refuseLength(text, from, to, refusal, Constraint.MAX_LENGTH, maxLength);
             }
         }
@@ -311,25 +313,14 @@ public final class MailboxParser {
             int codePoint = Octets.codePoint(octets, i, to);
             return codePoint < 0 ? 0 : Octets.length(codePoint);
         }
-        char c = Octets.at(text, i);
-        if (!Character.isSurrogate(c)) {
-            return 1;
-        }
-        return Character.isHighSurrogate(c) && i + 1 < to && Character.isLowSurrogate(Octets.at(text, i + 1)) ? 2
-                : 0;
+        int codePoint = CodePoints.at((CharSequence) text, i, to);
+        return codePoint >= Character.MIN_SURROGATE && codePoint <= Character.MAX_SURROGATE ? 0
+                : Character.charCount(codePoint);
     }
 
     /** The UTF-8 octets of {@code [from, to)}, which holds no surrogate standing alone. */
-    private static int octets(Object text, int from, int to) {
-        if (text instanceof byte[]) {
-            return to - from;
-        }
-        int octets = 0;
-        for (int i = from; i < to; i++) {
-            char c = Octets.at(text, i);
-            octets += c < 0x80 ? 1 : c < 0x800 || Character.isSurrogate(c) ? 2 : 3;
-        }
-        return octets;
+    private static long octets(Object text, int from, int to) {
+        return text instanceof byte[] ? to - from : Utf8.length((CharSequence) text, from, to);
     }
 
     private static boolean isAtext(char c) {

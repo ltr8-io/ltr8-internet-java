@@ -10,8 +10,14 @@ refuses the text. What narrows a format is an option of its configurable parser 
 `CidrNetworkParser`, `HostNameParser`, `HostPortParser`, `IriReferenceParser`, `MailboxParser`, `UriTemplateParser`).
 
 Its runtime dependencies are of the ltr8 family alone: it may depend on another ltr8 library, and on nothing outside
-the family. It depends on ltr8-unicode-identifier (`io.ltr8:ltr8-unicode-identifier`) alone, for NFC, the Unicode
-properties the IDNA derivation reads and the runtime's Unicode version.
+the family. It has two. ltr8-unicode-identifier (`io.ltr8:ltr8-unicode-identifier`, module
+`io.ltr8.unicode.identifier`) gives NFC, the Unicode properties the IDNA derivation reads and the runtime's Unicode
+version. ltr8-unicode-units (`io.ltr8:ltr8-unicode-units`, module `io.ltr8.unicode.units`), not yet released, gives a
+text's length in code points and in UTF-8, the strict judging and stepping of UTF-8 and of UTF-16, a code point's
+`U+` name and the quotation of a refused text: those are that library's, and this one holds no copy of them. Where the
+JDK answers one of those questions alike and faster, ltr8-unicode-units takes the JDK's answer itself; this library
+does not go round it, but over a whole `String` it steps with the JDK's own `codePointAt`, which answers alike.
+ltr8-unicode-units has no question for the code point of UTF-8 octets at an index, so `Octets.codePoint` stays.
 
 `README.md` is the account a consumer reads. Outstanding work is the hub's issues, and this repository keeps no list
 of its own.
@@ -46,6 +52,7 @@ trailer naming the original, and an issue or pull request such a message names i
 ## Build
 
 ```
+scripts/fetch-units.sh           # ltr8-unicode-units at the commit UNITS_PIN names, into .units/
 scripts/fetch-suite.sh           # the conformance suite at the hub commit SUITE_PIN names, into .suite/
 ./gradlew build                  # compiles, generates the Javadoc (doclint) and runs the tests
 ./gradlew test --tests "io.ltr8.internet.<a test class>"
@@ -60,6 +67,15 @@ JDKs on the development machine are installed with SDKMAN, one directory a versi
 `~/.sdkman/candidates/java/` (list it for what is there): `JAVA_HOME=~/.sdkman/candidates/java/<version> ./gradlew build`.
 
 The module is `io.ltr8.internet`, and exports the one package of that name.
+
+ltr8-unicode-units is built from its source until it is released. `scripts/fetch-units.sh` copies
+ltr8-io/ltr8-unicode-units-java at the commit `UNITS_PIN` names into `.units/`, from the sibling
+`../ltr8-unicode-units-java` when that holds the commit and otherwise from GitHub, and `settings.gradle.kts` includes
+`.units/` as a build, so that `io.ltr8:ltr8-unicode-units:1.0.0-SNAPSHOT` resolves to it. The settings refuse a
+`.units/` that is missing or at another commit, before any task runs. CI runs the script before the build. `.units/`
+is ignored by git and is in no jar. Moving `UNITS_PIN` is a change of its own, with the tests run at the new commit.
+The script, and the settings' lines that include `.units/`, are the same in every ltr8 library that depends on
+ltr8-unicode-units this way: nothing in them names this library.
 
 The tests include the project's conformance suite, which `HubVectorsTest` reads through `HubSuite` from
 `.suite/cases/`: the hub's `conformance/cases/` at the commit `SUITE_PIN` names, whose `README.md` is the contract the
@@ -129,7 +145,10 @@ Run these and report the results; fix what fails.
 
 ## Releasing
 
-A release waits for the owner's word for that version, and it is the one thing here that does. It goes to Maven
+A release waits for the owner's word for that version, and it is the one thing here that does. It waits for
+ltr8-unicode-units' release too: a POM that names a snapshot is no release, so nothing is published to Maven Central
+until ltr8-unicode-units is, and the release's pull request then takes out `UNITS_PIN`, `scripts/fetch-units.sh`,
+the settings' `includeBuild` and CI's fetch, and names the version released. It goes to Maven
 Central as one signed archive, and once published it is permanent. The version released is the project's: every port
 releases it, each by its own steps, under the rules of the hub's `docs/releasing.md`. Only Gradle's own plugins take
 part; the upload is `curl`.
@@ -179,13 +198,14 @@ Each is easy to break silently; the test that holds it is named, or it says that
   `aFullwidthSpellingIsRefused`). A rule of a label's places counts characters, not `char`s: the reserved hyphens are
   its third and fourth (`ReservedHyphensTest`).
 - `Idna` reads `ltr8-unicode-identifier` through its public API alone, and no public signature here names one of its
-  types, which keeps the dependency `implementation`
-  (`PublicSurfaceTest.noPublicSignatureNamesATypeOfTheDependency`). `IdnaDerivationTest` holds the derivation to
-  IANA's Unicode 12.0 table, and it and `BidiRuleTest` hold the contextual rules and the Bidi rule to characters
-  beyond the BMP, which the suite's cases of them do not hold. Its checks keep `ltr8-unicode-identifier`'s rules: a
-  label that passes allocates nothing for a refusal it does not make (`NameParseAllocationTest.idna`), data never
-  throws and answers with the refusing value, and `null` or an index out of bounds throws at entry
-  (`IdnaInvalidInputTest`).
+  types, nor one of ltr8-unicode-units', which keeps both dependencies `implementation` and the module's requirements
+  not transitive (`PublicSurfaceTest.noPublicSignatureNamesATypeOfTheDependency`,
+  `theModuleExportsTheOnePackageAndRequiresTheBaseAndTheTwoUnicodeLibrariesAlone`). `IdnaDerivationTest` holds the
+  derivation to IANA's Unicode 12.0 table, and it and `BidiRuleTest` hold the contextual rules and the Bidi rule to
+  characters beyond the BMP, which the suite's cases of them do not hold. Its checks keep
+  `ltr8-unicode-identifier`'s rules: a label that passes allocates nothing for a refusal it does not make
+  (`NameParseAllocationTest.idna`), data never throws and answers with the refusing value, and `null` or an index out
+  of bounds throws at entry (`IdnaInvalidInputTest`).
 - Never delegate to `java.net.URI` (RFC 2396, no non-ASCII host) or `InetAddress`'s literal parsing (leading
   zeros, short forms, bare integers). A JDK type holds a value, never judges text: `Iri.toJavaUri` converts a
   value already read, one method for both grammars, and `URI`'s refusal is a `JavaUriConversionException`, never
@@ -193,6 +213,11 @@ Each is easy to break silently; the test that holds it is named, or it says that
   `Iri.fromJavaUri` is the reverse: the `URI`'s `toString()` read under a grammar, refused as an
   `IriConversionException`, never percent-encoded, since `URI.equals` holds a character and its escaped octets apart
   and the round trip back through `toJavaUri` is to an equal `URI` (`IriFromJavaUriTest`).
+- **A refusal's message holds nothing of the text beyond its quotations**, each ltr8-unicode-units' `Quote.of`, 40
+  code points at most, octets as the text UTF-8 decodes them to (`Octets.quote`): the text read, and in a host's, a
+  reference's and a host and port's detail the label, character or fix it names. A message holds no message of the
+  JDK's: `java.net.URI`'s words are `JavaUriConversionException.reason()`, and not its message
+  (`RefusedTextQuotingTest`, `HostPortAndUriTemplateQuotingTest`).
 - Every format refuses one way, a `…SyntaxException` with a `reason()` code and an `index()` that every port of the
   library agrees on, and a value outside a parser's options is a `…ConstraintException`, another type. A host's and a
   reference's exception also carry `detail()`, the sentence naming the label and the fix, which a caller may show and
@@ -213,12 +238,13 @@ Each is easy to break silently; the test that holds it is named, or it says that
   `BidiRuleTest` and `PunycodeTest` hold to stated answers, and `LegacyIriGrammar` has `IriGrammar`'s `ucschar` and
   `iprivate`, which `IriTest.everyCharacterBeyondAsciiIsJudgedByRfc3987sRanges` holds to the ABNF's ranges.
 - A reference, a template and a mailbox of any dot-atom domain are held to a length before any character is judged, and
-  nothing else is: `Utf8Length`'s two questions, asked in the parser's `read` and never in the grammar's, which words a
-  refusal from a text of a length some parser took (`LengthLimitTest`). Neither question is made from the other, and
+  nothing else is: ltr8-unicode-units' two questions of a length in UTF-8 (`Utf8.isLongerThan`, `isShorterThan`), asked
+  through `LengthLimit` in the parser's `read` and never in the grammar's, which words a refusal from a text of a length
+  some parser took (`LengthLimitTest`, `LengthCountTest`). Neither question is made from the other, and
   neither answers a length. A text refused for one was not read, so its exception has no value. A value made, an expansion
   and a `java.net.URI` converted are no text read (`LengthLimitTest.whatIsNoTextReadHasNoLimit`).
 - What takes time that grows with the square of a text is bounded before it runs: a label is refused by its size before
-  its other checks (`LabelLengthTest`), and Punycode by itself at 256 octets, read and written (`PunycodeTest`).
+  its other checks (`LabelLengthTest`), and Punycode by itself at 256 code points, read and written (`PunycodeTest`).
 - An address, a network and an EUI are read twice over: an admit-only reader (`AddressGrammar.admitIpv4`,
   `admitIpv6`, `MacAddress.read`) that takes a `CharSequence` or a `byte[]` and yields numbers, and the scanner, the
   one judge of a refusal's reason and index, run only on what the reader did not admit. Change the language of either
@@ -239,7 +265,11 @@ Each is easy to break silently; the test that holds it is named, or it says that
   (`CharSequenceInputTest.aRangeThatCutsASurrogatePairIsRefusedAtTheHalfItHolds`).
 - Every format but a URI Template, which is parsed once and expanded many times, also reads a range of a `byte[]` as
   UTF-8 (`Octets`), through the caller's functions: strict UTF-8, with no overlong form and no encoded surrogate
-  (`OctetsTest`). A refusal's index is then in octets
+  (`OctetsTest`). Octets that are no UTF-8 count as ltr8-unicode-units counts them, each maximal subpart of an
+  ill-formed sequence one character no format admits, so a host-name label counts `E2 82` as one of its 59
+  (`OctetsTest.theTextOfOctetsAndAnIndexIntoItCountAlike`, `HubVectorsTest`'s `octets.labels`); the JDK's decoder
+  decodes only octets that are UTF-8, since it substitutes one U+FFFD for two octets of an encoded surrogate. A
+  refusal's index is then in octets
   (`CallerFunctionsTest.aHostNamesRefusalOverOctetsIsIndexedInOctets`,
   `aReferencesRefusalOverOctetsIsIndexedInOctets`, and `HubVectorsTest` over the suite), and over text in `char`s,
   two of them for a character beyond the BMP
