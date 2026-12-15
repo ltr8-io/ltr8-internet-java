@@ -22,13 +22,13 @@ https://ltr8.io. Nothing is released yet.
 
 - Java 21 or later: the jar is compiled with `--release 21`.
 - JPMS module `io.ltr8.internet`, exporting `io.ltr8.internet`.
-- Two dependencies, and none outside the ltr8 libraries:
-  [ltr8-unicode-identifier](https://github.com/ltr8-io/ltr8-unicode-identifier) (`io.ltr8:ltr8-unicode-identifier`,
-  module `io.ltr8.unicode.identifier`), for NFC, the runtime's Unicode version and the Unicode properties IDNA2008
-  reads that `java.lang.Character` lacks; and [ltr8-unicode-units](https://github.com/ltr8-io/ltr8-unicode-units)
-  (`io.ltr8:ltr8-unicode-units`, module `io.ltr8.unicode.units`), which counts a text's code points and its UTF-8,
-  judges and steps through it, names a code point and quotes a refused text. ltr8-unicode-units is not yet released,
-  so neither is this library: until it is, the build compiles it from its source (see [Building](#building)).
+- Two runtime dependencies, and none outside the ltr8 libraries:
+  [ltr8-unicode-identifier](https://github.com/ltr8-io/ltr8-unicode-identifier) 1.0.0
+  (`io.ltr8:ltr8-unicode-identifier`, module `io.ltr8.unicode.identifier`), for NFC, the runtime's Unicode version and
+  the Unicode properties IDNA2008 reads that `java.lang.Character` lacks; and
+  [ltr8-unicode-units](https://github.com/ltr8-io/ltr8-unicode-units) 1.0.0 (`io.ltr8:ltr8-unicode-units`, module
+  `io.ltr8.unicode.units`), which counts a text's code points and its UTF-8, judges and steps through it, names a code
+  point and quotes a refused text.
 
 The coordinates are `io.ltr8:ltr8-internet`.
 
@@ -661,17 +661,10 @@ text a `URI` read from text holds, so it costs what `Iri.parse` costs.
 ## Building
 
 ```
-scripts/fetch-units.sh           # fetches ltr8-unicode-units, which the build compiles from its source
 scripts/fetch-suite.sh           # fetches the project's conformance suite, which the tests read
 ./gradlew build                  # compiles, generates the Javadoc and runs the tests
 ./gradlew publishToMavenLocal    # installs io.ltr8:ltr8-internet:1.0.0-SNAPSHOT in ~/.m2
 ```
-
-ltr8-unicode-units is not yet released, so the build takes it from its source: `scripts/fetch-units.sh` copies
-[ltr8-unicode-units-java](https://github.com/ltr8-io/ltr8-unicode-units-java) at the commit the file `UNITS_PIN`
-names into `.units/`, from a clone beside this repository, `../ltr8-unicode-units-java`, when it holds that commit,
-and otherwise from GitHub, and Gradle builds it as part of this build. Without it, or at another commit, the build
-stops and says to run the script.
 
 The build compiles for Java 21 on whichever JDK runs it, 21 or later, and the tests run on that JDK. To test on
 another, run the build with `JAVA_HOME` set to it.
