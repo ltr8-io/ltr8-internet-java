@@ -87,7 +87,11 @@ JSON reader in the test sources, since the JDK has none and JUnit stays the test
 change of its own, from a hub issue, and the report gives the count of cases run, which `HubVectorsTest` asserts.
 
 What a parse allocates is measured in the interpreter by `./gradlew parseAllocation`, which runs the
-`*ParseAllocationTest` classes under `-Xint`; `test` excludes them and depends on it, so `build` runs both.
+`*ParseAllocationTest` classes under `-Xint`; `test` excludes them and depends on it, so `build` runs both. Each figure
+is asserted exactly, and is the README's: a ceiling lets a smaller figure go stale and a larger one pass. They are of
+one object layout, which `parseAllocation` sets since JDK 27's default differs (and JDK 24 takes the flag only as
+experimental), and a thrown refusal's of a stack made up to a fixed depth (`AllocationProbe.CALLER_DEPTH`), since the
+runner's is not. A message is built without `String.format`, whose `Formatter` allocates differently on each JDK.
 
 ## A change
 

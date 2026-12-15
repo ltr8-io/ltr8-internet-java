@@ -484,18 +484,19 @@ Bytes allocated per call, for the input named. **Beyond the value** is what a su
 its bytes less the bytes of building the same value directly, by its constructor or factory over fresh copies of the
 same strings. A `tryParse`'s `Optional` (16 bytes) is counted beyond the value. For a form that returns a `boolean`,
 the figure is everything it allocates. A thrown refusal is the exception, its message and its stack trace, most of
-it the stack trace, which grows with the caller's stack: these were measured with the parse called from a frame 93 deep.
+it the stack trace, which grows with the caller's stack: these were measured with the parse called from a frame 103 deep.
 
-Measured on JDK 25.0.2 (Oracle HotSpot, 64-bit, arm64), with compressed oops and class pointers and without compact
-object headers, **in the interpreter** (`-Xint`). The interpreter allocates exactly what the bytecode does, the same
-on every run; compiled code only allocates less, because C2 removes some objects at some call sites and not at
-others. So each figure is the most a call allocates. Another JDK's object layout moves the figures; compact object
-headers make every object smaller.
+Measured on JDK 21.0.12 and 25.0.2 (Oracle HotSpot, 64-bit, arm64), with compressed oops and class pointers and
+without compact object headers, which `parseAllocation` sets since JDK 27's default differs, **in the interpreter**
+(`-Xint`), and alike on both. The interpreter allocates exactly what the bytecode does, the same on every run;
+compiled code only allocates less, because C2 removes some objects at some call sites and not at others. So each
+figure is the most a call allocates. Another object layout moves the figures; compact object headers make every
+object smaller.
 
-`AddressParseAllocationTest` holds the addresses, networks and EUIs, and `NameParseAllocationTest` the host
-names, hosts and references, each asserting zero where the figure is zero and otherwise a ceiling a quarter above
-it. `./gradlew parseAllocation` runs both, and `test` runs it. `MailboxParseAllocationTest` holds the
-mailbox on the same terms, and `LengthParseAllocationTest` a text refused for its length.
+`AddressParseAllocationTest` holds the addresses, networks and EUIs, and `NameParseAllocationTest` the host names,
+hosts and references, each asserting every figure exactly. `./gradlew parseAllocation` runs both, and `test` runs it.
+`MailboxParseAllocationTest`, `HostPortParseAllocationTest` and `UriTemplateParseAllocationTest` hold the mailbox,
+the host and port and the template on the same terms, and `LengthParseAllocationTest` a text refused for its length.
 
 **A text refused for its length** allocates nothing by `tryParse`, `isValid` or a caller's refusal, but for the octets'
 view where it is octets, and 3,104 bytes by `parse`, whatever its length: the exception quotes 40 characters of the text
@@ -512,10 +513,10 @@ IPv4 `192.0.2.1`, refused `192.0.2.256`; IPv6 `2001:db8::1`, refused `2001:db8::
 
 | Entry point | Returns | Beyond the value, on success | Refusal, throwing | Refusal, not throwing |
 |---|---|---|---|---|
-| `InternetAddress.parseIpv4` / `parseIpv6` | `Inet4Address` (56) / `Inet6Address` (120) | 24 / 32: the octet array the JDK's factory takes | 3,184 / 3,184 | |
+| `InternetAddress.parseIpv4` / `parseIpv6` | `Inet4Address` (56) / `Inet6Address` (120) | 24 / 32: the octet array the JDK's factory takes | 3,136 / 3,184 | |
 | `InternetAddress.tryParseIpv4` / `tryParseIpv6` | `Optional` of the address | 40 / 48 | | 0 |
 | `InternetAddress.isIpv4` / `isIpv6` | `boolean` | 0 | | 0 |
-| `InternetAddressParser.IPV4` / `IPV6` `.parse` | the address | 24 / 32: the octet array | 3,184 / 3,184 | |
+| `InternetAddressParser.IPV4` / `IPV6` `.parse` | the address | 24 / 32: the octet array | 3,136 / 3,184 | |
 | `InternetAddressParser.IPV4` / `IPV6` `.tryParse` | `Optional` of the address | 40 / 48 | | 0 |
 | `InternetAddressParser.IPV4` / `IPV6` `.isValid` | `boolean` | 0 | | 0 |
 | a parser with `within` and `excluding` set, `.parse` | the address | 24 / 32: the octet array | 3,112 / 3,208, `198.51.100.1` / `2001:db9::1` outside `within` | |
@@ -531,10 +532,10 @@ IPv4 `192.0.2.0/24`, refused `192.0.2.0/33`; IPv6 `2001:db8::/32`, refused `2001
 
 | Entry point | Returns | Beyond the value, on success | Refusal, throwing | Refusal, not throwing |
 |---|---|---|---|---|
-| `CidrInet4Network.parse` / `CidrInet6Network.parse` | `CidrInet4Network` (48) / `CidrInet6Network` (56) | 24 / 32: the prefix octets, which the record's constructor copies | 3,088 / 3,096 | |
+| `CidrInet4Network.parse` / `CidrInet6Network.parse` | `CidrInet4Network` (48) / `CidrInet6Network` (56) | 24 / 32: the prefix octets, which the record's constructor copies | 3,056 / 3,064 | |
 | `CidrInet4Network.tryParse` / `CidrInet6Network.tryParse` | `Optional` of the network | 40 / 48 | | 0 |
 | `CidrInet4Network.isWellFormed` / `CidrInet6Network.isWellFormed` | `boolean` | 0 | | 0 |
-| `CidrNetworkParser.IPV4` / `IPV6` `.parse` | the network | 24 / 32: the prefix octets | 3,088 / 3,096 | |
+| `CidrNetworkParser.IPV4` / `IPV6` `.parse` | the network | 24 / 32: the prefix octets | 3,056 / 3,064 | |
 | `CidrNetworkParser.IPV4` / `IPV6` `.tryParse` | `Optional` of the network | 40 / 48 | | 0 |
 | `CidrNetworkParser.IPV4` / `IPV6` `.isValid` | `boolean` | 0 | | 0 |
 | a parser with `minPrefix`, `maxPrefix`, `within` and `excluding` set, `.parse` of `10.2.0.0/16` / `2001:db8:1::/48` | the network | 24 / 32: the prefix octets | 3,072 / 3,112, `10.1.2.0/24` / `2001:db8:ffff::/56` excluded | |
@@ -551,7 +552,7 @@ EUI-48 `00:00:5e:00:53:01`, refused `00:00:5e:00:53:0g`; EUI-64 `02:00:5e:10:00:
 
 | Entry point | Returns | Beyond the value, on success | Refusal, throwing | Refusal, not throwing |
 |---|---|---|---|---|
-| `MacAddress.parseEui48` / `parseEui64` | `byte[]` (24 / 24) | 0 | 3,088 / 3,112 | |
+| `MacAddress.parseEui48` / `parseEui64` | `byte[]` (24 / 24) | 0 | 3,056 / 3,080 | |
 | `MacAddress.tryParseEui48` / `tryParseEui64` | `Optional<byte[]>` | 16: the `Optional` | | 0 |
 | `MacAddress.isEui48` / `isEui64` | `boolean` | 0 | | 0 |
 | `MacAddress.parseEui48(text, value, refusal)` / `parseEui64` with functions that build nothing, of text or a `byte[]`, or a bound reader's `.read` | what they return | 0 | | 0 |
@@ -579,16 +580,16 @@ per label, and its value holds names the parse builds.
 
 | Entry point | Returns | Beyond the value, on success | Refusal, throwing | Refusal, not throwing |
 |---|---|---|---|---|
-| `HostName.parse` | `HostName` (24; 80 with the copy) | 0 | 2,984 | |
+| `HostName.parse` | `HostName` (24; 80 with the copy) | 0 | 3,112 | |
 | `HostName.parse` of `bücher.example` | `HostName` (144) | 1,984: the IDNA2008 checks of the label and its Punycode encoding, a `String` per label | | |
 | `HostName.tryParse` | `Optional<HostName>` | 16: the `Optional` | | 0 |
 | `HostName.isValid` | `boolean` | 0 | | 0 |
-| `HostNameParser.ANY` `.parse`, `.tryParse`, `.isValid` | as `HostName`'s | 0, 16, 0 | 2,984 | 0 |
+| `HostNameParser.ANY` `.parse`, `.tryParse`, `.isValid` | as `HostName`'s | 0, 16, 0 | 3,112 | 0 |
 | its reader's `.read` with functions that build nothing, of text / of a `byte[]` | what they return | 0 / 16: the octets' view | | 0 |
-| `allowIdn(false)` parser, `.parse` | `HostName` (24) | 0 | 7,384, `bücher.example`: judged whole, then refused | |
+| `allowIdn(false)` parser, `.parse` | `HostName` (24) | 0 | 6,776, `bücher.example`: judged whole, then refused | |
 | the same parser, `.tryParse`, `.isValid` | as `HostName`'s | 16, 0 | | 1,600: judged whole, then refused |
-| `Host.parse` | `HostName` (24) | 0 | 2,984 | |
-| `Host.parse` of `192.0.2.1` / `[2001:db8::1]` | `Host.Address` (72 / 136) | 24 / 32: the octet array | 2,968, `192.0.2.256` | |
+| `Host.parse` | `HostName` (24) | 0 | 3,112 | |
+| `Host.parse` of `192.0.2.1` / `[2001:db8::1]` | `Host.Address` (72 / 136) | 24 / 32: the octet array | 3,080, `192.0.2.256` | |
 | `Host.tryParse` of the three | `Optional<Host>` | 16, 40, 48 | | 0 |
 | `Host.isValid` of the three | `boolean` | 0 | | 0 |
 | a `Host.reader`'s `.read` with functions that build nothing | what they return | 0 | | 0 |
@@ -627,10 +628,10 @@ refused `https://例え.jp/パ ス`. Figures are URI / IRI.
 
 | Entry point | Returns | Beyond the value, on success | Refusal, throwing | Refusal, not throwing |
 |---|---|---|---|---|
-| `Iri.parse` | `Iri` (528 / 496), its components substrings of the text | 0 | 3,176 / 3,248 | |
+| `Iri.parse` | `Iri` (528 / 496), its components substrings of the text | 0 | 3,416 / 3,552 | |
 | `Iri.tryParse` | `Optional<Iri>` | 16 | | 0 |
 | `Iri.isValid` | `boolean` | 0 | | 0 |
-| `IriReferenceParser.URI_REFERENCE` / `IRI_REFERENCE` `.parse` | `Iri` | 0 | 3,176 (URI) | |
+| `IriReferenceParser.URI_REFERENCE` / `IRI_REFERENCE` `.parse` | `Iri` | 0 | 3,416 (URI) | |
 | `IriReferenceParser.URI_REFERENCE` / `IRI_REFERENCE` `.tryParse` | `Optional<Iri>` | 16 | | 0 (URI) |
 | `IriReferenceParser.URI_REFERENCE` / `IRI_REFERENCE` `.isValid` | `boolean` | 0 | | 0 (URI) |
 | its reader's `.read` with functions that build nothing, of text / of a `byte[]` | what they return | 0 / 16: the octets' view | | 0 |
@@ -639,7 +640,7 @@ refused `https://例え.jp/パ ス`. Figures are URI / IRI.
 | the same parser, `.isValid` | `boolean` | 0 | | 0 |
 | `Iri.toJavaUri` of the IRI / of `https://例え.jp/a` U+3000 `b` | `java.net.URI` | 0 / 192: the percent-encoded text's builder, and the character's UTF-8 bytes | | |
 | `Iri.tryToJavaUri` of the same | `Optional<URI>` | 16 / 208 | | |
-| `Iri.fromJavaUri` of the `URI` read from each, under its grammar | `Iri` (528 / 496) | 24: the refusal function, which holds the `URI` | 9,568, the IRI's `URI` under the URI grammar: the conversion's refusal and its cause | |
+| `Iri.fromJavaUri` of the `URI` read from each, under its grammar | `Iri` (528 / 496) | 24: the refusal function, which holds the `URI` | 6,760, the IRI's `URI` under the URI grammar: the conversion's refusal and its cause | |
 | `Iri.tryFromJavaUri` of the same | `Optional<Iri>` | 16 | | 0 |
 
 A conversion's value is `new URI` over the text it gives `URI`, so its figure is what the conversion adds to `URI`'s

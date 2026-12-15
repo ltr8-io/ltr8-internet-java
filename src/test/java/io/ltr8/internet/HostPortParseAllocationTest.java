@@ -75,16 +75,16 @@ class HostPortParseAllocationTest {
         AllocationProbe.Ledger ledger = new AllocationProbe.Ledger("HostPort");
         ledger.noneBeyond("HostPort.parse \"" + NAME + "\"", () -> sink = HostPort.parse(NAME), () -> sink = name());
         ledger.noneBeyond("HostPort.parse \"" + IPV6 + "\"", () -> sink = HostPort.parse(IPV6), () -> sink = ipv6());
-        ledger.beyondAtMost("HostPort.tryParse \"" + NAME + "\"", () -> sink = HostPort.tryParse(NAME),
-                () -> sink = name(), 20);
-        ledger.beyondAtMost("HostPort.tryParse \"" + IPV6 + "\"", () -> sink = HostPort.tryParse(IPV6),
-                () -> sink = ipv6(), 20);
+        ledger.beyond("HostPort.tryParse \"" + NAME + "\"", () -> sink = HostPort.tryParse(NAME),
+                () -> sink = name(), 16);
+        ledger.beyond("HostPort.tryParse \"" + IPV6 + "\"", () -> sink = HostPort.tryParse(IPV6),
+                () -> sink = ipv6(), 16);
         ledger.none("HostPort.isValid \"" + NAME + "\"", () -> sink = HostPort.isValid(NAME));
         ledger.none("HostPort.isValid \"" + IPV6 + "\"", () -> sink = HostPort.isValid(IPV6));
-        ledger.throwsAtMost("HostPort.parse refused \"" + REFUSED + "\"", HostPortSyntaxException.class,
-                () -> sink = HostPort.parse(REFUSED), 4100);
-        ledger.throwsAtMost("HostPort.parse refused \"" + HOST_REFUSED + "\"", HostPortSyntaxException.class,
-                () -> sink = HostPort.parse(HOST_REFUSED), 8890);
+        ledger.throwsExactly("HostPort.parse refused \"" + REFUSED + "\"", HostPortSyntaxException.class,
+                () -> sink = HostPort.parse(REFUSED), 3280);
+        ledger.throwsExactly("HostPort.parse refused \"" + HOST_REFUSED + "\"", HostPortSyntaxException.class,
+                () -> sink = HostPort.parse(HOST_REFUSED), 7112);
         ledger.none("HostPort.tryParse refused \"" + REFUSED + "\"", () -> sink = HostPort.tryParse(REFUSED));
         ledger.none("HostPort.isValid refused \"" + HOST_REFUSED + "\"", () -> sink = HostPort.isValid(HOST_REFUSED));
         ledger.none("HostPort.isValid refused \"" + LITERAL_REFUSED + "\"",
@@ -94,7 +94,7 @@ class HostPortParseAllocationTest {
         ledger.none("a bounded parser's reader, .read refused by an option", () -> sink = READER.read("a.example:80"));
         ledger.none("a bounded parser's reader, .read refused \"" + LITERAL_REFUSED + "\"",
                 () -> sink = READER.read(LITERAL_REFUSED));
-        ledger.atMost("a bounded parser's reader, .read of octets", () -> sink = READER.read(BYTES, 0, BYTES.length),
-                20);
+        ledger.exactly("a bounded parser's reader, .read of octets", () -> sink = READER.read(BYTES, 0, BYTES.length),
+                16);
     }
 }

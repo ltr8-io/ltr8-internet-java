@@ -50,21 +50,21 @@ class UriTemplateParseAllocationTest {
     @Test
     void uriTemplate() {
         AllocationProbe.Ledger ledger = new AllocationProbe.Ledger("UriTemplate");
-        ledger.atMost("UriTemplate.parse \"" + TEXT + "\"", () -> sink = UriTemplate.parse(TEXT), 2090);
+        ledger.exactly("UriTemplate.parse \"" + TEXT + "\"", () -> sink = UriTemplate.parse(TEXT), 1672);
         ledger.none("UriTemplate.isValid", () -> sink = UriTemplate.isValid(TEXT));
         ledger.none("UriTemplate.isValid refused", () -> sink = UriTemplate.isValid(REFUSED));
         ledger.none("UriTemplate.tryParse refused", () -> sink = UriTemplate.tryParse(REFUSED));
-        ledger.throwsAtMost("UriTemplate.parse refused \"" + REFUSED + "\"", UriTemplateSyntaxException.class,
-                () -> sink = UriTemplate.parse(REFUSED), 3950);
+        ledger.throwsExactly("UriTemplate.parse refused \"" + REFUSED + "\"", UriTemplateSyntaxException.class,
+                () -> sink = UriTemplate.parse(REFUSED), 3160);
         ledger.none("expand(variables, builder) of strings, into a builder with room", () -> {
             ROOM.setLength(0);
             TEMPLATE.expand(LOOKUP, ROOM);
         });
-        ledger.atMost("expand(variables, builder) of a list and a map, into a builder with room", () -> {
+        ledger.exactly("expand(variables, builder) of a list and a map, into a builder with room", () -> {
             ROOM.setLength(0);
             COMPOSITE.expand(COMPOSITE_LOOKUP, ROOM);
-        }, 110);
-        ledger.atMost("expand(variables) of strings, to a String", () -> sink = TEMPLATE.expand(LOOKUP), 250);
-        ledger.atMost("expand(map) of strings, to a String", () -> sink = TEMPLATE.expand(VALUES), 270);
+        }, 88);
+        ledger.exactly("expand(variables) of strings, to a String", () -> sink = TEMPLATE.expand(LOOKUP), 200);
+        ledger.exactly("expand(map) of strings, to a String", () -> sink = TEMPLATE.expand(VALUES), 216);
     }
 }

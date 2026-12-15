@@ -68,8 +68,8 @@ final class BidiRule {
             byte d = Character.getDirectionality(cp);
             if (!(rtl ? allowedRightToLeft(d) : allowedLeftToRight(d))) {
                 return Optional.of(new Violation(rtl ? Violation.Rule.BIDI_RULE_2 : Violation.Rule.BIDI_RULE_5, i, cp,
-                        CodePoints.name(cp) + " has a bidi class a %s label cannot hold (RFC 5893 §2 rule %d)"
-                                .formatted(rtl ? "right-to-left" : "left-to-right", rtl ? 2 : 5)));
+                        CodePoints.name(cp) + " has a bidi class a " + (rtl ? "right-to-left" : "left-to-right")
+                                + " label cannot hold (RFC 5893 §2 rule " + (rtl ? 2 : 5) + ")"));
             }
             europeanNumber |= d == Character.DIRECTIONALITY_EUROPEAN_NUMBER;
             arabicNumber |= d == Character.DIRECTIONALITY_ARABIC_NUMBER;
