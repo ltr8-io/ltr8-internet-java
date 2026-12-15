@@ -150,7 +150,7 @@ public record Iri(String text, Optional<String> scheme, Optional<Authority> auth
         try {
             return new URI(javaUriText(text));
         } catch (URISyntaxException e) {
-            throw new JavaUriConversionException(this, e);
+            throw new JavaUriConversionException(e);
         }
     }
 
@@ -183,10 +183,21 @@ public record Iri(String text, Optional<String> scheme, Optional<Authority> auth
      * @throws NullPointerException if {@code uri} or {@code grammar} is null
      */
     public static Iri fromJavaUri(URI uri, Grammar grammar) {
-        IriRefusal<Iri> refusal = (text, from, to, reason, index) -> {
-            throw new IriConversionException(uri, grammar, IriSyntaxException.of(text, from, to, grammar, reason, index));
-        };
-        return fromJavaUri(uri, grammar, NEW, refusal);
+        return fromJavaUri(uri, grammar, NEW, grammar == Grammar.URI ? URI_CONVERSION : IRI_CONVERSION);
+    }
+
+    private static final IriRefusal<Iri> URI_CONVERSION = conversion(Grammar.URI);
+    private static final IriRefusal<Iri> IRI_CONVERSION = conversion(Grammar.IRI);
+
+    /** {@link #fromJavaUri}'s refusal, which reads with no option, so refuses no length and no reference. */
+    private static IriRefusal<Iri> conversion(Grammar grammar) {
+        return IriRefusal.of((text, from, to, reason, index) -> {
+            throw new IriConversionException(grammar, IriSyntaxException.of(text, from, to, grammar, reason, index));
+        }, (text, from, to, constraint, limit) -> {
+            throw new IllegalStateException("a java.net.URI refused for its length");
+        }, (text, from, to, constraint, schemeEnd) -> {
+            throw new IllegalStateException("a java.net.URI refused by an option");
+        });
     }
 
     /** {@link #fromJavaUri}, empty where {@code grammar} does not admit the reference {@code uri} holds. */

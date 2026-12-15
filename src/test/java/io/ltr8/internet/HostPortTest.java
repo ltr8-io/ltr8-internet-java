@@ -93,8 +93,8 @@ class HostPortTest {
             HostPortSyntaxException e = assertThrows(HostPortSyntaxException.class, () -> HostPort.parse(text), text);
             assertEquals(Reason.HOST, e.reason(), text);
             HostSyntaxException cause = assertInstanceOf(HostSyntaxException.class, e.getCause(), text);
-            String host = cause.text();
-            assertTrue(text.startsWith(host), text);
+            int colon = text.startsWith("[") ? text.indexOf(':', text.indexOf(']')) : text.lastIndexOf(':');
+            String host = colon < 0 ? text : text.substring(0, colon);
             HostSyntaxException direct = assertThrows(HostSyntaxException.class, () -> Host.parse(host), text);
             assertEquals(direct.reason(), cause.reason(), text);
             assertEquals(direct.index(), cause.index(), text);
@@ -114,7 +114,6 @@ class HostPortTest {
             HostPortSyntaxException e = assertThrows(HostPortSyntaxException.class, () -> HostPort.parse(text), text);
             HostSyntaxException cause = assertInstanceOf(HostSyntaxException.class, e.getCause(), text);
             assertEquals(HostSyntaxException.Reason.NAME_TOO_LONG, cause.reason(), text);
-            assertEquals(LONG_NAME, cause.text(), text);
             assertEquals(e.detail(), HostPortSyntaxException.detail(text, 0, text.length(), Reason.HOST_TOO_LONG, -1));
         }
         assertRefused(LONG_NAME + ":x", Reason.HOST_TOO_LONG, -1);
@@ -135,13 +134,11 @@ class HostPortTest {
     void theDetailNamesTheFixAndIsRecoveredFromTheReasonAndIndex() {
         HostPortSyntaxException e = assertThrows(HostPortSyntaxException.class, () -> HostPort.parse("::1"));
         assertTrue(e.detail().contains("brackets"), e.detail());
-        assertEquals("\"::1\" " + e.detail(), e.getMessage());
-        assertEquals("::1", e.text());
+        assertEquals("the text " + e.detail(), e.getMessage());
         e = assertThrows(HostPortSyntaxException.class, () -> HostPort.parse("example.com.:80"));
-        assertTrue(e.detail().startsWith("has the host \"example.com.\", which ends with a dot"), e.detail());
-        assertTrue(e.detail().contains("write \"example.com\""), e.detail());
-        assertEquals("has no host before its ':'", assertThrows(HostPortSyntaxException.class,
-                () -> HostPort.parse(":80")).detail());
+        assertEquals("has a host that ends with a dot, and a host name carries no trailing dot -- write it without "
+                + "the dot, refused at index 11", e.detail());
+        assertEquals("has no host", assertThrows(HostPortSyntaxException.class, () -> HostPort.parse(":80")).detail());
         for (String text : List.of("[::1", "[::1]x", "::1", "a:8a", "a:70000", "[v1.x]")) {
             HostPortSyntaxException refused = assertThrows(HostPortSyntaxException.class, () -> HostPort.parse(text));
             assertEquals(refused.detail(), HostPortSyntaxException.detail(new StringBuilder(text), 0, text.length(),
@@ -166,7 +163,6 @@ class HostPortTest {
         for (String text : List.of("example.com", "example.com:", "[::1]", "192.0.2.1:")) {
             HostPortConstraintException e = assertThrows(HostPortConstraintException.class, () -> ported.parse(text));
             assertEquals(Constraint.ALLOW_NO_PORT, e.constraint());
-            assertEquals(HostPort.parse(text), e.hostPort());
         }
         assertEquals(OptionalInt.of(0), ported.parse("example.com:0").port());
 
@@ -223,10 +219,10 @@ class HostPortTest {
                 return "ipv6 " + Long.toHexString(high) + " " + Long.toHexString(low) + " " + port;
             }
         };
-        HostPortRefusal<String> refusal = (text, from, to, reason, index) -> {
+        HostPortRefusal<String> refusal = SyntaxRefusals.hostPort((text, from, to, reason, index) -> {
             calls.add(text.subSequence(from, to) + " " + reason + " " + index);
             return null;
-        };
+        });
         HostPortParser parser = HostPortParser.ANY;
         assertEquals("name xn--bcher-kva.example true 8080", parser.parse("xn--bcher-kva.example:8080", value,
                 refusal));
@@ -260,8 +256,6 @@ class HostPortTest {
             }
         };
         assertEquals("constraint MIN_PORT [::1]:99", bounded.parse("[::1]:99", value, constraint));
-        HostPortRefusal<String> syntaxOnly = (text, from, to, reason, index) -> "syntax";
-        assertThrows(HostPortConstraintException.class, () -> bounded.parse("a.example:1", value, syntaxOnly));
     }
 
     @Test
@@ -357,11 +351,11 @@ class HostPortTest {
         assertFalse(HostPort.isValid(text), text);
         assertEquals(Optional.empty(), HostPort.tryParse(text), text);
         List<Object> refused = new ArrayList<>();
-        HostPortParser.ANY.parse(text, HostPortParser.ADMITTED, (t, from, to, r, i) -> {
+        HostPortParser.ANY.parse(text, HostPortParser.ADMITTED, SyntaxRefusals.hostPort((t, from, to, r, i) -> {
             refused.add(r);
             refused.add(i);
             return Boolean.FALSE;
-        });
+        }));
         assertEquals(List.of(reason, index), refused, text);
     }
 }

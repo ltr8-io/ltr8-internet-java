@@ -1,6 +1,5 @@
 package io.ltr8.internet;
 
-import io.ltr8.unicode.units.Quote;
 import io.ltr8.unicode.units.Utf8;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
@@ -92,11 +91,6 @@ final class Octets implements CharSequence {
             i = c < 0 ? Utf8.index(octets, i, to, 1) : i + length(c);
         }
         return out.toString();
-    }
-
-    /** The quotation of {@code [from, to)} of a sequence a refusal names: a view's octets as UTF-8 decodes them. */
-    static String quote(CharSequence text, int from, int to) {
-        return text instanceof Octets view ? Quote.of(view.octets, from, to) : Quote.of(text, from, to);
     }
 
     /**

@@ -164,7 +164,7 @@ class IriTest {
         int[][] iprivate = {{0xE000, 0xF8FF}, {0xF0000, 0xFFFFD}, {0x100000, 0x10FFFD}};
         IriValue<Object> read = (text, from, to, schemeEnd, userinfoEnd, hostFrom, hostTo, kind, portAt, pathFrom,
                 queryAt, fragmentAt) -> "read";
-        IriRefusal<Object> refusal = (text, from, to, reason, index) -> List.of(reason, index);
+        IriRefusal<Object> refusal = SyntaxRefusals.iri((text, from, to, reason, index) -> List.of(reason, index));
         for (int c = 0x80; c <= Character.MAX_CODE_POINT; c++) {
             String path = "a" + Character.toString(c);
             boolean admitted = in(ucschar, c);

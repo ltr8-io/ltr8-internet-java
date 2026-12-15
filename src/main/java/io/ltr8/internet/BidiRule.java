@@ -16,7 +16,6 @@
 package io.ltr8.internet;
 
 import io.ltr8.internet.Idna.Violation;
-import io.ltr8.unicode.units.CodePoints;
 
 import java.util.Optional;
 
@@ -44,7 +43,7 @@ final class BidiRule {
 
     static Optional<Violation> violation(String label) {
         if (label.isEmpty()) {
-            return Optional.of(new Violation(Violation.Rule.BIDI_RULE_1, -1, -1,
+            return Optional.of(new Violation(Violation.Rule.BIDI_RULE_1, -1,
                     "it is empty, and a label of a name holding right-to-left text must begin with a left-to-right "
                             + "or right-to-left character (RFC 5893 \u00A72 rule 1)"));
         }
@@ -56,7 +55,7 @@ final class BidiRule {
         } else if (first == Character.DIRECTIONALITY_LEFT_TO_RIGHT) {
             rtl = false;
         } else {
-            return Optional.of(new Violation(Violation.Rule.BIDI_RULE_1, 0, label.codePointAt(0),
+            return Optional.of(new Violation(Violation.Rule.BIDI_RULE_1, 0,
                     "its first character is neither left-to-right nor right-to-left, which a label of a name "
                             + "holding right-to-left text must begin with (RFC 5893 §2 rule 1)"));
         }
@@ -67,8 +66,8 @@ final class BidiRule {
             int cp = label.codePointAt(i);
             byte d = Character.getDirectionality(cp);
             if (!(rtl ? allowedRightToLeft(d) : allowedLeftToRight(d))) {
-                return Optional.of(new Violation(rtl ? Violation.Rule.BIDI_RULE_2 : Violation.Rule.BIDI_RULE_5, i, cp,
-                        CodePoints.name(cp) + " has a bidi class a " + (rtl ? "right-to-left" : "left-to-right")
+                return Optional.of(new Violation(rtl ? Violation.Rule.BIDI_RULE_2 : Violation.Rule.BIDI_RULE_5, i,
+                        "a character has a bidi class a " + (rtl ? "right-to-left" : "left-to-right")
                                 + " label cannot hold (RFC 5893 §2 rule " + (rtl ? 2 : 5) + ")"));
             }
             europeanNumber |= d == Character.DIRECTIONALITY_EUROPEAN_NUMBER;
@@ -87,7 +86,7 @@ final class BidiRule {
                         "a right-to-left label must end in a right-to-left character or a digit (RFC 5893 §2 rule 3)");
             }
             if (europeanNumber && arabicNumber) {
-                return Optional.of(new Violation(Violation.Rule.BIDI_RULE_4, -1, -1,
+                return Optional.of(new Violation(Violation.Rule.BIDI_RULE_4, -1,
                         "a right-to-left label cannot mix European and Arabic-Indic digits (RFC 5893 §2 rule 4)"));
             }
         } else if (!(lastNonMark == Character.DIRECTIONALITY_LEFT_TO_RIGHT
@@ -109,7 +108,7 @@ final class BidiRule {
             cp = label.codePointBefore(index);
             index -= Character.charCount(cp);
         } while (index > 0 && Character.getDirectionality(cp) == Character.DIRECTIONALITY_NONSPACING_MARK);
-        return Optional.of(new Violation(rule, index, cp, message));
+        return Optional.of(new Violation(rule, index, message));
     }
 
     /** Rule 2: R, AL, AN, EN, ES, CS, ET, ON, BN and NSM. */

@@ -18,7 +18,6 @@ package io.ltr8.internet;
 import io.ltr8.internet.Idna.Violation;
 import io.ltr8.unicode.identifier.JoiningType;
 import io.ltr8.unicode.identifier.Unicode;
-import io.ltr8.unicode.units.CodePoints;
 
 import java.util.Optional;
 
@@ -87,14 +86,13 @@ final class IdnaDerivation {
                 case UNASSIGNED -> Violation.Rule.UNASSIGNED_CHARACTER;
             };
             if (broken != null) {
-                return Optional.of(new Violation(broken, i, cp, CodePoints.name(cp) + " at index " + i + " "
-                        + switch (broken) {
-                            case CHARACTER_OUT_OF_CONTEXT -> "stands where RFC 5892 Appendix A's rule for it does "
-                                    + "not hold";
-                            case UNASSIGNED_CHARACTER -> "is not assigned in the JDK's Unicode version, so a U-label "
-                                    + "may not hold it until a version assigns it (RFC 5892 \u00A72.8)";
-                            default -> "is DISALLOWED, never permitted in a U-label (RFC 5892)";
-                        }));
+                return Optional.of(new Violation(broken, i, switch (broken) {
+                    case CHARACTER_OUT_OF_CONTEXT -> "a character stands where RFC 5892 Appendix A's rule for it does "
+                            + "not hold";
+                    case UNASSIGNED_CHARACTER -> "a character is not assigned in the JDK's Unicode version, so a U-label "
+                            + "may not hold it until a version assigns it (RFC 5892 \u00A72.8)";
+                    default -> "a character is DISALLOWED, never permitted in a U-label (RFC 5892)";
+                }));
             }
             i += Character.charCount(cp);
         }

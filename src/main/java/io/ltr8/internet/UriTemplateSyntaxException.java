@@ -63,7 +63,7 @@ public final class UriTemplateSyntaxException extends IllegalArgumentException {
     private final Reason reason;
     private final int index;
 
-    UriTemplateSyntaxException(Reason reason, int index, CharSequence text, int from, int to) {
+    UriTemplateSyntaxException(Reason reason, int index) {
         super("not a URI template: " + switch (reason) {
             case LITERAL -> "expected a literal character or '{'";
             case NOT_UCSCHAR -> "expected ucschar or iprivate beyond US-ASCII";
@@ -72,7 +72,7 @@ public final class UriTemplateSyntaxException extends IllegalArgumentException {
             case RESERVED_OPERATOR -> "expected an operator RFC 6570 defines, not one it reserves";
             case VARIABLE_NAME -> "expected a variable name";
             case MODIFIER -> "expected a prefix length of 1 to 9999 or '*', then ',' or '}'";
-        } + " at index " + index + " in " + Octets.quote(text, from, to));
+        } + " at index " + index);
         this.reason = reason;
         this.index = index;
     }

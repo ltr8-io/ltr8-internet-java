@@ -49,14 +49,13 @@ public final class InternetAddressSyntaxException extends IllegalArgumentExcepti
     private final Reason reason;
     private final int index;
 
-    InternetAddressSyntaxException(AddressFamily family, long refusal, CharSequence text, int from, int to) {
-        this(family, Reason.values()[AddressGrammar.reason(refusal)], AddressGrammar.index(refusal), text, from, to);
+    InternetAddressSyntaxException(AddressFamily family, long refusal) {
+        this(family, Reason.values()[AddressGrammar.reason(refusal)], AddressGrammar.index(refusal));
     }
 
-    InternetAddressSyntaxException(AddressFamily family, Reason reason, int index, CharSequence text, int from,
-            int to) {
+    InternetAddressSyntaxException(AddressFamily family, Reason reason, int index) {
         super("not an " + family.label + " address: " + reason.name().toLowerCase(java.util.Locale.ROOT)
-                .replace('_', ' ') + " at index " + index + " in " + Octets.quote(text, from, to));
+                .replace('_', ' ') + " at index " + index);
         this.reason = reason;
         this.index = index;
     }

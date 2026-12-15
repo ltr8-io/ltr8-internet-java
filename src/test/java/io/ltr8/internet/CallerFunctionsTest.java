@@ -1,12 +1,15 @@
 package io.ltr8.internet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -80,8 +83,8 @@ class CallerFunctionsTest {
             for (HostNameParser parser : List.of(HostNameParser.ANY, NO_IDN)) {
                 same(() -> parser.parse(text), () -> parser.parse(text, HostName.value(),
                         HostNameRefusal.throwing()));
-                same(() -> parser.parse(text), () -> parser.reader(HostName.value(), HostNameRefusal.throwing())
-                        .read("<" + text + ">", 1, text.length() + 1));
+                assertEquals(shifted(outcome(() -> parser.parse(text)), 1), outcome(() -> parser.reader(
+                        HostName.value(), HostNameRefusal.throwing()).read("<" + text + ">", 1, text.length() + 1)));
                 if (text.chars().allMatch(c -> c < 0x80)) {
                     byte[] octets = text.getBytes(StandardCharsets.UTF_8);
                     same(() -> parser.parse(text), () -> parser.parse(octets, 0, octets.length, HostName.value(),
@@ -121,7 +124,8 @@ class CallerFunctionsTest {
         assertEquals(HostName.parse("b\u00FCcher.example"), HostNameParser.ANY.parse(name, 1, name.length - 1,
                 HostName.value(), HostNameRefusal.throwing()));
         assertEquals(List.of(1, 16, true), HostNameParser.ANY.parse(name, 1, name.length - 1,
-                (text, from, to, idn) -> List.of(from, to, idn), (text, from, to, reason, index) -> List.of()));
+                (text, from, to, idn) -> List.of(from, to, idn),
+                SyntaxRefusals.hostName((text, from, to, reason, index) -> List.of())));
         byte[] reference = "https://\u00FC.example/p\u00E9?q#f".getBytes(StandardCharsets.UTF_8);
         Iri iri = IriReferenceParser.IRI_REFERENCE.parse(reference, 0, reference.length, Iri::of,
                 IriRefusal.throwing(Iri.Grammar.IRI));
@@ -130,16 +134,15 @@ class CallerFunctionsTest {
         assertEquals(List.of(IriSyntaxException.Reason.NON_ASCII, 8), IriReferenceParser.URI_REFERENCE.parse(
                 reference, 0, reference.length, (text, from, to, schemeEnd, userinfoEnd, hostFrom, hostTo, kind,
                         portAt, pathFrom, queryAt, fragmentAt) -> List.of(),
-                (text, from, to, reason, index) -> List.of(reason, index)));
+                SyntaxRefusals.iri((text, from, to, reason, index) -> List.of(reason, index))));
         assertEquals(List.of(18, 22, 24), IriReferenceParser.IRI_REFERENCE.parse(reference, 0, reference.length,
                 (text, from, to, schemeEnd, userinfoEnd, hostFrom, hostTo, kind, portAt, pathFrom, queryAt,
                         fragmentAt) -> List.of(pathFrom, queryAt, fragmentAt),
-                (text, from, to, reason, index) -> List.of()));
+                SyntaxRefusals.iri((text, from, to, reason, index) -> List.of())));
         byte[] illFormed = {'a', ':', (byte) 0xFF};
         IriSyntaxException thrown = assertThrows(IriSyntaxException.class, () -> IriReferenceParser.IRI_REFERENCE
                 .parse(illFormed, 0, 3, Iri::of, IriRefusal.throwing(Iri.Grammar.IRI)));
-        assertEquals(List.of(IriSyntaxException.Reason.NOT_UCSCHAR, 2, "a:\uFFFD"), List.of(thrown.reason(),
-                thrown.index(), thrown.text()));
+        assertEquals(List.of(IriSyntaxException.Reason.NOT_UCSCHAR, 2), List.of(thrown.reason(), thrown.index()));
         byte[] host = "[2001:db8::1]".getBytes(StandardCharsets.US_ASCII);
         assertEquals(Host.parse("[2001:db8::1]"), Host.parse(host, 0, host.length, HOST, HostRefusal.throwing()));
     }
@@ -171,52 +174,112 @@ class CallerFunctionsTest {
 
     private static Object nameRefusal(String text, int from, int to) {
         return HostNameParser.ANY.parse(text.getBytes(StandardCharsets.UTF_8), from, to,
-                (read, start, end, idn) -> "accepted", (read, start, end, reason, index) -> List.of(reason, index));
+                (read, start, end, idn) -> "accepted",
+                SyntaxRefusals.hostName((read, start, end, reason, index) -> List.of(reason, index)));
     }
 
     private static Object referenceRefusal(String text, int from, int to) {
         return IriReferenceParser.IRI_REFERENCE.parse(text.getBytes(StandardCharsets.UTF_8), from, to,
                 (read, start, end, schemeEnd, userinfoEnd, hostFrom, hostTo, kind, portAt, pathFrom, queryAt,
                         fragmentAt) -> "accepted",
-                (read, start, end, reason, index) -> List.of(reason, index));
+                SyntaxRefusals.iri((read, start, end, reason, index) -> List.of(reason, index)));
     }
 
+    /** Each method of a refusal made by {@code of} calls its own function, and none throws of its own accord. */
     @Test
-    void aRefusalOfTextAloneIsALambdaAndItsConstraintRefusalThrowsAsThrowingDoes() {
-        HostNameRefusal<Object> name = (text, from, to, reason, index) -> reason;
-        assertEquals(HostSyntaxException.Reason.EMPTY_LABEL, NO_IDN.parse("a..b", HostName.value()::of, name));
-        same(() -> NO_IDN.parse("b\u00FCcher.example"), () -> NO_IDN.parse("b\u00FCcher.example",
-                HostName.value()::of, name));
-        IriRefusal<Object> reference = (text, from, to, reason, index) -> reason;
-        assertEquals(IriSyntaxException.Reason.PORT, WEB.parse("http://a:b/", Iri::of, reference));
-        same(() -> WEB.parse("http://example.com/"), () -> WEB.parse("http://example.com/", Iri::of, reference));
-        same(() -> WEB.parse("https://example.com/#f"), () -> WEB.parse("https://example.com/#f", Iri::of,
+    void ofRoutesEachRefusalToItsOwnFunction() {
+        HostNameRefusal<Object> name = HostNameRefusal.of((text, from, to, reason, index) -> "syntax " + reason,
+                (text, from, to, constraint) -> "constraint " + constraint);
+        assertEquals("syntax EMPTY_LABEL", NO_IDN.parse("a..b", HostName.value()::of, name));
+        assertEquals("constraint ALLOW_IDN", NO_IDN.parse("b\u00FCcher.example", HostName.value()::of, name));
+
+        IriRefusal<Object> reference = IriRefusal.of((text, from, to, reason, index) -> "syntax " + reason,
+                (text, from, to, constraint, limit) -> "length " + constraint + " " + limit,
+                (text, from, to, constraint, schemeEnd) -> "constraint " + constraint + " " + schemeEnd);
+        assertEquals("syntax PORT", WEB.parse("http://a:b/", Iri::of, reference));
+        assertEquals("constraint SCHEMES 4", WEB.parse("http://example.com/", Iri::of, reference));
+        assertEquals("constraint ALLOW_FRAGMENT 5", WEB.parse("https://example.com/#f", Iri::of, reference));
+        assertEquals("length MAX_LENGTH 8192", IriReferenceParser.URI_REFERENCE.parse("a".repeat(8_193), Iri::of,
                 reference));
 
-        Inet4AddressRefusal<Object> v4 = (text, from, to, reason, index) -> reason;
-        assertEquals(InternetAddressSyntaxException.Reason.LEADING_ZERO, V4.parse("01.2.3.4", address -> address,
-                v4));
-        same(() -> V4.parse("198.51.100.1"), () -> V4.parse("198.51.100.1", address -> address, v4));
-        CidrInet6NetworkRefusal<Object> net6 = (text, from, to, reason, index) -> reason;
-        same(() -> NET6.parse("2001::/8"), () -> NET6.parse("2001::/8", (high, low, prefixLength) -> high, net6));
+        MailboxRefusal<Object> mailbox = MailboxRefusal.of((text, from, to, reason, index) -> "syntax " + reason,
+                (text, from, to, constraint, limit) -> "length " + constraint + " " + limit);
+        MailboxParser dotAtom = Mailbox.parser().allowDotAtomDomain(true).minLength(4).build();
+        assertEquals("syntax MISSING_AT", dotAtom.parse("abcde", (text, from, to, at) -> "read", mailbox));
+        assertEquals("length MIN_LENGTH 4", dotAtom.parse("a@b", (text, from, to, at) -> "read", mailbox));
+
+        List<String> answered = new ArrayList<>();
+        HostPortRefusal<Boolean> hostPort = HostPortRefusal.of((text, from, to, reason, index) -> {
+            answered.add("syntax " + reason);
+            return false;
+        }, (text, from, to, constraint) -> {
+            answered.add("constraint " + constraint);
+            return false;
+        });
+        HostPortParser listener = HostPort.parser().minPort(1024).build();
+        listener.parse("a.example:8a", HostPortParser.ADMITTED, hostPort);
+        listener.parse("a.example:80", HostPortParser.ADMITTED, hostPort);
+        assertEquals(List.of("syntax PORT", "constraint MIN_PORT"), answered);
+
+        Inet4AddressRefusal<Object> v4 = Inet4AddressRefusal.of((text, from, to, reason, index) -> "syntax " + reason,
+                (text, from, to, constraint, address) -> "constraint " + constraint + " " + Integer.toHexString(address));
+        assertEquals("syntax LEADING_ZERO", V4.parse("01.2.3.4", address -> address, v4));
+        assertEquals("constraint WITHIN c6336401", V4.parse("198.51.100.1", address -> address, v4));
+        Inet6AddressRefusal<Object> v6 = Inet6AddressRefusal.of((text, from, to, reason, index) -> "syntax " + reason,
+                (text, from, to, constraint, high, low) -> "constraint " + constraint);
+        assertEquals("syntax GROUP_TOO_LONG", V6.parse("::12345", (high, low) -> high, v6));
+
+        CidrInet4NetworkRefusal<Object> net4 = CidrInet4NetworkRefusal.of(
+                (text, from, to, reason, index) -> "syntax " + reason,
+                (text, from, to, constraint, address, prefixLength) -> "constraint " + constraint + " " + prefixLength);
+        assertEquals("syntax SLASH", NET4.parse("192.0.2.0", (address, prefixLength) -> address, net4));
+        CidrInet6NetworkRefusal<Object> net6 = CidrInet6NetworkRefusal.of(
+                (text, from, to, reason, index) -> "syntax " + reason,
+                (text, from, to, constraint, high, low, prefixLength) -> "constraint " + constraint + " "
+                        + prefixLength);
+        assertEquals("syntax PREFIX_ABOVE_WIDTH", NET6.parse("2001:db8::/129", (high, low, prefixLength) -> high,
+                net6));
+        assertEquals("constraint MIN_PREFIX 8", NET6.parse("2000::/8", (high, low, prefixLength) -> high, net6));
+    }
+
+    /**
+     * A text past the default maximum length is answered by the refusal's own {@code length} function: a refusal
+     * whose functions answer and never throw is never thrown past.
+     */
+    @Test
+    void aRefusalMadeByOfNeverThrowsForALongText() {
+        String longReference = "https://example.com/" + "a".repeat(LengthLimit.REFERENCE);
+        IriRefusal<Object> reference = IriRefusal.of((text, from, to, reason, index) -> null,
+                (text, from, to, constraint, limit) -> null, (text, from, to, constraint, schemeEnd) -> null);
+        assertNull(IriReferenceParser.URI_REFERENCE.parse(longReference, Iri::of, reference));
+        byte[] octets = longReference.getBytes(StandardCharsets.US_ASCII);
+        assertNull(IriReferenceParser.IRI_REFERENCE.parse(octets, 0, octets.length, Iri::of, reference));
+        String longMailbox = "a@" + "b".repeat(LengthLimit.MAILBOX);
+        MailboxRefusal<Object> mailbox = MailboxRefusal.of((text, from, to, reason, index) -> null,
+                (text, from, to, constraint, limit) -> null);
+        MailboxParser dotAtom = Mailbox.parser().allowDotAtomDomain(true).build();
+        assertNull(dotAtom.parse(longMailbox, (text, from, to, at) -> "read", mailbox));
+        byte[] mailboxOctets = longMailbox.getBytes(StandardCharsets.US_ASCII);
+        assertNull(dotAtom.reader((text, from, to, at) -> "read", mailbox).read(mailboxOctets, 0,
+                mailboxOctets.length));
     }
 
     @Test
     void aFunctionOfTheOtherFamilyIsRefusedWhereItIsBound() {
         assertThrows(IllegalArgumentException.class, () -> V4.reader((high, low) -> high,
-                (text, from, to, reason, index) -> 0L));
+                SyntaxRefusals.inet6((text, from, to, reason, index) -> 0L)));
         assertThrows(IllegalArgumentException.class, () -> V6.parse("::1", address -> address,
-                (text, from, to, reason, index) -> 0));
+                SyntaxRefusals.inet4((text, from, to, reason, index) -> 0)));
         assertThrows(IllegalArgumentException.class, () -> NET4.reader((high, low, prefixLength) -> high,
-                (text, from, to, reason, index) -> 0L));
+                SyntaxRefusals.cidr6((text, from, to, reason, index) -> 0L)));
         assertThrows(IllegalArgumentException.class, () -> NET6.parse("::/0", (address, prefixLength) -> address,
-                (text, from, to, reason, index) -> 0));
+                SyntaxRefusals.cidr4((text, from, to, reason, index) -> 0)));
     }
 
     @Test
     void aNullFunctionIsRefusedWhenItIsBound() {
         assertThrows(NullPointerException.class, () -> V4.reader((Inet4AddressValue<Object>) null,
-                (text, from, to, reason, index) -> 0));
+                SyntaxRefusals.inet4((text, from, to, reason, index) -> 0)));
         assertThrows(NullPointerException.class, () -> V4.reader(address -> address, null));
         assertThrows(NullPointerException.class, () -> NET6.reader((high, low, prefixLength) -> high, null));
         assertThrows(NullPointerException.class, () -> MacAddress.eui48Reader(null,
@@ -241,6 +304,12 @@ class CallerFunctionsTest {
     /** The two come to the same: an equal value, or exceptions of one type and message. */
     private static void same(Supplier<Object> expected, Supplier<Object> actual) {
         assertEquals(outcome(expected), outcome(actual));
+    }
+
+    /** An outcome of the text read at {@code by} in a larger one, the index its message states counted there. */
+    private static String shifted(String outcome, int by) {
+        return Pattern.compile("at index (\\d+)").matcher(outcome)
+                .replaceAll(found -> "at index " + (Integer.parseInt(found.group(1)) + by));
     }
 
     private static String outcome(Supplier<Object> parse) {

@@ -63,13 +63,14 @@ class HostNameTest {
     @Test
     void uppercaseBeyondAsciiIsRefusedWithItsFix() {
         String message = refused("B\u00DCCHER.example");
-        assertTrue(message.contains("uppercase U+00DC"), message);
-        assertTrue(message.contains("write \"" + BUCHER + "\""), message);
+        assertTrue(message.contains("an uppercase character"), message);
+        assertTrue(message.contains("write it in lowercase"), message);
     }
 
     @Test
     void aFullwidthSpellingIsRefused() {
-        assertTrue(refused("\uFF45xample.com").contains("U+FF45"));
+        String message = refused("\uFF45xample.com");
+        assertTrue(message.contains("a character IDNA2008 does not permit"), message);
     }
 
     /**
@@ -89,7 +90,7 @@ class HostNameTest {
 
     /** {@code octetIndex} is -1 for a text holding a lone surrogate, which no octets encode. */
     private static void refusedAt(String text, HostSyntaxException.Reason reason, int index, int octetIndex) {
-        HostNameRefusal<Object> refusal = (read, from, to, why, at) -> List.of(why, at);
+        HostNameRefusal<Object> refusal = SyntaxRefusals.hostName((read, from, to, why, at) -> List.of(why, at));
         assertEquals(List.of(reason, index), HostNameParser.ANY.parse(text, (read, from, to, idn) -> "read", refusal));
         if (octetIndex >= 0) {
             byte[] octets = text.getBytes(StandardCharsets.UTF_8);
@@ -108,18 +109,17 @@ class HostNameTest {
     }
 
     @Test
-    void aDecomposedULabelIsRefusedWithItsComposedForm() {
+    void aDecomposedULabelIsRefused() {
         String message = refused("bu\u0308cher.example");
         assertTrue(message.contains("Normalization Form C"), message);
-        assertTrue(message.contains("write \"" + BUCHER + "\""), message);
     }
 
     @Test
     void theBoundaries() {
-        assertTrue(refused("example.com.").contains("write \"example.com\""));
+        assertTrue(refused("example.com.").contains("write it without the dot"));
         assertTrue(refused("b%C3%BCcher.example").contains("percent-encoded"));
         assertTrue(refused("192.0.2.1").contains("IPv4 address"));
-        assertTrue(refused("_dmarc.example.com").contains("'_'"));
+        assertTrue(refused("_dmarc.example.com").contains("other than a letter, a digit and a hyphen"));
         assertTrue(refused("example-.com").contains("hyphen"));
         assertTrue(refused("ab--cd.example").contains("reserved for A-labels"));
         assertTrue(refused("a..b").contains("empty label"));

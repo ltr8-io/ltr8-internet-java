@@ -167,10 +167,8 @@ class InternetAddressTest {
     }
 
     @Test
-    void theMessageQuotesTheTextEscaped() {
-        String message = assertThrows(InternetAddressSyntaxException.class,
-                () -> InternetAddress.parseIpv4("1.2.3.\n")).getMessage();
-        assertTrue(message.contains("\"1.2.3.\\u000A\""), message);
-        assertTrue(message.contains("IPv4"), message);
+    void theMessageStatesTheReasonAndTheIndex() {
+        assertEquals("not an IPv4 address: unexpected character at index 6", assertThrows(
+                InternetAddressSyntaxException.class, () -> InternetAddress.parseIpv4("1.2.3.\n")).getMessage());
     }
 }

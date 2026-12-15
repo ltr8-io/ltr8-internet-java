@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
-import io.ltr8.unicode.units.Quote;
 import java.util.List;
 import java.util.Random;
 import org.junit.jupiter.api.Test;
@@ -67,10 +66,7 @@ class IriEquivalenceTest {
                 assertEquals(IriSyntaxException.Reason.NON_ASCII, thrown.reason(), context);
                 assertEquals(beyondAscii, thrown.index(), context);
             } else {
-                // A quotation that masks a password is UserinfoMaskingTest's to hold, and its detail too.
-                if (Userinfo.quote(text, 0, text.length()).equals(Quote.of(text))) {
-                    assertEquals(refused.getMessage(), thrown.getMessage(), context);
-                }
+                assertEquals(refused.getMessage(), thrown.detail(), context);
                 assertEquals(refused.index, thrown.index(), context);
             }
             assertFalse(Iri.isValid(text, grammar), context);

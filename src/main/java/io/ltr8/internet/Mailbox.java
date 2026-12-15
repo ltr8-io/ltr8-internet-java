@@ -1,6 +1,5 @@
 package io.ltr8.internet;
 
-import io.ltr8.unicode.units.Quote;
 import io.ltr8.unicode.units.Utf16;
 import java.util.Optional;
 
@@ -100,8 +99,7 @@ public final class Mailbox {
         Object source = Octets.source(text);
         Octets.checkRange(source, from, to);
         if (MailboxParser.scan(source, from, to, true, true) != at) {
-            throw new IllegalArgumentException(Quote.of(Octets.string(source, from, to)) + " is not a "
-                    + "mailbox with its '@' at index " + at);
+            throw new IllegalArgumentException("the text is not a mailbox with its '@' at index " + at);
         }
         return build(source, from, to, at);
     }

@@ -1,6 +1,5 @@
 package io.ltr8.internet;
 
-import io.ltr8.unicode.units.Quote;
 import java.net.Inet6Address;
 import java.util.Objects;
 import java.util.Optional;
@@ -36,8 +35,8 @@ public record HostPort(Host host, OptionalInt port) {
             Octets.checkRange(text, from, to);
             Object source = Octets.source(text);
             if (HostName.judgeAny(source, from, to, null) != (idn ? HostName.IDN : HostName.LDH)) {
-                throw new IllegalArgumentException(Quote.of(Octets.string(source, from, to)) + " is not a host "
-                        + "name " + (idn ? "with" : "without") + " an internationalized label");
+                throw new IllegalArgumentException("the text is not a host name " + (idn ? "with" : "without")
+                        + " an internationalized label");
             }
             return build(HostName.build(source, from, to, idn), port);
         }

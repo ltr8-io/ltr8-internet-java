@@ -111,23 +111,22 @@ public final class UriTemplateParser {
     private Object read(CharSequence text, int from, int to, int form) {
         Octets.checkRange(text, from, to);
         if (LengthLimit.isShorterThan(text, from, to, minLength)) {
-            return refuseLength(text, from, to, form, Constraint.MIN_LENGTH, minLength);
+            return refuseLength(form, Constraint.MIN_LENGTH, minLength);
         }
         if (LengthLimit.isLongerThan(text, from, to, maxLength)) {
-            return refuseLength(text, from, to, form, Constraint.MAX_LENGTH, maxLength);
+            return refuseLength(form, Constraint.MAX_LENGTH, maxLength);
         }
         long scanned = UriTemplateGrammar.scan(text, from, to);
         if (scanned < 0) {
             if (form == PARSE) {
                 throw new UriTemplateSyntaxException(UriTemplateGrammar.reason(scanned),
-                        UriTemplateGrammar.index(scanned), text, from, to);
+                        UriTemplateGrammar.index(scanned));
             }
             return form == TRY ? Optional.empty() : Boolean.FALSE;
         }
         if (scanned > maxLevel) {
             if (form == PARSE) {
-                throw new UriTemplateConstraintException(maxLevel,
-                        UriTemplate.of(Octets.string(text, from, to), (int) scanned));
+                throw new UriTemplateConstraintException(maxLevel, (int) scanned);
             }
             return form == TRY ? Optional.empty() : Boolean.FALSE;
         }
@@ -138,9 +137,9 @@ public final class UriTemplateParser {
         return form == TRY ? Optional.of(template) : template;
     }
 
-    private static Object refuseLength(CharSequence text, int from, int to, int form, Constraint broken, int limit) {
+    private static Object refuseLength(int form, Constraint broken, int limit) {
         if (form == PARSE) {
-            throw new UriTemplateConstraintException(broken, limit, text, from, to);
+            throw new UriTemplateConstraintException(broken, limit);
         }
         return form == TRY ? Optional.empty() : Boolean.FALSE;
     }

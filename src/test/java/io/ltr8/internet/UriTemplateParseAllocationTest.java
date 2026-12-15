@@ -55,7 +55,7 @@ class UriTemplateParseAllocationTest {
         ledger.none("UriTemplate.isValid refused", () -> sink = UriTemplate.isValid(REFUSED));
         ledger.none("UriTemplate.tryParse refused", () -> sink = UriTemplate.tryParse(REFUSED));
         ledger.throwsExactly("UriTemplate.parse refused \"" + REFUSED + "\"", UriTemplateSyntaxException.class,
-                () -> sink = UriTemplate.parse(REFUSED), 3160);
+                () -> sink = UriTemplate.parse(REFUSED), 2936);
         ledger.none("expand(variables, builder) of strings, into a builder with room", () -> {
             ROOM.setLength(0);
             TEMPLATE.expand(LOOKUP, ROOM);

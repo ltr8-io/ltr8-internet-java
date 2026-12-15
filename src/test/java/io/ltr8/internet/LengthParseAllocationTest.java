@@ -33,6 +33,12 @@ class LengthParseAllocationTest {
                         IriConstraintException.Constraint constraint, int limit) {
                     return Boolean.FALSE;
                 }
+
+                @Override
+                public Object constraint(CharSequence text, int from, int to,
+                        IriConstraintException.Constraint constraint, int schemeEnd) {
+                    return Boolean.FALSE;
+                }
             });
     private static final MailboxReader<Object> MAILBOX = DOT_ATOM.reader((text, from, to, at) -> Boolean.TRUE,
             new MailboxRefusal<>() {
@@ -63,17 +69,17 @@ class LengthParseAllocationTest {
         ledger.none("a reference reader's .read", () -> sink = REFERENCE.read(LONG));
         ledger.exactly("a reference reader's .read of octets", () -> sink = REFERENCE.read(OCTETS, 0, OCTETS.length), 16);
         ledger.throwsExactly("Iri.parse", IriConstraintException.class, () -> sink = Iri.parse(LONG, Iri.Grammar.URI),
-                3104);
+                2888);
         ledger.none("UriTemplate.isValid", () -> sink = UriTemplate.isValid(LONG));
         ledger.none("UriTemplate.tryParse", () -> sink = UriTemplate.tryParse(BUILDER));
         ledger.throwsExactly("UriTemplate.parse", UriTemplateConstraintException.class,
-                () -> sink = UriTemplate.parse(LONG), 3104);
+                () -> sink = UriTemplate.parse(LONG), 2888);
         ledger.none("allowDotAtomDomain parser .isValid", () -> sink = DOT_ATOM.isValid(LONG_MAILBOX));
         ledger.none("allowDotAtomDomain parser .tryParse", () -> sink = DOT_ATOM.tryParse(LONG_MAILBOX));
         ledger.none("its reader, .read", () -> sink = MAILBOX.read(LONG_MAILBOX));
         ledger.exactly("its reader, .read of octets", () -> sink = MAILBOX.read(OCTETS, 0, OCTETS.length), 16);
         ledger.throwsExactly("allowDotAtomDomain parser .parse", MailboxConstraintException.class,
-                () -> sink = DOT_ATOM.parse(LONG_MAILBOX), 3096);
+                () -> sink = DOT_ATOM.parse(LONG_MAILBOX), 2888);
     }
 
     @Test

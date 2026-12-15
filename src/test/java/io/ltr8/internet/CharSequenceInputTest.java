@@ -314,16 +314,18 @@ class CharSequenceInputTest {
         String text = "_a\uD842\uDFB7";
         Guarded guarded = new Guarded(text, 1, 3, true);
         assertEquals(List.of(HostSyntaxException.Reason.CHARACTER_NOT_PERMITTED, 2), HostNameParser.ANY.parse(guarded,
-                1, 3, (t, from, to, idn) -> List.of(), (t, from, to, reason, index) -> List.of(reason, index)));
+                1, 3, (t, from, to, idn) -> List.of(),
+                SyntaxRefusals.hostName((t, from, to, reason, index) -> List.of(reason, index))));
         HostPortSyntaxException hostPort = assertThrows(HostPortSyntaxException.class,
                 () -> HostPort.parse(guarded, 1, 3));
         assertEquals(List.of(HostPortSyntaxException.Reason.HOST, 2), List.of(hostPort.reason(), hostPort.index()));
         assertEquals(List.of(IriSyntaxException.Reason.NOT_UCSCHAR, 2), IriReferenceParser.IRI_REFERENCE.parse(guarded,
                 1, 3, (t, from, to, schemeEnd, userinfoEnd, hostFrom, hostTo, kind, portAt, pathFrom, queryAt,
-                        fragmentAt) -> List.of(), (t, from, to, reason, index) -> List.of(reason, index)));
+                        fragmentAt) -> List.of(),
+                SyntaxRefusals.iri((t, from, to, reason, index) -> List.of(reason, index))));
         assertEquals(List.of(MailboxSyntaxException.Reason.CHARACTER, 2), Mailbox.parser().allowInternationalized(true)
                 .build().parse(guarded, 1, 3, (t, from, to, at) -> List.of(),
-                        (t, from, to, reason, index) -> List.of(reason, index)));
+                        SyntaxRefusals.mailbox((t, from, to, reason, index) -> List.of(reason, index))));
         UriTemplateSyntaxException template = assertThrows(UriTemplateSyntaxException.class,
                 () -> UriTemplate.parse(guarded, 1, 3));
         assertEquals(List.of(UriTemplateSyntaxException.Reason.NOT_UCSCHAR, 2),

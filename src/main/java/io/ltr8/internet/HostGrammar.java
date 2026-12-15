@@ -125,7 +125,7 @@ final class HostGrammar {
     static <T> T refuse(Object text, int from, int to, Reason reason, int index, Object refusal,
             String detail) {
         if (refusal == HostJudgement.WORDS) {
-            return (T) new HostJudgement(reason, index, detail, null, false);
+            return (T) new HostJudgement(reason, index, detail, null);
         }
         return refusal instanceof Answer<?> answer ? (T) answer.answer()
                 : ((HostRefusal<T>) refusal).syntax(Octets.of(text), from, to, reason, index);

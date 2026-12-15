@@ -1,7 +1,5 @@
 package io.ltr8.internet;
 
-import io.ltr8.unicode.units.Quote;
-
 /**
  * Thrown when text is not a {@link Mailbox}. {@link #reason()} and {@link #index()} say what was wrong and where, and
  * are the same in every port of this library; the message is for reading, and may change.
@@ -73,7 +71,7 @@ public final class MailboxSyntaxException extends IllegalArgumentException {
     private final Reason reason;
     private final int index;
 
-    MailboxSyntaxException(Reason reason, int index, String text) {
+    MailboxSyntaxException(Reason reason, int index) {
         super("not a mailbox: " + switch (reason) {
             case MISSING_AT -> "expected '@'";
             case SECOND_AT -> "expected one '@'";
@@ -84,7 +82,7 @@ public final class MailboxSyntaxException extends IllegalArgumentException {
             case LOCAL_PART_TOO_LONG -> "expected a local part of at most 64 octets";
             case DOMAIN -> "expected a host name as the domain";
             case DOMAIN_TOO_LONG -> "expected a domain of at most 253 octets";
-        } + (index < 0 ? "" : " at index " + index) + " in " + Quote.of(text));
+        } + (index < 0 ? "" : " at index " + index));
         this.reason = reason;
         this.index = index;
     }

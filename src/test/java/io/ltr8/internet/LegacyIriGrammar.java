@@ -1,6 +1,5 @@
 package io.ltr8.internet;
 
-import io.ltr8.unicode.units.Quote;
 import java.util.Optional;
 
 /**
@@ -90,7 +89,7 @@ final class LegacyIriGrammar {
             host = ipLiteral(hostFrom + 1, close);
             hostTo = close + 1;
             if (hostTo < to && text.charAt(hostTo) != ':') {
-                throw fail(at(hostTo) + ", where only a port may follow an IP literal", hostTo);
+                throw fail(at(hostTo) + " after an IP literal, where only a port may follow", hostTo);
             }
         } else {
             int colon = text.indexOf(':', hostFrom);
@@ -131,14 +130,14 @@ final class LegacyIriGrammar {
                 tail = isUnreserved(c) || SUB_DELIMS.indexOf(c) >= 0 || c == ':';
             }
             if (!tail) {
-                throw fail("has " + Quote.of("[" + literal + "]") + ", which is not an IPvFuture literal "
-                        + "(RFC 3986 \u00A73.2.2)", from);
+                throw fail("has an IP literal at index " + from + " that is not an IPvFuture literal (RFC 3986 "
+                        + "\u00A73.2.2)", from);
             }
             return new Iri.Host(Iri.Host.Kind.IP_FUTURE, literal);
         }
         if (!InternetAddress.isIpv6(literal)) {
-            throw fail("has " + Quote.of("[" + literal + "]") + ", which is not an IPv6 address "
-                    + "(RFC 3986 \u00A73.2.2)", from);
+            throw fail("has an IP literal at index " + from + " that is not an IPv6 address (RFC 3986 \u00A73.2.2)",
+                    from);
         }
         return new Iri.Host(Iri.Host.Kind.IPV6, literal);
     }
@@ -179,14 +178,15 @@ final class LegacyIriGrammar {
             }
             if (c < 0x80) {
                 if (!isUnreserved((char) c) && SUB_DELIMS.indexOf(c) < 0 && extra.indexOf(c) < 0) {
-                    throw fail(at(i) + ", which " + (iri ? "an IRI" : "a URI") + " may not hold in " + component, i);
+                    throw fail(at(i) + " that " + (iri ? "an IRI" : "a URI") + " may not hold in " + component, i);
                 }
             } else if (!iri) {
-                throw fail("has U+" + hex(c) + " at index " + i + ", beyond the US-ASCII of a URI (RFC 3986 \u00A72)", i);
+                throw fail("has a character beyond US-ASCII at index " + i + ", which a URI may not hold (RFC 3986 "
+                        + "\u00A72)", i);
             } else if (!isUcschar(c) && !(privateUse && isIprivate(c))) {
-                throw fail("has U+" + hex(c) + " at index " + i + (isIprivate(c)
-                        ? ", a private-use character RFC 3987 admits only in the query"
-                        : ", which RFC 3987 admits nowhere in an IRI"), i);
+                throw fail(isIprivate(c)
+                        ? "has a private-use character at index " + i + ", which RFC 3987 admits only in the query"
+                        : at(i) + " that RFC 3987 admits nowhere in an IRI", i);
             }
             i += Character.charCount(c);
         }
@@ -231,27 +231,23 @@ final class LegacyIriGrammar {
         return isDigit(c) || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F';
     }
 
-    private static String hex(int c) {
-        return String.format("%04X", c);
+    private static String at(int i) {
+        return "has a character at index " + i;
     }
 
-    private String at(int i) {
-        return "has " + Quote.of(Character.toString(text.codePointAt(i))) + " at index " + i;
+    private static Refused fail(String detail, int index) {
+        return new Refused(detail, index);
     }
 
-    private Refused fail(String reason, int index) {
-        return new Refused(reason, text, index);
-    }
-
-    /** A refusal, its message and index the ones the library's exception carried. */
+    /** A refusal, its message the library's exception's {@code detail()} and its index the exception's. */
     static final class Refused extends RuntimeException {
 
         private static final long serialVersionUID = 1L;
 
         final int index;
 
-        Refused(String reason, String text, int index) {
-            super(Quote.of(text) + " " + reason);
+        Refused(String detail, int index) {
+            super(detail);
             this.index = index;
         }
     }

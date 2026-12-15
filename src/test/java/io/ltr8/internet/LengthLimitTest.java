@@ -119,10 +119,8 @@ class LengthLimitTest {
         } catch (MailboxSyntaxException e) {
             return e.reason() + " " + e.index();
         } catch (IriConstraintException e) {
-            assertTrue(e.iri().isEmpty());
             return e.constraint().name();
         } catch (UriTemplateConstraintException e) {
-            assertTrue(e.template().isEmpty());
             return e.constraint().name();
         } catch (MailboxConstraintException e) {
             return e.constraint().name();
@@ -238,45 +236,31 @@ class LengthLimitTest {
     }
 
     @Test
-    void aRefusalStatesTheLimitInForceAndQuotesTheRange() {
+    void aRefusalStatesTheLimitInForce() {
         for (Format format : Format.values()) {
             Parser parser = format.parser(5, 7);
             String long8 = format.of(8);
-            assertEquals("\"" + long8 + "\" is longer than maxLength, 7 code points",
+            assertEquals("the text is longer than maxLength, 7 code points",
                     message(() -> parser.parse().of(long8, 0, 8)));
             String short3 = format.of(3);
-            assertEquals("\"" + short3 + "\" is shorter than minLength, 5 code points",
+            assertEquals("the text is shorter than minLength, 5 code points",
                     message(() -> parser.parse().of("xx" + short3 + "xx", 2, 5)));
             if (parser.octets() != null) {
                 byte[] octets = ("xx" + long8 + "\u00E9").getBytes(StandardCharsets.UTF_8);
-                assertEquals("\"" + long8 + "\u00E9\" is longer than maxLength, 7 code points",
+                assertEquals("the text is longer than maxLength, 7 code points",
                         message(() -> parser.octets().of(octets, 2, 12)));
-                assertEquals("\"" + short3 + "\" is shorter than minLength, 5 code points",
+                assertEquals("the text is shorter than minLength, 5 code points",
                         message(() -> parser.octets().of(octets, 2, 5)));
             }
             String past = "\u20AC".repeat(format.limit + 1);
-            String quoted = "\"" + "\u20AC".repeat(40) + "...\" is longer than maxLength, " + format.limit
-                    + " code points";
+            String stated = "the text is longer than maxLength, " + format.limit + " code points";
             Parser unset = format.parser(null, null);
-            assertEquals(quoted, message(() -> unset.parse().of(past, 0, past.length())));
+            assertEquals(stated, message(() -> unset.parse().of(past, 0, past.length())));
             if (unset.octets() != null) {
                 byte[] octets = past.getBytes(StandardCharsets.UTF_8);
-                assertEquals(quoted, message(() -> unset.octets().of(octets, 0, octets.length)));
+                assertEquals(stated, message(() -> unset.octets().of(octets, 0, octets.length)));
             }
         }
-    }
-
-    /** Forty characters of four octets are quoted whole, with none of the octets about them. */
-    @Test
-    void aQuotationOfOctetsIsOfWholeCharacters() {
-        byte[] octets = "\uD83D\uDE00".repeat(300).getBytes(StandardCharsets.UTF_8);
-        assertEquals("\"" + "\uD83D\uDE00".repeat(40) + "...\" is longer than maxLength, 299 code points",
-                message(() -> Format.MAILBOX.parser(null, 299).octets().of(octets, 0, 1_200)));
-        Parser none = Format.IRI.parser(null, 4);
-        assertEquals("\"" + "\uD83D\uDE00".repeat(40) + "\" is longer than maxLength, 4 code points",
-                message(() -> none.octets().of(octets, 0, 160)));
-        assertEquals("\"" + "\uD83D\uDE00".repeat(40) + "...\" is longer than maxLength, 4 code points",
-                message(() -> none.octets().of(octets, 0, 164)));
     }
 
     private static String message(Supplier<Object> parse) {
@@ -358,21 +342,12 @@ class LengthLimitTest {
         assertEquals(List.of(6, 20), List.of(template.minLength(), template.maxLength()));
     }
 
-    /** The caller's own refusal is told of a length in both forms of text, and one that is a lambda throws. */
+    /** The caller's own refusal is told of a length in both forms of text. */
     @Test
     void aRefusalIsToldOfALength() {
-        IriRefusal<String> reference = new IriRefusal<>() {
-            @Override
-            public String syntax(CharSequence text, int from, int to, IriSyntaxException.Reason reason, int index) {
-                return reason + " " + index;
-            }
-
-            @Override
-            public String length(CharSequence text, int from, int to, IriConstraintException.Constraint constraint,
-                    int limit) {
-                return text + " " + from + " " + to + " " + constraint + " " + limit;
-            }
-        };
+        IriRefusal<String> reference = IriRefusal.of((text, from, to, reason, index) -> reason + " " + index,
+                (text, from, to, constraint, limit) -> text + " " + from + " " + to + " " + constraint + " " + limit,
+                (text, from, to, constraint, schemeEnd) -> constraint.name());
         MailboxRefusal<String> mailbox = new MailboxRefusal<>() {
             @Override
             public String syntax(CharSequence text, int from, int to, MailboxSyntaxException.Reason reason, int index) {
@@ -408,15 +383,10 @@ class LengthLimitTest {
         assertEquals(tooShort, mailboxes.parse(octets, 1, 4, mail, mailbox));
         assertEquals(tooShort, mailboxes.reader(mail, mailbox).read(text, 1, 4));
         assertEquals("read", mailboxes.reader(mail, mailbox).read(octets, 1, 8));
-
-        assertEquals("MAX_LENGTH", answer(() -> references.parse(text, 1, 9, read, (t, from, to, reason, index) -> "")));
-        assertEquals("MIN_LENGTH", answer(() -> mailboxes.parse(octets, 1, 4, mail,
-                (t, from, to, reason, index) -> "")));
     }
 
     /**
-     * A value made, and one written, has no limit; neither has the exception of a longer text some parser took, which is
-     * worded and whose reference is made by reading it again.
+     * A value made, and one written, has no limit; neither has the exception of a longer text some parser took.
      */
     @Test
     void whatIsNoTextReadHasNoLimit() {
@@ -436,7 +406,6 @@ class LengthLimitTest {
         IriReferenceParser whole = Iri.uriParser().maxLength(65_536).allowFragment(false).build();
         IriConstraintException refused = assertThrows(IriConstraintException.class, () -> whole.parse(expanded));
         assertEquals(IriConstraintException.Constraint.ALLOW_FRAGMENT, refused.constraint());
-        assertEquals(Optional.of(iri), refused.iri());
         assertEquals("CHARACTER 40021", answer(() -> longer.parse(expanded + "^")));
         assertEquals(Optional.empty(), longer.violation(iri));
         assertEquals(Optional.empty(), IriReferenceParser.URI_REFERENCE.violation(iri));

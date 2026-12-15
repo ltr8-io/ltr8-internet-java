@@ -1,7 +1,6 @@
 package io.ltr8.internet;
 
 import io.ltr8.unicode.identifier.Unicode;
-import io.ltr8.unicode.units.Quote;
 
 import java.net.Inet4Address;
 import java.net.Inet6Address;
@@ -27,68 +26,64 @@ final class LegacyHostName {
     record Name(String unicode, String ascii, boolean idn) {
     }
 
-    /** A refusal, its message the one the library's exception carried. */
+    /** A refusal, its message the library's exception's {@code detail()}. */
     static final class Refused extends RuntimeException {
 
         private static final long serialVersionUID = 1L;
 
-        Refused(String reason, String text) {
-            super(Quote.of(text) + " " + reason);
+        Refused(String detail) {
+            super(detail);
         }
     }
 
     /** The host name {@code text} spells, in any spelling of it. */
     static Name parse(String text) {
         if (text.isEmpty()) {
-            throw new Refused("is empty, and a host name has at least one label", text);
+            throw new Refused("is empty, and a host name has at least one label");
         }
         if (text.indexOf('%') >= 0) {
             throw new Refused("is percent-encoded, which is URI syntax rather than a host name -- "
-                    + "write the characters themselves", text);
+                    + "write the characters themselves");
         }
         if (text.endsWith(".")) {
-            throw new Refused("ends with a dot, and a host name carries no trailing dot -- write "
-                    + Quote.of(text.substring(0, text.length() - 1)), text);
+            throw new Refused("ends with a dot, and a host name carries no trailing dot -- write it without the dot");
         }
         List<String> unicodeLabels = new ArrayList<>(4);
         List<String> asciiLabels = new ArrayList<>(4);
         boolean idn = false;
         int start = 0;
-        while (true) {
+        for (int number = 1; ; number++) {
             int dot = text.indexOf('.', start);
             String written = text.substring(start, dot < 0 ? text.length() : dot);
             if (written.isEmpty()) {
-                throw new Refused("has an empty label -- two dots together, or a leading dot", text);
+                throw new Refused("has an empty label -- two dots together, or a leading dot");
             }
             String label = asciiLowercase(written);
             long characters = label.codePoints().count();
             if (characters > 63 || characters > 59 && !isAscii(label)) {
-                throw new Refused("has the label " + Quote.of(written) + ", and a label is at most 63 octets as an "
-                        + "A-label", text);
+                throw new Refused(tooLong(number));
             }
             if (isAscii(label)) {
                 if (label.startsWith("xn--")) {
                     String uLabel = Idna.decodePunycode(label.substring(4)).orElse(null);
                     if (uLabel == null || isAscii(uLabel)) {
-                        throw new Refused("has the label " + Quote.of(written) + ", which begins 'xn--' and "
-                                + "is not an A-label: its rest does not decode to an internationalized label", text);
+                        throw new Refused("has label " + number + ", which begins 'xn--' and is not an A-label: "
+                                + "its rest does not decode to an internationalized label");
                     }
                     String problem = uLabelProblem(uLabel);
                     if (problem != null) {
-                        throw new Refused("has the A-label " + Quote.of(written) + ", whose U-label "
-                                + Quote.of(uLabel) + " " + problem, text);
+                        throw new Refused("has label " + number + ", an A-label whose U-label " + problem);
                     }
                     String reencoded = Idna.encodePunycode(uLabel).orElse(null);
                     if (reencoded == null || !reencoded.equals(label.substring(4))) {
-                        throw new Refused("has the label " + Quote.of(written) + ", which is not the A-label "
-                                + "of its own U-label " + Quote.of(uLabel), text);
+                        throw new Refused("has label " + number + ", which is not the A-label of its own U-label");
                     }
                     unicodeLabels.add(uLabel);
                     idn = true;
                 } else {
                     String problem = ldhProblem(label);
                     if (problem != null) {
-                        throw new Refused("has the label " + Quote.of(written) + ", which " + problem, text);
+                        throw new Refused("has label " + number + ", which " + problem);
                     }
                     unicodeLabels.add(label);
                 }
@@ -96,13 +91,11 @@ final class LegacyHostName {
             } else {
                 String problem = uLabelProblem(label);
                 if (problem != null) {
-                    throw new Refused("has the label " + Quote.of(written) + ", which " + problem
-                            + suggestion(text), text);
+                    throw new Refused("has label " + number + ", which " + problem);
                 }
                 String encoded = Idna.encodePunycode(label).orElse(null);
                 if (encoded == null) {
-                    throw new Refused("has the label " + Quote.of(written) + ", and a label is at most 63 octets as "
-                            + "an A-label", text);
+                    throw new Refused(tooLong(number));
                 }
                 unicodeLabels.add(label);
                 asciiLabels.add("xn--" + encoded);
@@ -110,8 +103,8 @@ final class LegacyHostName {
             }
             String asciiLabel = asciiLabels.getLast();
             if (asciiLabel.length() > 63) {
-                throw new Refused("has the label " + Quote.of(written) + ", which is " + asciiLabel.length()
-                        + " octets as an A-label, and a label is at most 63", text);
+                throw new Refused("has label " + number + ", which is " + asciiLabel.length()
+                        + " octets as an A-label, and a label is at most 63");
             }
             if (dot < 0) {
                 break;
@@ -121,21 +114,21 @@ final class LegacyHostName {
         String last = unicodeLabels.getLast();
         if (Character.getType(last.codePointAt(0)) == Character.DECIMAL_DIGIT_NUMBER) {
             throw new Refused("ends in a label beginning with a digit, and a host name's last label "
-                    + "begins with a letter -- a dotted-quad is an IPv4 address, not a host name", text);
+                    + "begins with a letter -- a dotted-quad is an IPv4 address, not a host name");
         }
         if (idn && unicodeLabels.stream().anyMatch(Idna::hasRightToLeft)) {
-            for (String label : unicodeLabels) {
-                var violation = Idna.bidiViolation(label);
+            for (int number = 1; number <= unicodeLabels.size(); number++) {
+                var violation = Idna.bidiViolation(unicodeLabels.get(number - 1));
                 if (violation.isPresent()) {
-                    throw new Refused("holds right-to-left text, and its label " + Quote.of(label) + " breaks "
-                            + "the Bidi rule: " + violation.get().message(), text);
+                    throw new Refused("holds right-to-left text, and its label " + number + " breaks the Bidi rule: "
+                            + violation.get().message());
                 }
             }
         }
         String ascii = String.join(".", asciiLabels);
         if (ascii.length() > 253) {
             throw new Refused("is " + ascii.length() + " octets as A-labels, and a host name is at "
-                    + "most 253", text);
+                    + "most 253");
         }
         return new Name(idn ? String.join(".", unicodeLabels) : ascii, ascii, idn);
     }
@@ -146,13 +139,12 @@ final class LegacyHostName {
             String inner = text.startsWith("[") && text.endsWith("]") ? text.substring(1, text.length() - 1) : text;
             if (inner.indexOf('%') >= 0) {
                 throw new Refused("carries a zone identifier, which is local to one machine and not "
-                        + "part of a host", text);
+                        + "part of a host");
             }
             Optional<Inet6Address> address = text.startsWith("[") && !text.endsWith("]") ? Optional.empty()
                     : InternetAddress.tryParseIpv6(inner);
             if (address.isEmpty()) {
-                throw new Refused("is not an IPv6 address, and a host holding ':' or '[' must be one",
-                        text);
+                throw new Refused("is not an IPv6 address, and a host holding ':' or '[' must be one");
             }
             return address.get();
         }
@@ -162,7 +154,7 @@ final class LegacyHostName {
         }
         if (isDottedDigits(text)) {
             throw new Refused("is not an IPv4 address, and a host name's last label begins with a "
-                    + "letter", text);
+                    + "letter");
         }
         return parse(text);
     }
@@ -172,10 +164,7 @@ final class LegacyHostName {
         for (int i = 0; i < label.length(); i++) {
             char c = label.charAt(i);
             if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-')) {
-                return c == '_'
-                        ? "holds '_', a DNS name character and not a host name one: a label is letters, digits and "
-                                + "hyphens"
-                        : "holds " + Quote.of(String.valueOf(c)) + ", and a label is letters, digits and hyphens";
+                return "holds a character other than a letter, a digit and a hyphen, which a label is made of";
             }
         }
         if (label.charAt(0) == '-' || label.charAt(label.length() - 1) == '-') {
@@ -207,31 +196,21 @@ final class LegacyHostName {
         if (violation == null) {
             return null;
         }
-        int cp = violation.codePoint();
+        int cp = label.codePointAt(violation.index());
         return switch (violation.rule()) {
-            case CHARACTER_OUT_OF_CONTEXT ->
-                    "holds U+%04X where RFC 5892's contextual rule for it does not hold".formatted(cp);
-            case UNASSIGNED_CHARACTER -> "holds U+%04X, which is not assigned in Unicode %s, this processor's version"
-                    .formatted(cp, Unicode.runtime().version());
+            case CHARACTER_OUT_OF_CONTEXT -> "holds a character where RFC 5892's contextual rule for it does not hold";
+            case UNASSIGNED_CHARACTER -> "holds a character not assigned in Unicode %s, this processor's version"
+                    .formatted(Unicode.runtime().version());
             case DISALLOWED_CHARACTER -> !Character.toString(cp).toLowerCase(Locale.ROOT).equals(Character.toString(cp))
-                    ? "holds the uppercase U+%04X, and a host name has no uppercase beyond ASCII".formatted(cp)
-                    : "holds U+%04X, which IDNA2008 does not permit in a host name (RFC 5892)".formatted(cp);
+                    ? "holds an uppercase character, and a host name has no uppercase beyond ASCII -- write it in "
+                            + "lowercase"
+                    : "holds a character IDNA2008 does not permit in a host name (RFC 5892)";
             default -> throw new IllegalStateException("a character violation with the rule " + violation.rule());
         };
     }
 
-    /** The lowercase, NFC spelling of {@code text} as a fix to name, where that would be a host name. */
-    private static String suggestion(String text) {
-        String fixed = Unicode.nfc(text.toLowerCase(Locale.ROOT));
-        if (fixed.equals(text)) {
-            return "";
-        }
-        try {
-            parse(fixed);
-            return " -- write " + Quote.of(fixed);
-        } catch (Refused e) {
-            return "";
-        }
+    private static String tooLong(int number) {
+        return "has label " + number + ", which is more than 63 octets as an A-label, and a label is at most 63";
     }
 
     private static String asciiLowercase(String text) {

@@ -82,7 +82,6 @@ public final class IriSyntaxException extends IllegalArgumentException {
 
     private final Reason reason;
     private final int index;
-    private final String text;
     private final String detail;
 
     /**
@@ -101,16 +100,14 @@ public final class IriSyntaxException extends IllegalArgumentException {
 
     /** The exception a parse under {@code grammar} throws for the refusal of {@code text} over {@code [from, to)}. */
     static IriSyntaxException of(CharSequence text, int from, int to, Iri.Grammar grammar, Reason reason, int index) {
-        Object source = Octets.source(text);
-        return new IriSyntaxException(reason, index, IriGrammar.detail(source, from, to, grammar, reason, index),
-                Octets.string(source, from, to));
+        return new IriSyntaxException(reason, index,
+                IriGrammar.detail(Octets.source(text), from, to, grammar, reason, index));
     }
 
-    IriSyntaxException(Reason reason, int index, String detail, String text) {
-        super(Userinfo.quote(text, 0, text.length()) + " " + detail);
+    private IriSyntaxException(Reason reason, int index, String detail) {
+        super("the text " + detail);
         this.reason = reason;
         this.index = index;
-        this.text = text;
         this.detail = detail;
     }
 
@@ -124,15 +121,10 @@ public final class IriSyntaxException extends IllegalArgumentException {
         return index;
     }
 
-    /** The text that failed to parse. */
-    public String text() {
-        return text;
-    }
-
     /**
-     * What is wrong, for a person, as a predicate on the text that does not quote it, so a caller can lead with its
-     * own subject: {@code has "^" at index 8, which a URI may not hold in the host}. Its words may change; it is
-     * not the contract and not a format to parse.
+     * What is wrong, for a person, as a predicate on the text that holds nothing of it, so a caller can lead with its
+     * own subject: {@code has a character at index 8 that a URI may not hold in the host}. Its words may change; it
+     * is not the contract and not a format to parse.
      */
     public String detail() {
         return detail;

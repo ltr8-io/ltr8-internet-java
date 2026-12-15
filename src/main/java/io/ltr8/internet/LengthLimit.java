@@ -48,9 +48,9 @@ final class LengthLimit {
                 : CodePoints.isShorterThan((CharSequence) text, from, to, min);
     }
 
-    /** The message of a constraint exception for a text's length, of the text's quotation. */
-    static String refusal(boolean tooShort, int limit, String quoted) {
-        return quoted + (tooShort ? " is shorter than minLength, " : " is longer than maxLength, ")
-                + limit + " code points";
+    /** The message of a constraint exception for a text's length. */
+    static String refusal(boolean tooShort, int limit) {
+        return (tooShort ? "the text is shorter than minLength, " : "the text is longer than maxLength, ") + limit
+                + " code points";
     }
 }

@@ -52,6 +52,6 @@ class HostTest {
         assertTrue(refused("[::1").contains("IPv6"));
         assertTrue(refused("1::2::3").contains("IPv6"));
         assertTrue(refused("256.0.0.1").contains("IPv4"));
-        assertTrue(refused("_bad.example").contains("'_'"));
+        assertTrue(refused("_bad.example").contains("other than a letter, a digit and a hyphen"));
     }
 }

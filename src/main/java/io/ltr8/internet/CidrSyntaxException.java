@@ -47,15 +47,12 @@ public final class CidrSyntaxException extends IllegalArgumentException {
 
     /** The address's own refusal, the cause of {@link Reason#ADDRESS}, is read again from the text before the slash. */
     CidrSyntaxException(AddressFamily family, Reason reason, int index, CharSequence text, int from, int to) {
-        this(family, reason, index, text, from, to, reason != Reason.ADDRESS ? null
-                : new InternetAddressSyntaxException(family, family.scan(text, from,
-                        AddressGrammar.slash(text, from, to), null), text, from, AddressGrammar.slash(text, from, to)));
+        this(family, reason, index, reason != Reason.ADDRESS ? null : new InternetAddressSyntaxException(family,
+                family.scan(text, from, AddressGrammar.slash(text, from, to), null)));
     }
 
-    private CidrSyntaxException(AddressFamily family, Reason reason, int index, CharSequence text, int from, int to,
-            InternetAddressSyntaxException cause) {
-        super("not an " + family.label + " network: " + message(reason) + " at index " + index + " in "
-                + Octets.quote(text, from, to), cause);
+    private CidrSyntaxException(AddressFamily family, Reason reason, int index, InternetAddressSyntaxException cause) {
+        super("not an " + family.label + " network: " + message(reason) + " at index " + index, cause);
         this.reason = reason;
         this.index = index;
     }

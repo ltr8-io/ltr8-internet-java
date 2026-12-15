@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The host name and host judgement, a refusal a value, accepts exactly what {@link LegacyHostName} -- the same rules,
- * throwing at each -- accepts, reads the same value, and refuses with the same message: over the texts
+ * throwing at each -- accepts, reads the same value, and refuses with the same detail: over the texts
  * the other host tests use and seeded fuzzed texts assembled from the fragments a name and a host are made of.
  * Characters beyond ASCII are escapes.
  */
@@ -68,7 +68,7 @@ class HostEquivalenceTest {
             expected = LegacyHostName.parse(text);
         } catch (LegacyHostName.Refused refused) {
             HostSyntaxException thrown = refusal(text, () -> HostName.parse(text));
-            assertEquals(refused.getMessage(), thrown.getMessage(), text);
+            assertEquals(refused.getMessage(), thrown.detail(), text);
             assertEquals(false, HostName.isValid(text), text);
             return;
         }
@@ -84,7 +84,7 @@ class HostEquivalenceTest {
             expected = LegacyHostName.parseHost(text);
         } catch (LegacyHostName.Refused refused) {
             HostSyntaxException thrown = refusal(text, () -> Host.parse(text));
-            assertEquals(refused.getMessage(), thrown.getMessage(), text);
+            assertEquals(refused.getMessage(), thrown.detail(), text);
             assertEquals(false, Host.isValid(text), text);
             return;
         }
