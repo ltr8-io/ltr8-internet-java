@@ -16,10 +16,10 @@ public final class UriTemplateConstraintException extends IllegalArgumentExcepti
     /** The option that refused the text or the template, in the order a parser judges them. */
     public enum Constraint {
 
-        /** The text has fewer UTF-8 bytes than {@code minLength}. It may be no template. */
+        /** The text has fewer code points than {@code minLength}. It may be no template. */
         MIN_LENGTH,
 
-        /** The text has more UTF-8 bytes than {@code maxLength}, which every parser has. It may be no template. */
+        /** The text has more code points than {@code maxLength}, which every parser has. It may be no template. */
         MAX_LENGTH,
 
         /** The template's {@link UriTemplate#level()} is above {@code maxLevel}. */

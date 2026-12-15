@@ -16,10 +16,10 @@ public final class IriConstraintException extends IllegalArgumentException {
     /** The option that refused the text or the reference, in the order a parser judges them. */
     public enum Constraint {
 
-        /** The text has fewer UTF-8 bytes than {@code minLength}. It may be no reference. */
+        /** The text has fewer code points than {@code minLength}. It may be no reference. */
         MIN_LENGTH,
 
-        /** The text has more UTF-8 bytes than {@code maxLength}, which every parser has. It may be no reference. */
+        /** The text has more code points than {@code maxLength}, which every parser has. It may be no reference. */
         MAX_LENGTH,
 
         /** The reference is relative, and {@code allowRelative} is false. */

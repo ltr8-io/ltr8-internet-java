@@ -100,7 +100,7 @@ A host name is at most 253 octets, which keeps a domain within RFC 5321 §4.5.3.
 refuses one. A `MailboxParser` widens the language by two options, each off by default and the two coherent together:
 
 - `allowDotAtomDomain(true)`: the domain is any `dot-atom-text`, as RFC 5322 §3.4.1's `addr-spec` writes it, and
-  neither side has a limit of its own. The whole text has one, 1,024 UTF-8 bytes unless it is raised
+  neither side has a limit of its own. The whole text has one, 1,024 code points unless it is raised
   ([below](#the-limit-on-a-texts-length)).
 - `allowInternationalized(true)`: RFC 6531's mailbox. `atext` is also any character beyond US-ASCII (RFC 6532's
   `UTF8-non-ascii`; a surrogate standing alone, or octets that are not well-formed UTF-8, is none), and a host-name
@@ -216,17 +216,19 @@ Three formats have a text their standard does not bound. Every read of one holds
 | a URI Template | 8,192 | 0 to 65,536 | `UriTemplate`, `UriTemplateParser` |
 | a mailbox under `allowDotAtomDomain` | 1,024 | 1 to 8,192 | `MailboxParser`, `MailboxReader` |
 
-The length is in UTF-8 bytes of the text as it is written, or of the range where one is read: `é` is two, and `%C3%A9`
-six. A lone surrogate, which UTF-8 does not encode, counts three. Over octets the length is their number. The limits
-are this library's and no standard's; RFC 9110 §4.1 recommends that a URI of 8,000 octets be read. Every other text is
+The length is in code points of the text as it is written, or of the range where one is read: `é` is one, and `%C3%A9`
+six. A lone surrogate counts one. Over octets, each character of their UTF-8 counts one, and so does each maximal
+subpart of an ill-formed sequence. The limits are this library's and no standard's; RFC 9110 §4.1 recommends that a URI
+of 8,000 octets be read, and 8,192 code points are at least that many. Every other text is
 bounded by its standard or its form, a mailbox of a host name among them, but for the leading zeros of a port.
 
-A text past its limit is refused for that, whatever else is wrong with it. One of more `char`s than the limit is
-refused with none read, and no other has more to read than the limit, so the cost does not grow with the text. The
+A text past its limit is refused for that, whatever else is wrong with it. One of more than twice as many `char`s as the
+limit, or four times as many octets, is refused with none read, and a limit of n is told from at most 2n `char`s or 4n
+octets, so the cost does not grow with the text. The
 refusal is an `IriConstraintException`, a `UriTemplateConstraintException` or a `MailboxConstraintException`, and no
 `…SyntaxException`. It has no index. Its `constraint()` is `MAX_LENGTH`, or `MIN_LENGTH` where a caller has set a
 `minLength`; its `iri()` or `template()` is empty, since nothing was read; and its message states the limit, as
-`is longer than maxLength, 8192 UTF-8 bytes`.
+`is longer than maxLength, 8192 code points`.
 
 **To tell a text too long from one that is malformed** where `tryParse` is empty or `isValid` false, `parse` the text
 and catch the one exception or the other, or give a read an `IriRefusal` or a `MailboxRefusal`
@@ -237,7 +239,7 @@ thrown.
 
 ```java
 IriReferenceParser longer = Iri.uriParser().maxLength(20_000).build();
-Iri search = longer.parse("https://example.com/?q=" + "a".repeat(10_000));     // 10,023 bytes, which Iri.parse refuses
+Iri search = longer.parse("https://example.com/?q=" + "a".repeat(10_000));     // 10,023 code points, which Iri.parse refuses
 MailboxParser any = Mailbox.parser().allowDotAtomDomain(true).maxLength(4_096).build();
 ```
 
@@ -326,7 +328,7 @@ UriTemplateParser simple = UriTemplate.parser().maxLevel(2).build();
 `InternetAddressParser.IPV4` and `IPV6`, `CidrNetworkParser.IPV4` and `IPV6`, `HostNameParser.ANY`,
 `IriReferenceParser.URI_REFERENCE` and `IRI_REFERENCE`, `MailboxParser.SMTP`, `HostPortParser.ANY` and
 `UriTemplateParser.ANY` are the parsers with no option set, a reference's and a template's holding its text to 8,192
-UTF-8 bytes.
+code points.
 A list is the set it holds: an unset `within` or `schemes` admits every value, and an empty one admits none, so
 `build()` refuses it; an empty `excluding` excludes nothing. A parser is immutable and safe to share between threads.
 
@@ -464,8 +466,10 @@ once against its component's set, and a mailbox's domain is judged as a host nam
 | an `allowDotAtomDomain` parser's `.parse` / `.isValid` | 22 / 21 | | |
 | a mailbox reader's `.read`, a `String` / UTF-8 octets | 39 / 45 | | |
 
-The limit on a length costs a reference or a template of up to 2,730 characters nothing, since no character is more than
-three bytes, and a mailbox of up to 341. A longer one is read again, as far as tells that its bytes are within the limit.
+The limit on a length costs a reference or a template of up to 8,192 `char`s nothing, since a code point is one or two,
+and a mailbox of up to 1,024; nor one of more than twice that. Between, a `String` is counted by `codePointCount` and
+any other text read only as far as tells: at most 2n `char`s for a limit of n. Octets are as many code points as their
+number or fewer, so as many as the limit cost nothing either; a longer run is read only until it tells, at most 4n.
 
 The JDK's verdicts are not the RFCs'. `IDN.toASCII` is IDNA2003 and maps: it reads `_dmarc.example.com`,
 `-a.example`, `ab--cd.example`, `a!b.example`, `a b.example`, `xn--abc.example` and `example.com.` as written, and

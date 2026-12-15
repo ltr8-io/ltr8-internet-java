@@ -8,9 +8,10 @@ import java.util.Optional;
  * Reads a {@link UriTemplate} and judges it against the options: from {@link UriTemplate#parser()}. Immutable, and
  * safe to share between threads.
  *
- * <p>The text's length is judged before anything else of it, {@code minLength} and then {@code maxLength}, in UTF-8
- * bytes: a surrogate standing alone, which UTF-8 does not encode, counts three. A parser given no {@code maxLength} takes
- * a text of up to 8,192. What a template expands to is not limited.
+ * <p>The text's length is judged before anything else of it, {@code minLength} and then {@code maxLength}, in code
+ * points: a surrogate standing alone counts one, and so, of octets, does each character and each maximal subpart of an
+ * ill-formed sequence. A parser given no {@code maxLength}
+ * takes a text of up to 8,192. What a template expands to is not limited.
  *
  * <p>Every template is read by RFC 6570 §2's Level 4 grammar, as §2 recommends of a processor of any level, so that a
  * template above the level a caller expands is refused as that, by {@code maxLevel}, and not as text that is no
@@ -22,7 +23,7 @@ import java.util.Optional;
  */
 public final class UriTemplateParser {
 
-    /** The parser of every template of up to 8,192 UTF-8 bytes: no option set. */
+    /** The parser of every template of up to 8,192 code points: no option set. */
     public static final UriTemplateParser ANY = UriTemplate.parser().build();
 
     private static final int PARSE = 0;
@@ -92,12 +93,12 @@ public final class UriTemplateParser {
                 ? Constraint.MAX_LEVEL : null);
     }
 
-    /** The least length of a text, in UTF-8 bytes, 0 where the option is not set. */
+    /** The least length of a text, in code points, 0 where the option is not set. */
     public int minLength() {
         return minLength;
     }
 
-    /** The greatest length of a text, in UTF-8 bytes, 8,192 where the option is not set. */
+    /** The greatest length of a text, in code points, 8,192 where the option is not set. */
     public int maxLength() {
         return maxLength;
     }
@@ -154,13 +155,13 @@ public final class UriTemplateParser {
         Builder() {
         }
 
-        /** The least length of a text, in UTF-8 bytes; 0, which is none, by default. */
+        /** The least length of a text, in code points; 0, which is none, by default. */
         public Builder minLength(int minLength) {
             this.minLength = minLength;
             return this;
         }
 
-        /** The greatest length of a text, in UTF-8 bytes, 0 to 65,536; 8,192 by default. */
+        /** The greatest length of a text, in code points, 0 to 65,536; 8,192 by default. */
         public Builder maxLength(int maxLength) {
             this.maxLength = maxLength;
             return this;

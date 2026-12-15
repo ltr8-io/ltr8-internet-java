@@ -238,11 +238,13 @@ Each is easy to break silently; the test that holds it is named, or it says that
   `BidiRuleTest` and `PunycodeTest` hold to stated answers, and `LegacyIriGrammar` has `IriGrammar`'s `ucschar` and
   `iprivate`, which `IriTest.everyCharacterBeyondAsciiIsJudgedByRfc3987sRanges` holds to the ABNF's ranges.
 - A reference, a template and a mailbox of any dot-atom domain are held to a length before any character is judged, and
-  nothing else is: ltr8-unicode-units' two questions of a length in UTF-8 (`Utf8.isLongerThan`, `isShorterThan`), asked
-  through `LengthLimit` in the parser's `read` and never in the grammar's, which words a refusal from a text of a length
-  some parser took (`LengthLimitTest`, `LengthCountTest`). Neither question is made from the other, and
-  neither answers a length. A text refused for one was not read, so its exception has no value. A value made, an expansion
-  and a `java.net.URI` converted are no text read (`LengthLimitTest.whatIsNoTextReadHasNoLimit`).
+  nothing else is: ltr8-unicode-units' two questions of a length in code points (`CodePoints.isLongerThan`,
+  `isShorterThan`, over a text and over octets), asked through `LengthLimit` in the parser's `read` and never in the
+  grammar's, which words a refusal from a text of a length some parser took (`LengthLimitTest`, `LengthCountTest`).
+  Neither question is made from the other, and neither answers a length: a limit of n reads at most 2n units or 4n
+  octets, and the tests count what is read. A label's 63, a name's 253 and a local part's 64 are octets, as their
+  standards state them, and are no option. A text refused for one was not parsed, so its exception has no value. A
+  value made, an expansion and a `java.net.URI` converted are no text read (`LengthLimitTest.whatIsNoTextReadHasNoLimit`).
 - What takes time that grows with the square of a text is bounded before it runs: a label is refused by its size before
   its other checks (`LabelLengthTest`), and Punycode by itself at 256 code points, read and written (`PunycodeTest`).
 - An address, a network and an EUI are read twice over: an admit-only reader (`AddressGrammar.admitIpv4`,

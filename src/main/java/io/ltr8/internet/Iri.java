@@ -58,7 +58,7 @@ public record Iri(String text, Optional<String> scheme, Optional<Authority> auth
 
     /**
      * {@code text} as a reference under {@code grammar}, as {@link IriReferenceParser#URI_REFERENCE} or
-     * {@link IriReferenceParser#IRI_REFERENCE} reads it: a text of up to 8,192 UTF-8 bytes.
+     * {@link IriReferenceParser#IRI_REFERENCE} reads it: a text of up to 8,192 code points.
      *
      * @throws IriSyntaxException if the grammar does not admit it
      * @throws IriConstraintException if it is longer

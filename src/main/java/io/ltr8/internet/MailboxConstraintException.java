@@ -13,13 +13,13 @@ public final class MailboxConstraintException extends IllegalArgumentException {
 
     private static final long serialVersionUID = 1L;
 
-    /** The option that refused a text for its length, which is counted in UTF-8 bytes. */
+    /** The option that refused a text for its length, which is counted in code points. */
     public enum Constraint {
 
-        /** The text has fewer UTF-8 bytes than {@code minLength}. */
+        /** The text has fewer code points than {@code minLength}. */
         MIN_LENGTH,
 
-        /** The text has more UTF-8 bytes than {@code maxLength}. */
+        /** The text has more code points than {@code maxLength}. */
         MAX_LENGTH
     }
 
