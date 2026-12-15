@@ -1,5 +1,7 @@
 package io.ltr8.internet;
 
+import io.ltr8.unicode.units.Quote;
+import io.ltr8.unicode.units.Utf16;
 import java.util.Optional;
 
 /**
@@ -98,7 +100,7 @@ public final class Mailbox {
         Object source = Octets.source(text);
         Octets.checkRange(source, from, to);
         if (MailboxParser.scan(source, from, to, true, true) != at) {
-            throw new IllegalArgumentException(Quoting.quote(Octets.string(source, from, to)) + " is not a "
+            throw new IllegalArgumentException(Quote.of(Octets.string(source, from, to)) + " is not a "
                     + "mailbox with its '@' at index " + at);
         }
         return build(source, from, to, at);
@@ -107,8 +109,8 @@ public final class Mailbox {
     /** The value of a mailbox a parse admitted, its {@code @} at {@code at}. */
     static Mailbox build(Object text, int from, int to, int at) {
         String written = Octets.string(text, from, to);
-        return new Mailbox(written, text instanceof byte[] && written.length() != to - from
-                ? Octets.string(text, from, at).length() : at - from);
+        return new Mailbox(written, text instanceof byte[] octets && written.length() != to - from
+                ? Utf16.length(octets, from, at) : at - from);
     }
 
     /** The text before the {@code @}, as written; taken from the mailbox's text on each call. */

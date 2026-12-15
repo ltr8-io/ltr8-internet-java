@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.ltr8.internet.HostSyntaxException.Reason;
 import io.ltr8.internet.Idna.Violation.Rule;
+import io.ltr8.unicode.units.Quote;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
@@ -83,7 +84,7 @@ class HostRefusalTest {
                     List.of(thrown.reason(), thrown.index(), thrown.idnaViolation().map(Idna.Violation::rule)),
                     refusal.text());
             assertEquals(refusal.text(), thrown.text());
-            assertEquals(Quoting.quote(refusal.text()) + " " + thrown.detail(), thrown.getMessage());
+            assertEquals(Quote.of(refusal.text()) + " " + thrown.detail(), thrown.getMessage());
         }));
     }
 

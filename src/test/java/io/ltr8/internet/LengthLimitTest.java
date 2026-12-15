@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.ltr8.unicode.units.Quote;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -128,14 +129,9 @@ class LengthLimitTest {
         }
     }
 
-    /** The rule with no shortcut: each code point's bytes, a lone surrogate being a code point of three. */
-    private static int bytes(String text) {
-        return text.codePoints().map(c -> c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x1_0000 ? 3 : 4).sum();
-    }
-
     /** Texts of every width of character, of the format and not, under lengths about their own. */
     @Test
-    void everyTextIsHeldToItsUtf8Bytes() {
+    void everyTextIsHeldToItsCodePoints() {
         String[] pieces = {"a", "b", ".", "/", "%41", "%", "{x}", "\u00E9", "\u07FF", "\u0800", "\u20AC", "\uFFFF",
             "\uD83D\uDE00", "\uD83D", "\uDE00"};
         Random random = new Random(12);
@@ -147,14 +143,14 @@ class LengthLimitTest {
                 written.append(pieces[random.nextInt(i % 8 < 4 ? 3 : pieces.length)]);
             }
             String text = written.toString();
-            int bytes = bytes(text);
-            int max = bytes + random.nextInt(-Math.min(3, bytes - 1), 4);
-            int min = Math.clamp(bytes + random.nextInt(-3, 4), 0, max);
+            int length = text.codePointCount(0, text.length());
+            int max = length + random.nextInt(-Math.min(3, length - 1), 4);
+            int min = Math.clamp(length + random.nextInt(-3, 4), 0, max);
             Parser parser = format.parser(min, max);
-            String expected = bytes < min ? "MIN_LENGTH" : bytes > max ? "MAX_LENGTH"
+            String expected = length < min ? "MIN_LENGTH" : length > max ? "MAX_LENGTH"
                     : format.parser(null, null).answer(text);
             answers[expected.startsWith("MIN") ? 0 : expected.startsWith("MAX") ? 1 : expected.startsWith("read") ? 2 : 3]++;
-            String of = format + " " + Quoting.quote(text) + ", " + bytes + " bytes, min " + min + ", max " + max;
+            String of = format + " " + Quote.of(text) + ", " + length + " code points, min " + min + ", max " + max;
             assertEquals(expected, parser.answer(text), of);
             // beside each end, the other half of a pair the text may begin or end with half of
             String buffer = "\uD83D" + text + "\uDE00";
@@ -162,7 +158,7 @@ class LengthLimitTest {
             assertEquals(expected.startsWith("read"), parser.isValid().of(buffer, 1, 1 + text.length()), of);
             if (parser.octets() != null && text.codePoints().noneMatch(c -> c >= 0xD800 && c < 0xE000)) {
                 byte[] octets = ("\u20AC" + text + "\u20AC").getBytes(StandardCharsets.UTF_8);
-                String answer = answer(() -> parser.octets().of(octets, 3, 3 + bytes));
+                String answer = answer(() -> parser.octets().of(octets, 3, octets.length - 3));
                 // an index of a syntax refusal counts octets there
                 assertEquals(expected.replaceAll(" [0-9]+$", ""), answer.replaceAll(" [0-9]+$", ""), of);
             }
@@ -205,7 +201,7 @@ class LengthLimitTest {
     void noCharacterIsReadOfATextOfMoreThanTheLimit() {
         for (Format format : Format.values()) {
             Parser parser = format.parser(null, null);
-            for (int length : new int[] {format.limit + 1, 1 << 20, Integer.MAX_VALUE}) {
+            for (int length : new int[] {2 * format.limit + 1, 1 << 20, Integer.MAX_VALUE}) {
                 for (char repeated : new char[] {'a', '\u0000', '\uD800'}) {
                     Watched text = new Watched(length, repeated);
                     assertFalse(parser.isValid(text));
@@ -214,7 +210,7 @@ class LengthLimitTest {
                 }
             }
         }
-        Watched text = new Watched(8_193, 'a');
+        Watched text = new Watched(16_385, 'a');
         for (Iri.Grammar grammar : Iri.Grammar.values()) {
             assertFalse(Iri.isValid(text, grammar));
             assertTrue(Iri.tryParse(text, grammar).isEmpty());
@@ -224,13 +220,20 @@ class LengthLimitTest {
         assertEquals(0, text.read);
     }
 
-    /** One unit less than the limit leaves one byte spare, and two of three bytes use it: the first tells. */
+    /**
+     * A limit of n reads at most 2n units: of 2n, n must be pairs, and a first unit that pairs with none tells. Of n + 1,
+     * one must be, and units that pair with none are read until too few are left to hold it.
+     */
     @Test
     void aTextIsCountedNoFurtherThanTheLimit() {
         for (Format format : Format.values()) {
-            Watched text = new Watched(format.limit - 1, '\u20AC');
-            assertFalse(format.parser(null, null).isValid(text));
-            assertEquals(1, text.read);
+            Parser parser = format.parser(null, null);
+            Watched twice = new Watched(2 * format.limit, '\uD800');
+            assertFalse(parser.isValid(twice));
+            assertEquals(2, twice.read);
+            Watched past = new Watched(format.limit + 1, 'a');
+            assertFalse(parser.isValid(past));
+            assertEquals(format.limit, past.read);
         }
     }
 
@@ -239,21 +242,21 @@ class LengthLimitTest {
         for (Format format : Format.values()) {
             Parser parser = format.parser(5, 7);
             String long8 = format.of(8);
-            assertEquals("\"" + long8 + "\" is longer than maxLength, 7 UTF-8 bytes",
+            assertEquals("\"" + long8 + "\" is longer than maxLength, 7 code points",
                     message(() -> parser.parse().of(long8, 0, 8)));
             String short3 = format.of(3);
-            assertEquals("\"" + short3 + "\" is shorter than minLength, 5 UTF-8 bytes",
+            assertEquals("\"" + short3 + "\" is shorter than minLength, 5 code points",
                     message(() -> parser.parse().of("xx" + short3 + "xx", 2, 5)));
             if (parser.octets() != null) {
                 byte[] octets = ("xx" + long8 + "\u00E9").getBytes(StandardCharsets.UTF_8);
-                assertEquals("\"" + long8 + "\u00E9\" is longer than maxLength, 7 UTF-8 bytes",
+                assertEquals("\"" + long8 + "\u00E9\" is longer than maxLength, 7 code points",
                         message(() -> parser.octets().of(octets, 2, 12)));
-                assertEquals("\"" + short3 + "\" is shorter than minLength, 5 UTF-8 bytes",
+                assertEquals("\"" + short3 + "\" is shorter than minLength, 5 code points",
                         message(() -> parser.octets().of(octets, 2, 5)));
             }
-            String past = "\u20AC".repeat(format.limit);
+            String past = "\u20AC".repeat(format.limit + 1);
             String quoted = "\"" + "\u20AC".repeat(40) + "...\" is longer than maxLength, " + format.limit
-                    + " UTF-8 bytes";
+                    + " code points";
             Parser unset = format.parser(null, null);
             assertEquals(quoted, message(() -> unset.parse().of(past, 0, past.length())));
             if (unset.octets() != null) {
@@ -267,12 +270,12 @@ class LengthLimitTest {
     @Test
     void aQuotationOfOctetsIsOfWholeCharacters() {
         byte[] octets = "\uD83D\uDE00".repeat(300).getBytes(StandardCharsets.UTF_8);
-        assertEquals("\"" + "\uD83D\uDE00".repeat(40) + "...\" is longer than maxLength, 1024 UTF-8 bytes",
-                message(() -> Format.MAILBOX.parser(null, null).octets().of(octets, 0, 1_200)));
+        assertEquals("\"" + "\uD83D\uDE00".repeat(40) + "...\" is longer than maxLength, 299 code points",
+                message(() -> Format.MAILBOX.parser(null, 299).octets().of(octets, 0, 1_200)));
         Parser none = Format.IRI.parser(null, 4);
-        assertEquals("\"" + "\uD83D\uDE00".repeat(40) + "\" is longer than maxLength, 4 UTF-8 bytes",
+        assertEquals("\"" + "\uD83D\uDE00".repeat(40) + "\" is longer than maxLength, 4 code points",
                 message(() -> none.octets().of(octets, 0, 160)));
-        assertEquals("\"" + "\uD83D\uDE00".repeat(40) + "...\" is longer than maxLength, 4 UTF-8 bytes",
+        assertEquals("\"" + "\uD83D\uDE00".repeat(40) + "...\" is longer than maxLength, 4 code points",
                 message(() -> none.octets().of(octets, 0, 164)));
     }
 
@@ -480,7 +483,7 @@ class LengthLimitTest {
         String readme = Files.readString(Path.of("README.md"));
         assertTrue(readme.contains("IriReferenceParser longer = Iri.uriParser().maxLength(20_000).build();"));
         assertTrue(readme.contains("Iri search = longer.parse(\"https://example.com/?q=\" + \"a\".repeat(10_000)); "));
-        assertTrue(readme.contains("// 10,023 bytes, which Iri.parse refuses"));
+        assertTrue(readme.contains("// 10,023 code points, which Iri.parse refuses"));
         String text = "https://example.com/?q=" + "a".repeat(10_000);
         assertEquals(10_023, text.length());
         assertEquals(text, Iri.uriParser().maxLength(20_000).build().parse(text).text());

@@ -56,7 +56,7 @@ public final class InternetAddressSyntaxException extends IllegalArgumentExcepti
     InternetAddressSyntaxException(AddressFamily family, Reason reason, int index, CharSequence text, int from,
             int to) {
         super("not an " + family.label + " address: " + reason.name().toLowerCase(java.util.Locale.ROOT)
-                .replace('_', ' ') + " at index " + index + " in " + Quoting.quote(text, from, to));
+                .replace('_', ' ') + " at index " + index + " in " + Octets.quote(text, from, to));
         this.reason = reason;
         this.index = index;
     }

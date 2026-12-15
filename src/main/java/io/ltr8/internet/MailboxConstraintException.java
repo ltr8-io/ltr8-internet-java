@@ -14,22 +14,22 @@ public final class MailboxConstraintException extends IllegalArgumentException {
     private static final long serialVersionUID = 1L;
 
     /**
-     * The option that refused a text for its length, which is counted in UTF-8 bytes. A minor
+     * The option that refused a text for its length, which is counted in code points. A minor
      * version may add a constraint; a caller that matches every constraint keeps a default arm.
      */
     public enum Constraint {
 
-        /** The text has fewer UTF-8 bytes than {@code minLength}. */
+        /** The text has fewer code points than {@code minLength}. */
         MIN_LENGTH,
 
-        /** The text has more UTF-8 bytes than {@code maxLength}. */
+        /** The text has more code points than {@code maxLength}. */
         MAX_LENGTH
     }
 
     private final Constraint constraint;
 
     MailboxConstraintException(Constraint constraint, int limit, CharSequence text, int from, int to) {
-        super(LengthLimit.refusal(constraint == Constraint.MIN_LENGTH, limit, text, from, to));
+        super(LengthLimit.refusal(constraint == Constraint.MIN_LENGTH, limit, Octets.quote(text, from, to)));
         this.constraint = constraint;
     }
 

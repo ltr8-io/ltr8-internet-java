@@ -1,5 +1,6 @@
 package io.ltr8.internet;
 
+import io.ltr8.unicode.units.Quote;
 import java.util.Optional;
 
 /**
@@ -164,14 +165,14 @@ public final class HostSyntaxException extends IllegalArgumentException {
             judgement = HostName.judgeAny(source, from, to, words) >= 0 ? words[0] : null;
         }
         if (judgement == null || judgement.reason() != reason || judgement.index() != index) {
-            throw new IllegalArgumentException(Quoting.quote(Octets.string(source, from, to)) + " is not "
+            throw new IllegalArgumentException(Quote.of(Octets.string(source, from, to)) + " is not "
                     + "refused as " + reason + " at index " + index);
         }
         return judgement;
     }
 
     HostSyntaxException(Reason reason, int index, String detail, Idna.Violation idnaViolation, String text) {
-        super(Quoting.quote(text) + " " + detail);
+        super(Quote.of(text) + " " + detail);
         this.reason = reason;
         this.index = index;
         this.text = text;

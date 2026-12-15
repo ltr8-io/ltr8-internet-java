@@ -1,5 +1,6 @@
 package io.ltr8.internet;
 
+import io.ltr8.unicode.units.Quote;
 import java.util.Optional;
 
 /**
@@ -18,10 +19,10 @@ public final class UriTemplateConstraintException extends IllegalArgumentExcepti
      */
     public enum Constraint {
 
-        /** The text has fewer UTF-8 bytes than {@code minLength}. It may be no template. */
+        /** The text has fewer code points than {@code minLength}. It may be no template. */
         MIN_LENGTH,
 
-        /** The text has more UTF-8 bytes than {@code maxLength}, which every parser has. It may be no template. */
+        /** The text has more code points than {@code maxLength}, which every parser has. It may be no template. */
         MAX_LENGTH,
 
         /** The template's {@link UriTemplate#level()} is above {@code maxLevel}. */
@@ -32,7 +33,7 @@ public final class UriTemplateConstraintException extends IllegalArgumentExcepti
     private final transient UriTemplate template;
 
     UriTemplateConstraintException(int maxLevel, UriTemplate template) {
-        super(Quoting.quote(template.text()) + " is a Level " + template.level() + " template, above the maximum, "
+        super(Quote.of(template.text()) + " is a Level " + template.level() + " template, above the maximum, "
                 + maxLevel);
         this.constraint = Constraint.MAX_LEVEL;
         this.template = template;
@@ -40,7 +41,7 @@ public final class UriTemplateConstraintException extends IllegalArgumentExcepti
 
     /** {@code constraint} is {@code MIN_LENGTH} or {@code MAX_LENGTH}, which refuses the text and knows no template. */
     UriTemplateConstraintException(Constraint constraint, int limit, CharSequence text, int from, int to) {
-        super(LengthLimit.refusal(constraint == Constraint.MIN_LENGTH, limit, text, from, to));
+        super(LengthLimit.refusal(constraint == Constraint.MIN_LENGTH, limit, Octets.quote(text, from, to)));
         this.constraint = constraint;
         this.template = null;
     }

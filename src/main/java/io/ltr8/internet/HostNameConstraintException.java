@@ -1,5 +1,7 @@
 package io.ltr8.internet;
 
+import io.ltr8.unicode.units.Quote;
+
 /**
  * Thrown by {@link HostNameParser#parse} when the text is a host name and the parser's options refuse it: a
  * different type from {@link HostSyntaxException} so that text not of the format and a value outside the options
@@ -24,7 +26,7 @@ public final class HostNameConstraintException extends IllegalArgumentException 
     private final transient HostName hostName;
 
     HostNameConstraintException(Constraint constraint, HostName hostName, String text) {
-        super(Quoting.quote(text) + " is an internationalized host name, and only ASCII labels are admitted");
+        super(Quote.of(text) + " is an internationalized host name, and only ASCII labels are admitted");
         this.constraint = constraint;
         this.hostName = hostName;
     }

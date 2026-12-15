@@ -107,7 +107,7 @@ public final class IriSyntaxException extends IllegalArgumentException {
     }
 
     IriSyntaxException(Reason reason, int index, String detail, String text) {
-        super(Quoting.quote(text) + " " + detail);
+        super(Userinfo.quote(text, 0, text.length()) + " " + detail);
         this.reason = reason;
         this.index = index;
         this.text = text;

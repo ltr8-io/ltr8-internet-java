@@ -36,7 +36,7 @@ public final class CidrConstraintException extends IllegalArgumentException {
     private final transient CidrNetwork network;
 
     CidrConstraintException(Constraint constraint, CidrNetwork network, CharSequence text, int from, int to) {
-        super(Quoting.quote(text, from, to) + switch (constraint) {
+        super(Octets.quote(text, from, to) + switch (constraint) {
             case ZERO_HOST_BITS -> " has a bit set past its prefix";
             case MIN_PREFIX -> " has a prefix length below the minimum";
             case MAX_PREFIX -> " has a prefix length above the maximum";

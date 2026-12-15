@@ -61,19 +61,19 @@ class LengthParseAllocationTest {
         ledger.none("Iri.isValid StringBuilder", () -> sink = Iri.isValid(BUILDER, Iri.Grammar.IRI));
         ledger.none("Iri.tryParse", () -> sink = Iri.tryParse(LONG, Iri.Grammar.URI));
         ledger.none("a reference reader's .read", () -> sink = REFERENCE.read(LONG));
-        ledger.atMost("a reference reader's .read of octets", () -> sink = REFERENCE.read(OCTETS, 0, OCTETS.length), 24);
-        ledger.throwsAtMost("Iri.parse", IriConstraintException.class, () -> sink = Iri.parse(LONG, Iri.Grammar.URI),
-                3880);
+        ledger.exactly("a reference reader's .read of octets", () -> sink = REFERENCE.read(OCTETS, 0, OCTETS.length), 16);
+        ledger.throwsExactly("Iri.parse", IriConstraintException.class, () -> sink = Iri.parse(LONG, Iri.Grammar.URI),
+                3104);
         ledger.none("UriTemplate.isValid", () -> sink = UriTemplate.isValid(LONG));
         ledger.none("UriTemplate.tryParse", () -> sink = UriTemplate.tryParse(BUILDER));
-        ledger.throwsAtMost("UriTemplate.parse", UriTemplateConstraintException.class,
-                () -> sink = UriTemplate.parse(LONG), 3900);
+        ledger.throwsExactly("UriTemplate.parse", UriTemplateConstraintException.class,
+                () -> sink = UriTemplate.parse(LONG), 3104);
         ledger.none("allowDotAtomDomain parser .isValid", () -> sink = DOT_ATOM.isValid(LONG_MAILBOX));
         ledger.none("allowDotAtomDomain parser .tryParse", () -> sink = DOT_ATOM.tryParse(LONG_MAILBOX));
         ledger.none("its reader, .read", () -> sink = MAILBOX.read(LONG_MAILBOX));
-        ledger.atMost("its reader, .read of octets", () -> sink = MAILBOX.read(OCTETS, 0, OCTETS.length), 24);
-        ledger.throwsAtMost("allowDotAtomDomain parser .parse", MailboxConstraintException.class,
-                () -> sink = DOT_ATOM.parse(LONG_MAILBOX), 3900);
+        ledger.exactly("its reader, .read of octets", () -> sink = MAILBOX.read(OCTETS, 0, OCTETS.length), 16);
+        ledger.throwsExactly("allowDotAtomDomain parser .parse", MailboxConstraintException.class,
+                () -> sink = DOT_ATOM.parse(LONG_MAILBOX), 3096);
     }
 
     @Test

@@ -1,6 +1,7 @@
 package io.ltr8.internet;
 
 import io.ltr8.internet.UriTemplateSyntaxException.Reason;
+import io.ltr8.unicode.units.CodePoints;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -55,7 +56,7 @@ final class UriTemplateGrammar {
                 }
                 continue;
             }
-            int codePoint = codePoint(text, i, to);
+            int codePoint = CodePoints.at(text, i, to);
             if (!IriGrammar.isUcschar(codePoint) && !IriGrammar.isIprivate(codePoint)) {
                 return refusal(Reason.NOT_UCSCHAR, i);
             }
@@ -250,14 +251,6 @@ final class UriTemplateGrammar {
         return i + 2 < to && isHex(Octets.at(text, i + 1)) && isHex(Octets.at(text, i + 2));
     }
 
-    /** The code point at {@code index} within {@code to}, a surrogate standing alone as itself. */
-    private static int codePoint(CharSequence text, int index, int to) {
-        char c = Octets.at(text, index);
-        if (Character.isHighSurrogate(c) && index + 1 < to && Character.isLowSurrogate(Octets.at(text, index + 1))) {
-            return Character.toCodePoint(c, Octets.at(text, index + 1));
-        }
-        return c;
-    }
 
     private static int indexOf(CharSequence text, char c, int from, int to) {
         if (text instanceof String string) {

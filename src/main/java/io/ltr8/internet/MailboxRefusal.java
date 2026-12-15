@@ -32,7 +32,7 @@ public interface MailboxRefusal<T> {
      * Answers text over {@code [from, to)} of {@code text} whose length breaks {@code constraint}. It is judged before
      * anything else of the text, which may be no mailbox.
      *
-     * @param limit the parser's {@code minLength} or {@code maxLength}, the one {@code constraint} names, in UTF-8 bytes
+     * @param limit the parser's {@code minLength} or {@code maxLength}, the one {@code constraint} names, in code points
      * @return the parse's result
      * @throws MailboxConstraintException unless overridden, as {@code parse} throws it
      */

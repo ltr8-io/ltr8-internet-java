@@ -103,7 +103,8 @@ public final class HostNameParser {
      * {@link #parse(CharSequence, HostNameValue, HostNameRefusal)} of the octets of {@code text} over
      * {@code [from, to)}, read in place as UTF-8. An index or a range a function is handed counts octets into
      * {@code text}, and the functions are handed the octets as a {@link CharSequence} whose every character is the
-     * octet of its value. Octets that are not well-formed UTF-8 are each read as U+FFFD, which no host name holds.
+     * octet of its value. Each maximal subpart of octets that are not well-formed UTF-8 is read as one U+FFFD, which
+     * no host name holds.
      *
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if an argument is null

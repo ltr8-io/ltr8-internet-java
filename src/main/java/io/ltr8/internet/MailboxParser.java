@@ -2,6 +2,8 @@ package io.ltr8.internet;
 
 import io.ltr8.internet.MailboxConstraintException.Constraint;
 import io.ltr8.internet.MailboxSyntaxException.Reason;
+import io.ltr8.unicode.units.CodePoints;
+import io.ltr8.unicode.units.Utf8;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -17,14 +19,15 @@ import java.util.OptionalInt;
  *
  * <ul>
  *   <li>{@code allowDotAtomDomain}: the domain is any {@code dot-atom-text}, as RFC 5322 §3.4.1's {@code addr-spec}
- *       writes it, and neither side has a limit of its own. The whole text then has one, {@code maxLength}, 1,024 UTF-8
- *       bytes unless it is set, and may have a {@code minLength};</li>
+ *       writes it, and neither side has a limit of its own. The whole text then has one, {@code maxLength}, 1,024 code
+ *       points unless it is set, and may have a {@code minLength};</li>
  *   <li>{@code allowInternationalized}: RFC 6531's mailbox, {@code atext} also any character beyond US-ASCII (RFC
  *       6532 §3.2's {@code UTF8-non-ascii}) and a host-name domain's labels U-labels as well.</li>
  * </ul>
  *
  * <p>A text's length, where the parser has the option, is judged before anything else of it, {@code minLength} and then
- * {@code maxLength}, in UTF-8 bytes: a surrogate standing alone, which UTF-8 does not encode, counts three.
+ * {@code maxLength}, in code points: a surrogate standing alone counts one, and so, of octets, does each character and
+ * each maximal subpart of an ill-formed sequence.
  *
  * <p>The judging order {@link MailboxSyntaxException} gives decides the reason where text breaks two rules.
  *
@@ -167,14 +170,14 @@ public final class MailboxParser {
     }
 
     /**
-     * The least length of a text, in UTF-8 bytes, 0 where the option is not set; empty where
+     * The least length of a text, in code points, 0 where the option is not set; empty where
      * {@code allowDotAtomDomain} is not, since each side of the {@code @} then has its own limit.
      */
     public OptionalInt minLength() {
         return allowDotAtomDomain ? OptionalInt.of(minLength) : OptionalInt.empty();
     }
 
-    /** The greatest length of a text, 1,024 UTF-8 bytes where the option is not set; empty as {@link #minLength} is. */
+    /** The greatest length of a text, 1,024 code points where the option is not set; empty as {@link #minLength} is. */
     public OptionalInt maxLength() {
         return allowDotAtomDomain ? OptionalInt.of(maxLength) : OptionalInt.empty();
     }
@@ -183,10 +186,10 @@ public final class MailboxParser {
     <T> T read(Object text, int from, int to, Object value, Object refusal) {
         Octets.checkRange(text, from, to);
         if (allowDotAtomDomain) {
-            if (Utf8Length.isShorterThan(text, from, to, minLength)) {
+            if (LengthLimit.isShorterThan(text, from, to, minLength)) {
                 return refuseLength(text, from, to, refusal, Constraint.MIN_LENGTH, minLength);
             }
-            if (Utf8Length.isLongerThan(text, from, to, maxLength)) {
+            if (LengthLimit.isLongerThan(text, from, to, maxLength)) {
                 return refuseLength(text, from, to, refusal, Constraint.MAX_LENGTH, maxLength);
             }
         }
@@ -311,25 +314,14 @@ public final class MailboxParser {
             int codePoint = Octets.codePoint(octets, i, to);
             return codePoint < 0 ? 0 : Octets.length(codePoint);
         }
-        char c = Octets.at(text, i);
-        if (!Character.isSurrogate(c)) {
-            return 1;
-        }
-        return Character.isHighSurrogate(c) && i + 1 < to && Character.isLowSurrogate(Octets.at(text, i + 1)) ? 2
-                : 0;
+        int codePoint = CodePoints.at((CharSequence) text, i, to);
+        return codePoint >= Character.MIN_SURROGATE && codePoint <= Character.MAX_SURROGATE ? 0
+                : Character.charCount(codePoint);
     }
 
     /** The UTF-8 octets of {@code [from, to)}, which holds no surrogate standing alone. */
-    private static int octets(Object text, int from, int to) {
-        if (text instanceof byte[]) {
-            return to - from;
-        }
-        int octets = 0;
-        for (int i = from; i < to; i++) {
-            char c = Octets.at(text, i);
-            octets += c < 0x80 ? 1 : c < 0x800 || Character.isSurrogate(c) ? 2 : 3;
-        }
-        return octets;
+    private static long octets(Object text, int from, int to) {
+        return text instanceof byte[] ? to - from : Utf8.length((CharSequence) text, from, to);
     }
 
     private static boolean isAtext(char c) {
@@ -381,7 +373,7 @@ public final class MailboxParser {
         }
 
         /**
-         * The least length of a text, in UTF-8 bytes; 0, which is none, by default. Only a parser with
+         * The least length of a text, in code points; 0, which is none, by default. Only a parser with
          * {@code allowDotAtomDomain} has the option.
          */
         public Builder minLength(int minLength) {
@@ -390,7 +382,7 @@ public final class MailboxParser {
         }
 
         /**
-         * The greatest length of a text, in UTF-8 bytes, 1 to 8,192; 1,024 by default. Only a parser with
+         * The greatest length of a text, in code points, 1 to 8,192; 1,024 by default. Only a parser with
          * {@code allowDotAtomDomain} has the option.
          */
         public Builder maxLength(int maxLength) {

@@ -10,9 +10,10 @@ import java.util.Optional;
  * Reads a reference under one grammar and judges it against the options: from {@link Iri#uriParser()} or
  * {@link Iri#iriParser()}. Immutable, and safe to share between threads.
  *
- * <p>The text's length is judged before anything else of it, {@code minLength} and then {@code maxLength}, in UTF-8
- * bytes: a surrogate standing alone, which UTF-8 does not encode, counts three. A parser given no {@code maxLength} takes
- * a text of up to 8,192.
+ * <p>The text's length is judged before anything else of it, {@code minLength} and then {@code maxLength}, in code
+ * points: a surrogate standing alone counts one, and so, of octets, does each character and each maximal subpart of an
+ * ill-formed sequence. A parser given no {@code maxLength}
+ * takes a text of up to 8,192.
  *
  * <p>A reference is then judged in the order {@link Constraint} declares: it must have a scheme where
  * {@code allowRelative} is false; its scheme must be one of {@code schemes} where that list is set, so a
@@ -32,10 +33,10 @@ import java.util.Optional;
  */
 public final class IriReferenceParser {
 
-    /** The parser of every URI-reference of up to 8,192 UTF-8 bytes: no option set. */
+    /** The parser of every URI-reference of up to 8,192 code points: no option set. */
     public static final IriReferenceParser URI_REFERENCE = Iri.uriParser().build();
 
-    /** The parser of every IRI-reference of up to 8,192 UTF-8 bytes: no option set. */
+    /** The parser of every IRI-reference of up to 8,192 code points: no option set. */
     public static final IriReferenceParser IRI_REFERENCE = Iri.iriParser().build();
 
     static final IriValue<Optional<Iri>> PRESENT = (text, from, to, schemeEnd, userinfoEnd, hostFrom,
@@ -168,12 +169,12 @@ public final class IriReferenceParser {
         return grammar;
     }
 
-    /** The least length of a text, in UTF-8 bytes, 0 where the option is not set. */
+    /** The least length of a text, in code points, 0 where the option is not set. */
     public int minLength() {
         return minLength;
     }
 
-    /** The greatest length of a text, in UTF-8 bytes, 8,192 where the option is not set. */
+    /** The greatest length of a text, in code points, 8,192 where the option is not set. */
     public int maxLength() {
         return maxLength;
     }
@@ -198,10 +199,10 @@ public final class IriReferenceParser {
      */
     <T> T read(Object text, int from, int to, Object value, Object refusal) {
         Octets.checkRange(text, from, to);
-        if (Utf8Length.isShorterThan(text, from, to, minLength)) {
+        if (LengthLimit.isShorterThan(text, from, to, minLength)) {
             return refuseLength(text, from, to, refusal, Constraint.MIN_LENGTH, minLength);
         }
-        if (Utf8Length.isLongerThan(text, from, to, maxLength)) {
+        if (LengthLimit.isLongerThan(text, from, to, maxLength)) {
             return refuseLength(text, from, to, refusal, Constraint.MAX_LENGTH, maxLength);
         }
         return IriGrammar.read(text, from, to, this, value, refusal);
@@ -274,13 +275,13 @@ public final class IriReferenceParser {
             this.grammar = grammar;
         }
 
-        /** The least length of a text, in UTF-8 bytes; 0, which is none, by default. */
+        /** The least length of a text, in code points; 0, which is none, by default. */
         public Builder minLength(int minLength) {
             this.minLength = minLength;
             return this;
         }
 
-        /** The greatest length of a text, in UTF-8 bytes, 0 to 65,536; 8,192 by default. */
+        /** The greatest length of a text, in code points, 0 to 65,536; 8,192 by default. */
         public Builder maxLength(int maxLength) {
             this.maxLength = maxLength;
             return this;

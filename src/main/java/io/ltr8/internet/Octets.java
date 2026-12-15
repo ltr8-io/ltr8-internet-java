@@ -1,5 +1,7 @@
 package io.ltr8.internet;
 
+import io.ltr8.unicode.units.Quote;
+import io.ltr8.unicode.units.Utf8;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 
@@ -59,8 +61,9 @@ final class Octets implements CharSequence {
     }
 
     /**
-     * The text over {@code [from, to)}: a sequence's characters, or octets read as UTF-8, each octet that does not
-     * begin or continue a well-formed sequence read as U+FFFD, which no format here admits as itself.
+     * The text over {@code [from, to)}: a sequence's characters, or octets read as UTF-8, each maximal subpart of an
+     * ill-formed sequence read as the one U+FFFD Unicode \u00A73.9 substitutes for it, which no format here admits as
+     * itself.
      */
     static String string(Object text, int from, int to) {
         // Kept small, every other text apart: a value's components are each one call, which the JIT inlines only so.
@@ -80,27 +83,20 @@ final class Octets implements CharSequence {
         if (isAscii(octets, from, to)) {
             return new String(octets, from, to - from, StandardCharsets.ISO_8859_1);
         }
+        // Not the JDK's decoder, which substitutes one U+FFFD for the first two octets of an encoded surrogate, where
+        // §3.9 substitutes two; nor ltr8-unicode-units' check and then the JDK's, which reads the octets twice.
         StringBuilder out = new StringBuilder(to - from);
         for (int i = from; i < to; ) {
             int c = codePoint(octets, i, to);
             out.appendCodePoint(c < 0 ? 0xFFFD : c);
-            i += c < 0 ? 1 : length(c);
+            i = c < 0 ? Utf8.index(octets, i, to, 1) : i + length(c);
         }
         return out.toString();
     }
 
-    /** The index into {@code text} of index {@code index} into {@link #string string(text, from, to)}. */
-    static int index(Object text, int from, int to, int index) {
-        if (!(text instanceof byte[] octets)) {
-            return from + index;
-        }
-        int at = from;
-        for (int units = 0; units < index && at < to; ) {
-            int c = codePoint(octets, at, to);
-            units += c < 0 ? 1 : Character.charCount(c);
-            at += c < 0 ? 1 : length(c);
-        }
-        return at;
+    /** The quotation of {@code [from, to)} of a sequence a refusal names: a view's octets as UTF-8 decodes them. */
+    static String quote(CharSequence text, int from, int to) {
+        return text instanceof Octets view ? Quote.of(view.octets, from, to) : Quote.of(text, from, to);
     }
 
     /**

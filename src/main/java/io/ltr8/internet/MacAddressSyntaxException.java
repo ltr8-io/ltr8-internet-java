@@ -46,7 +46,7 @@ public final class MacAddressSyntaxException extends IllegalArgumentException {
             case DIGIT -> "expected a hexadecimal digit";
             case SEPARATOR -> "expected the separator";
             case LENGTH -> "expected " + length(octets) + " characters";
-        } + " at index " + index + " in " + Quoting.quote(text, from, to));
+        } + " at index " + index + " in " + Octets.quote(text, from, to));
         this.reason = reason;
         this.index = index;
     }
