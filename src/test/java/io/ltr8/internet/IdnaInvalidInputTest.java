@@ -55,8 +55,8 @@ class IdnaInvalidInputTest {
                 call("Idna.bidiViolation", () -> Idna.bidiViolation(null)),
                 call("Idna.encodePunycode", () -> Idna.encodePunycode(null)),
                 call("Idna.decodePunycode", () -> Idna.decodePunycode(null)),
-                call("Idna.Violation, rule", () -> new Violation(null, -1, -1, "refused")),
-                call("Idna.Violation, message", () -> new Violation(Rule.BIDI_RULE_1, -1, -1, null)));
+                call("Idna.Violation, rule", () -> new Violation(null, -1, "refused")),
+                call("Idna.Violation, message", () -> new Violation(Rule.BIDI_RULE_1, -1, null)));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -85,8 +85,7 @@ class IdnaInvalidInputTest {
     @Test
     void anEmptyLabelBreaksBidiRuleOneWithNoPlace() {
         Violation violation = Idna.bidiViolation("").orElseThrow();
-        assertEquals(List.of(Rule.BIDI_RULE_1, -1, -1),
-                List.of(violation.rule(), violation.index(), violation.codePoint()));
+        assertEquals(List.of(Rule.BIDI_RULE_1, -1), List.of(violation.rule(), violation.index()));
         assertTrue(violation.message().contains("RFC 5893 \u00A72 rule 1"), violation.message());
     }
 

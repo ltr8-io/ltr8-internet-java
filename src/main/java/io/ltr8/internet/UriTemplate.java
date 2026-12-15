@@ -168,9 +168,8 @@ public final class UriTemplate {
             long refused = expression.expand(variables, destination);
             if (refused != ACCEPTED) {
                 destination.setLength(start);
-                int index = (int) refused;
-                throw new UriTemplateExpansionException(Reason.values()[(int) (refused >>> 32) & 0x7FFFFFFF], index,
-                        text, expression.name(index));
+                throw new UriTemplateExpansionException(Reason.values()[(int) (refused >>> 32) & 0x7FFFFFFF],
+                        (int) refused);
             }
         }
     }
@@ -342,15 +341,6 @@ public final class UriTemplate {
             this.named = operator == ';' || operator == '?' || operator == '&';
             this.form = operator == '?' || operator == '&';
             this.reserved = operator == '+' || operator == '#';
-        }
-
-        String name(int index) {
-            for (int k = 0; k < indexes.length; k++) {
-                if (indexes[k] == index) {
-                    return names[k];
-                }
-            }
-            throw new IllegalStateException("no varspec at index " + index);
         }
 
         /** §3.2.1 for each varspec, appended to {@code out}: {@link #ACCEPTED}, or the refusal packed. */

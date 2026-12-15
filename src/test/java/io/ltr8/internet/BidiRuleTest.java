@@ -34,10 +34,11 @@ class BidiRuleTest {
     /** {@code שלום}, Hebrew. */
     private static final String HEBREW = "\u05E9\u05DC\u05D5\u05DD";
 
-    /** What a caller routes on: the rule, the {@code String} index and the code point. */
+    /** What a caller routes on: the rule and the {@code String} index, and the label's code point there. */
     private static List<Object> where(String label) {
         Violation violation = Idna.bidiViolation(label).orElseThrow();
-        return List.of(violation.rule(), violation.index(), violation.codePoint());
+        int index = violation.index();
+        return List.of(violation.rule(), index, index < 0 ? -1 : label.codePointAt(index));
     }
 
     @Test

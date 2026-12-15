@@ -41,12 +41,12 @@ public final class MacAddressSyntaxException extends IllegalArgumentException {
     private final Reason reason;
     private final int index;
 
-    MacAddressSyntaxException(Reason reason, int index, int octets, CharSequence text, int from, int to) {
+    MacAddressSyntaxException(Reason reason, int index, int octets) {
         super("not an EUI-" + octets * 8 + " address: " + switch (reason) {
             case DIGIT -> "expected a hexadecimal digit";
             case SEPARATOR -> "expected the separator";
             case LENGTH -> "expected " + length(octets) + " characters";
-        } + " at index " + index + " in " + Octets.quote(text, from, to));
+        } + " at index " + index);
         this.reason = reason;
         this.index = index;
     }

@@ -82,9 +82,9 @@ class HostPortParseAllocationTest {
         ledger.none("HostPort.isValid \"" + NAME + "\"", () -> sink = HostPort.isValid(NAME));
         ledger.none("HostPort.isValid \"" + IPV6 + "\"", () -> sink = HostPort.isValid(IPV6));
         ledger.throwsExactly("HostPort.parse refused \"" + REFUSED + "\"", HostPortSyntaxException.class,
-                () -> sink = HostPort.parse(REFUSED), 3280);
+                () -> sink = HostPort.parse(REFUSED), 3016);
         ledger.throwsExactly("HostPort.parse refused \"" + HOST_REFUSED + "\"", HostPortSyntaxException.class,
-                () -> sink = HostPort.parse(HOST_REFUSED), 7112);
+                () -> sink = HostPort.parse(HOST_REFUSED), 6488);
         ledger.none("HostPort.tryParse refused \"" + REFUSED + "\"", () -> sink = HostPort.tryParse(REFUSED));
         ledger.none("HostPort.isValid refused \"" + HOST_REFUSED + "\"", () -> sink = HostPort.isValid(HOST_REFUSED));
         ledger.none("HostPort.isValid refused \"" + LITERAL_REFUSED + "\"",

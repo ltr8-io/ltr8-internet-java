@@ -13,26 +13,24 @@ final class ThrowingRefusal {
     static final Inet4AddressRefusal<Object> INET4 = new Inet4AddressRefusal<>() {
         @Override
         public Object syntax(CharSequence text, int from, int to, Reason reason, int index) {
-            throw new InternetAddressSyntaxException(AddressFamily.IPV4, reason, index, text, from, to);
+            throw new InternetAddressSyntaxException(AddressFamily.IPV4, reason, index);
         }
 
         @Override
         public Object constraint(CharSequence text, int from, int to, Constraint constraint, int address) {
-            throw new InternetAddressConstraintException(constraint, InternetAddress.inet4Address(address), text,
-                    from, to);
+            throw new InternetAddressConstraintException(constraint);
         }
     };
 
     static final Inet6AddressRefusal<Object> INET6 = new Inet6AddressRefusal<>() {
         @Override
         public Object syntax(CharSequence text, int from, int to, Reason reason, int index) {
-            throw new InternetAddressSyntaxException(AddressFamily.IPV6, reason, index, text, from, to);
+            throw new InternetAddressSyntaxException(AddressFamily.IPV6, reason, index);
         }
 
         @Override
         public Object constraint(CharSequence text, int from, int to, Constraint constraint, long high, long low) {
-            throw new InternetAddressConstraintException(constraint, InternetAddress.inet6Address(high, low), text,
-                    from, to);
+            throw new InternetAddressConstraintException(constraint);
         }
     };
 
@@ -45,8 +43,7 @@ final class ThrowingRefusal {
         @Override
         public Object constraint(CharSequence text, int from, int to, CidrConstraintException.Constraint constraint,
                 int address, int prefixLength) {
-            throw new CidrConstraintException(constraint, CidrInet4Network.of(address, prefixLength), text, from,
-                    to);
+            throw new CidrConstraintException(constraint);
         }
     };
 
@@ -59,13 +56,12 @@ final class ThrowingRefusal {
         @Override
         public Object constraint(CharSequence text, int from, int to, CidrConstraintException.Constraint constraint,
                 long high, long low, int prefixLength) {
-            throw new CidrConstraintException(constraint, CidrInet6Network.of(high, low, prefixLength), text, from,
-                    to);
+            throw new CidrConstraintException(constraint);
         }
     };
 
     static final MacAddressRefusal<Object> MAC = (text, from, to, bits, reason, index) -> {
-        throw new MacAddressSyntaxException(reason, index, bits / 8, text, from, to);
+        throw new MacAddressSyntaxException(reason, index, bits / 8);
     };
 
     /** Serves {@link Host} too, whose refusals are a host name's and three of its own, all worded by the reason. */
@@ -78,8 +74,7 @@ final class ThrowingRefusal {
         @Override
         public Object constraint(CharSequence text, int from, int to,
                 HostNameConstraintException.Constraint constraint) {
-            throw new HostNameConstraintException(constraint, HostName.NEW.of(text, from, to, true),
-                    Octets.string(Octets.source(text), from, to));
+            throw new HostNameConstraintException(constraint);
         }
     };
 
@@ -96,14 +91,13 @@ final class ThrowingRefusal {
             @Override
             public Object length(CharSequence text, int from, int to, IriConstraintException.Constraint constraint,
                     int limit) {
-                throw new IriConstraintException(constraint, limit, text, from, to);
+                throw new IriConstraintException(constraint, limit);
             }
 
             @Override
             public Object constraint(CharSequence text, int from, int to, IriConstraintException.Constraint constraint,
                     int schemeEnd) {
-                throw new IriConstraintException(constraint, IriGrammar.read(Octets.source(text), from, to,
-                        IriReferenceParser.IRI_REFERENCE, Iri.NEW, this));
+                throw new IriConstraintException(constraint, schemeEnd >= 0);
             }
         };
     }
@@ -111,13 +105,13 @@ final class ThrowingRefusal {
     static final MailboxRefusal<Object> MAILBOX = new MailboxRefusal<>() {
         @Override
         public Object syntax(CharSequence text, int from, int to, MailboxSyntaxException.Reason reason, int index) {
-            throw new MailboxSyntaxException(reason, index, Octets.string(Octets.source(text), from, to));
+            throw new MailboxSyntaxException(reason, index);
         }
 
         @Override
         public Object length(CharSequence text, int from, int to, MailboxConstraintException.Constraint constraint,
                 int limit) {
-            throw new MailboxConstraintException(constraint, limit, text, from, to);
+            throw new MailboxConstraintException(constraint, limit);
         }
     };
 
@@ -130,9 +124,7 @@ final class ThrowingRefusal {
         @Override
         public Object constraint(CharSequence text, int from, int to,
                 HostPortConstraintException.Constraint constraint) {
-            Object source = Octets.source(text);
-            throw new HostPortConstraintException(constraint, HostPortParser.ANY.read(source, from, to, HostPort.NEW,
-                    this), Octets.string(source, from, to));
+            throw new HostPortConstraintException(constraint);
         }
     };
 

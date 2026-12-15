@@ -3,7 +3,6 @@ package io.ltr8.internet;
 import io.ltr8.internet.IriConstraintException.Constraint;
 import io.ltr8.internet.IriSyntaxException.Reason;
 import io.ltr8.unicode.units.CodePoints;
-import io.ltr8.unicode.units.Quote;
 
 /**
  * RFC 3986 Appendix A's {@code URI-reference}, and RFC 3987 §2.2's {@code IRI-reference} under the IRI grammar,
@@ -345,8 +344,7 @@ final class IriGrammar {
 
     /**
      * What is wrong with {@code text} over {@code [from, to)}, which {@code grammar} refuses with {@code reason} at
-     * {@code index}: the sentence {@link IriSyntaxException#detail()} holds, every part of which the text and the
-     * index recover.
+     * {@code index}: the sentence {@link IriSyntaxException#detail()} holds.
      *
      * @throws IllegalArgumentException if the grammar does not refuse the text so
      */
@@ -355,45 +353,29 @@ final class IriGrammar {
         Object refused = read(text, from, to, grammar == Iri.Grammar.IRI ? IriReferenceParser.IRI_REFERENCE
                 : IriReferenceParser.URI_REFERENCE, null, WORDS);
         if (!(refused instanceof Long packed) || REASONS[reason(packed)] != reason || index(packed) != index) {
-            throw new IllegalArgumentException(Userinfo.quote(text, from, to) + " is not "
-                    + "refused as " + reason + " at index " + index + " under the " + grammar + " grammar");
+            throw new IllegalArgumentException("the text is not refused as " + reason + " at index " + index
+                    + " under the " + grammar + " grammar");
         }
         int i = index;
-        if (Userinfo.masks(text, from, to, i)) {
-            return "has a character at index " + i + " after the first ':' of the userinfo, which is not shown (RFC "
-                    + "3986 §3.2.1), and which " + (grammar == Iri.Grammar.IRI ? "an IRI" : "a URI") + " may not hold "
-                    + "there";
-        }
+        String reference = grammar == Iri.Grammar.IRI ? "an IRI" : "a URI";
         return switch (reason) {
-            case NON_ASCII -> "has " + CodePoints.name(codePointAt(text, i, to)) + " at index " + i + ", beyond the "
-                    + "US-ASCII of a URI (RFC 3986 §2)";
-            case CHARACTER -> at(text, i, to) + ", which " + (grammar == Iri.Grammar.IRI ? "an IRI" : "a URI")
-                    + " may not hold in " + COMPONENTS[(int) (packed >>> 40)];
+            case NON_ASCII -> "has a character beyond US-ASCII at index " + i + ", which a URI may not hold (RFC 3986 "
+                    + "§2)";
+            case CHARACTER -> "has a character at index " + i + " that " + reference + " may not hold in "
+                    + COMPONENTS[(int) (packed >>> 40)];
             case PERCENT_ENCODING -> "has a '%' at index " + i + " not followed by two hex digits";
-            case PRIVATE_USE -> "has " + CodePoints.name(codePointAt(text, i, to)) + " at index " + i + ", a private-use "
-                    + "character RFC 3987 admits only in the query";
-            case NOT_UCSCHAR -> "has " + CodePoints.name(codePointAt(text, i, to)) + " at index " + i + ", which RFC "
-                    + "3987 admits nowhere in an IRI";
+            case PRIVATE_USE -> "has a private-use character at index " + i + ", which RFC 3987 admits only in the "
+                    + "query";
+            case NOT_UCSCHAR -> "has a character at index " + i + " that RFC 3987 admits nowhere in an IRI";
             case UNCLOSED_IP_LITERAL -> "has an IP literal opened at index " + i + " and never closed";
-            case AFTER_IP_LITERAL -> at(text, i, to) + ", where only a port may follow an IP literal";
-            // An IP literal is refused at its first character, and runs to the first ']' after its '['.
-            case IPV6_ADDRESS -> "has " + Quote.of("[" + Octets.string(text, i, HostName.indexOf(text, ']', i, to))
-                    + "]") + ", which is not an IPv6 address (RFC 3986 §3.2.2)";
-            case IP_FUTURE -> "has " + Quote.of("[" + Octets.string(text, i, HostName.indexOf(text, ']', i, to))
-                    + "]") + ", which is not an IPvFuture literal (RFC 3986 §3.2.2)";
-            case PORT -> at(text, i, to) + " in the port, which is digits only";
+            case AFTER_IP_LITERAL -> "has a character at index " + i + " after an IP literal, where only a port may "
+                    + "follow";
+            case IPV6_ADDRESS -> "has an IP literal at index " + i + " that is not an IPv6 address (RFC 3986 §3.2.2)";
+            case IP_FUTURE -> "has an IP literal at index " + i + " that is not an IPvFuture literal (RFC 3986 "
+                    + "§3.2.2)";
+            case PORT -> "has a character at index " + i + " in the port, which is digits only";
             case COLON_IN_FIRST_SEGMENT -> "has ':' at index " + i + " in its first segment, which a relative "
                     + "reference may not hold (RFC 3986 §4.2) and a scheme may not precede";
         };
-    }
-
-    /** The code point at {@code index} as a refusal names it: ill-formed octets as U+FFFD. */
-    private static int codePointAt(Object text, int index, int to) {
-        int codePoint = codePoint(text, index, to);
-        return codePoint < 0 ? 0xFFFD : codePoint;
-    }
-
-    private static String at(Object text, int i, int to) {
-        return "has " + Quote.of(Character.toString(codePointAt(text, i, to))) + " at index " + i;
     }
 }

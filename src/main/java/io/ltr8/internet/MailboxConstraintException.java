@@ -28,8 +28,8 @@ public final class MailboxConstraintException extends IllegalArgumentException {
 
     private final Constraint constraint;
 
-    MailboxConstraintException(Constraint constraint, int limit, CharSequence text, int from, int to) {
-        super(LengthLimit.refusal(constraint == Constraint.MIN_LENGTH, limit, Octets.quote(text, from, to)));
+    MailboxConstraintException(Constraint constraint, int limit) {
+        super(LengthLimit.refusal(constraint == Constraint.MIN_LENGTH, limit));
         this.constraint = constraint;
     }
 

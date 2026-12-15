@@ -3,7 +3,6 @@ package io.ltr8.internet;
 import io.ltr8.internet.HostSyntaxException.Reason;
 import io.ltr8.unicode.identifier.Unicode;
 import io.ltr8.unicode.units.CodePoints;
-import io.ltr8.unicode.units.Quote;
 import io.ltr8.unicode.units.Utf8;
 
 import java.util.Locale;
@@ -22,7 +21,7 @@ import java.util.Optional;
  *
  * <p><b>Validity is IDNA2008's, and nothing is mapped.</b> A U-label must already be in its one valid form -- NFC,
  * every code point {@code PVALID} or meeting its contextual rule ({@link Idna#characterViolation}), the name meeting RFC
- * 5893's Bidi rule -- and text that is not is refused with what to write instead, never rewritten into it. UTS
+ * 5893's Bidi rule -- and text that is not is refused, never rewritten into it. UTS
  * #46's mapping is what would rewrite it, and its tables move with each Unicode release. The one fold is ASCII's:
  * {@code A}-{@code Z} read as {@code a}-{@code z}, in an LDH label, an A-label or a U-label alike, which is how DNS
  * has always compared.
@@ -120,8 +119,8 @@ public final class HostName implements Host {
         Octets.checkRange(text, from, to);
         Object source = Octets.source(text);
         if (judgeAny(source, from, to, null) != (idn ? IDN : LDH)) {
-            throw new IllegalArgumentException(Quote.of(Octets.string(source, from, to)) + " is not a host "
-                    + "name " + (idn ? "with" : "without") + " an internationalized label");
+            throw new IllegalArgumentException("the text is not a host name " + (idn ? "with" : "without")
+                + " an internationalized label");
         }
         return build(source, from, to, idn);
     }
@@ -195,8 +194,8 @@ public final class HostName implements Host {
                     + "than a host name -- write the characters themselves");
         }
         if (Octets.at(text, to - 1) == '.') {
-            return refuse(Reason.TRAILING_DOT, to - 1, words, words == null ? null : "ends with a dot, and a host "
-                    + "name carries no trailing dot -- write " + Quote.of(Octets.string(text, from, to - 1)));
+            return refuse(Reason.TRAILING_DOT, to - 1, words, "ends with a dot, and a host name carries no trailing "
+                    + "dot -- write it without the dot");
         }
         boolean idn = false;
         boolean rightToLeft = false;
@@ -204,8 +203,10 @@ public final class HostName implements Host {
         int start = from;
         int lastStart;
         int lastFirst;
+        int number = 0;
         while (true) {
             lastStart = start;
+            number++;
             int dot = indexOf(text, '.', start, to);
             int end = dot < 0 ? to : dot;
             if (end == start) {
@@ -213,8 +214,7 @@ public final class HostName implements Host {
                         + "leading dot");
             }
             if (tooLongBySize(text, start, end)) {
-                return refuse(Reason.LABEL_TOO_LONG, start, words, words == null ? null
-                        : tooLong(Octets.string(text, start, end)));
+                return refuse(Reason.LABEL_TOO_LONG, start, words, words == null ? null : tooLong(number));
             }
             int labelOctets;
             if (Octets.isAscii(text, start, end) && !isALabel(text, start, end)) {
@@ -222,9 +222,8 @@ public final class HostName implements Host {
                 if (problem != LDH) {
                     Reason reason = REASONS[reason(problem)];
                     int index = start + index(problem);
-                    return refuse(reason, index, words, words == null ? null : "has the label "
-                            + Quote.of(Octets.string(text, start, end)) + ", which "
-                            + ldhPredicate(reason, Octets.at(text, index)));
+                    return refuse(reason, index, words, words == null ? null : "has label " + number + ", which "
+                            + ldhPredicate(reason));
                 }
                 labelOctets = end - start;
                 lastFirst = Octets.at(text, start);
@@ -235,33 +234,31 @@ public final class HostName implements Host {
                 if (isAscii(label)) {
                     uLabel = Punycode.decode(label.substring(4));
                     if (uLabel == null || isAscii(uLabel)) {
-                        return refuse(Reason.NOT_AN_A_LABEL, start, words, words == null ? null : "has the label "
-                                + Quote.of(written) + ", which begins 'xn--' and is not an A-label: its rest does "
-                                + "not decode to an internationalized label");
+                        return refuse(Reason.NOT_AN_A_LABEL, start, words, words == null ? null : "has label " + number
+                                + ", which begins 'xn--' and is not an A-label: its rest does not decode to an "
+                                + "internationalized label");
                     }
                     Problem problem = uLabelProblem(uLabel);
                     if (problem != null) {
-                        return refuse(problem.reason, start, words, words == null ? null : "has the A-label "
-                                + Quote.of(written) + ", whose U-label " + Quote.of(uLabel) + " "
-                                + problem.predicate, problem.idnaViolation, false);
+                        return refuse(problem.reason, start, words, words == null ? null : "has label " + number
+                                + ", an A-label whose U-label " + problem.predicate, problem.idnaViolation);
                     }
                     String reencoded = Punycode.encode(uLabel);
                     if (reencoded == null || !reencoded.equals(label.substring(4))) {
-                        return refuse(Reason.NOT_AN_A_LABEL, start, words, words == null ? null : "has the label "
-                                + Quote.of(written) + ", which is not the A-label of its own U-label "
-                                + Quote.of(uLabel));
+                        return refuse(Reason.NOT_AN_A_LABEL, start, words, words == null ? null : "has label " + number
+                                + ", which is not the A-label of its own U-label");
                     }
                     labelOctets = label.length();
                 } else {
                     Problem problem = uLabelProblem(label);
                     if (problem != null) {
                         return refuse(problem.reason, start + problem.offset, words, words == null ? null
-                                : "has the label " + Quote.of(written) + ", which " + problem.predicate,
-                                problem.idnaViolation, true);
+                                : "has label " + number + ", which " + problem.predicate,
+                                problem.idnaViolation);
                     }
                     String encoded = Punycode.encode(label);
                     if (encoded == null) {
-                        return refuse(Reason.LABEL_TOO_LONG, start, words, words == null ? null : tooLong(written));
+                        return refuse(Reason.LABEL_TOO_LONG, start, words, words == null ? null : tooLong(number));
                     }
                     uLabel = label;
                     labelOctets = 4 + encoded.length();
@@ -271,9 +268,8 @@ public final class HostName implements Host {
                 lastFirst = uLabel.codePointAt(0);
             }
             if (labelOctets > 63) {
-                return refuse(Reason.LABEL_TOO_LONG, start, words, words == null ? null : "has the label "
-                        + Quote.of(Octets.string(text, start, end)) + ", which is " + labelOctets + " octets as "
-                        + "an A-label, and a label is at most 63");
+                return refuse(Reason.LABEL_TOO_LONG, start, words, words == null ? null : "has label " + number
+                        + ", which is " + labelOctets + " octets as an A-label, and a label is at most 63");
             }
             nameOctets += labelOctets + 1;
             if (dot < 0) {
@@ -305,7 +301,7 @@ public final class HostName implements Host {
      */
     private static long bidi(Object text, int from, int to, HostJudgement[] words) {
         int start = from;
-        while (true) {
+        for (int number = 1; ; number++) {
             int dot = indexOf(text, '.', start, to);
             String label = asciiLowercase(Octets.string(text, start, dot < 0 ? to : dot));
             if (label.startsWith("xn--")) {
@@ -314,8 +310,7 @@ public final class HostName implements Host {
             Idna.Violation violation = Idna.bidiViolation(label).orElse(null);
             if (violation != null) {
                 return refuse(Reason.BIDI_RULE, start, words, words == null ? null : "holds right-to-left text, and "
-                        + "its label " + Quote.of(label) + " breaks the Bidi rule: " + violation.message(),
-                        violation, false);
+                        + "its label " + number + " breaks the Bidi rule: " + violation.message(), violation);
             }
             if (dot < 0) {
                 return LDH;
@@ -325,13 +320,13 @@ public final class HostName implements Host {
     }
 
     private static long refuse(Reason reason, int index, HostJudgement[] words, String detail) {
-        return refuse(reason, index, words, detail, null, false);
+        return refuse(reason, index, words, detail, null);
     }
 
     private static long refuse(Reason reason, int index, HostJudgement[] words, String detail,
-            Idna.Violation idnaViolation, boolean suggestsFix) {
+            Idna.Violation idnaViolation) {
         if (words != null) {
-            words[0] = new HostJudgement(reason, index, detail, idnaViolation, suggestsFix);
+            words[0] = new HostJudgement(reason, index, detail, idnaViolation);
         }
         return refusal(reason, index);
     }
@@ -413,8 +408,8 @@ public final class HostName implements Host {
                 || CodePoints.isLongerThan(label, start, end, 59) && !Octets.isAscii(text, start, end);
     }
 
-    private static String tooLong(String label) {
-        return "has the label " + Quote.of(label) + ", and a label is at most 63 octets as an A-label";
+    private static String tooLong(int number) {
+        return "has label " + number + ", which is more than 63 octets as an A-label, and a label is at most 63";
     }
 
     /** Whether an ASCII label begins {@code xn--} in any case, and so is judged as an A-label. */
@@ -519,12 +514,11 @@ public final class HostName implements Host {
         return LDH;
     }
 
-    /** What {@link #ldhProblem}'s refusal says of the label, {@code c} the character its index names. */
-    private static String ldhPredicate(Reason reason, char c) {
+    /** What {@link #ldhProblem}'s refusal says of the label. */
+    private static String ldhPredicate(Reason reason) {
         return switch (reason) {
-            case LABEL_CHARACTER -> c == '_'
-                    ? "holds '_', a DNS name character and not a host name one: a label is letters, digits and hyphens"
-                    : "holds " + Quote.of(String.valueOf(c)) + ", and a label is letters, digits and hyphens";
+            case LABEL_CHARACTER -> "holds a character other than a letter, a digit and a hyphen, which a label is "
+                    + "made of";
             case LABEL_HYPHEN -> "begins or ends with a hyphen";
             case RESERVED_HYPHENS -> "has hyphens in its third and fourth places, which are reserved for A-labels "
                     + "(RFC 5890 §2.3.1)";
@@ -556,24 +550,18 @@ public final class HostName implements Host {
         if (violation == null) {
             return null;
         }
-        int cp = violation.codePoint();
+        int cp = label.codePointAt(violation.index());
         String predicate = switch (violation.rule()) {
-            case CHARACTER_OUT_OF_CONTEXT ->
-                    "holds " + CodePoints.name(cp) + " where RFC 5892's contextual rule for it does not hold";
-            case UNASSIGNED_CHARACTER -> "holds " + CodePoints.name(cp) + ", which is not assigned in Unicode "
-                    + Unicode.runtime().version() + ", this processor's version";
+            case CHARACTER_OUT_OF_CONTEXT -> "holds a character where RFC 5892's contextual rule for it does not hold";
+            case UNASSIGNED_CHARACTER -> "holds a character not assigned in Unicode " + Unicode.runtime().version()
+                    + ", this processor's version";
             case DISALLOWED_CHARACTER -> !Character.toString(cp).toLowerCase(Locale.ROOT).equals(Character.toString(cp))
-                    ? "holds the uppercase " + CodePoints.name(cp) + ", and a host name has no uppercase beyond ASCII"
-                    : "holds " + CodePoints.name(cp) + ", which IDNA2008 does not permit in a host name (RFC 5892)";
+                    ? "holds an uppercase character, and a host name has no uppercase beyond ASCII -- write it in "
+                            + "lowercase"
+                    : "holds a character IDNA2008 does not permit in a host name (RFC 5892)";
             default -> throw new IllegalStateException("a character violation with the rule " + violation.rule());
         };
         return new Problem(Reason.CHARACTER_NOT_PERMITTED, violation.index(), predicate, violation);
-    }
-
-    /** The lowercase, NFC spelling of {@code text} as a fix to name, where that would be a host name. */
-    static String suggestion(String text) {
-        String fixed = Unicode.nfc(text.toLowerCase(Locale.ROOT));
-        return !fixed.equals(text) && judge(fixed, 0, fixed.length(), null) < 0 ? " -- write " + Quote.of(fixed) : "";
     }
 
     /** The first index of {@code c} in {@code [from, to)}, or -1. */

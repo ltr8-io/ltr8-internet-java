@@ -57,15 +57,15 @@ public final class Idna {
      * Why a check refused a label: the rule it broke, and where. {@link #characterViolation} and
      * {@link #bidiViolation} return one for a label they refuse.
      *
-     * <p>{@code rule}, {@code index} and {@code codePoint} are the contract a caller routes on; {@code message} is not.
+     * <p>{@code rule} and {@code index} are the contract a caller routes on; {@code message} is not. It holds nothing
+     * of the label: the character refused is the label's at {@code index}.
      *
-     * @param rule      the rule broken
-     * @param index     the {@code String} (UTF-16) index of the offending character in the label judged, or -1 where
-     *                  the refusal has no place
-     * @param codePoint the offending code point, or -1 where the refusal has none
-     * @param message   the refusal in English, for a person: its words may change, and it is not a format to parse
+     * @param rule    the rule broken
+     * @param index   the {@code String} (UTF-16) index of the offending character in the label judged, or -1 where
+     *                the refusal has no place
+     * @param message the refusal in English, for a person: its words may change, and it is not a format to parse
      */
-    public record Violation(Rule rule, int index, int codePoint, String message) {
+    public record Violation(Rule rule, int index, String message) {
 
         public Violation {
             Objects.requireNonNull(rule, "rule");

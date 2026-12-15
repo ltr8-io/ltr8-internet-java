@@ -43,7 +43,7 @@ class MailboxParseAllocationTest {
     private static final byte[] BYTES = TEXT.getBytes(java.nio.charset.StandardCharsets.US_ASCII);
     private static final MailboxParser DOT_ATOM = Mailbox.parser().allowDotAtomDomain(true).build();
     private static final MailboxReader<Object> READER = MailboxParser.SMTP.reader((text, from, to, at) -> Boolean.TRUE,
-            (text, from, to, reason, index) -> Boolean.FALSE);
+            SyntaxRefusals.mailbox((text, from, to, reason, index) -> Boolean.FALSE));
 
     @BeforeAll
     static void measurable() {
@@ -83,7 +83,7 @@ class MailboxParseAllocationTest {
         ledger.none("Mailbox.isValid ranged", () -> sink = Mailbox.isValid(IN_BUFFER, FROM, TO));
         ledger.none("Mailbox.isValid StringBuilder", () -> sink = Mailbox.isValid(BUILDER));
         ledger.throwsExactly("Mailbox.parse refused \"" + REFUSED + "\"", MailboxSyntaxException.class,
-                () -> sink = Mailbox.parse(REFUSED), 3120);
+                () -> sink = Mailbox.parse(REFUSED), 2944);
         ledger.none("Mailbox.tryParse refused", () -> sink = Mailbox.tryParse(REFUSED));
         ledger.none("Mailbox.isValid refused", () -> sink = Mailbox.isValid(REFUSED));
         ledger.none("Mailbox.isValid refused StringBuilder", () -> sink = Mailbox.isValid(REFUSED_BUILDER));

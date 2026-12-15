@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.ltr8.internet.Iri.Grammar;
 import io.ltr8.internet.IriSyntaxException.Reason;
-import io.ltr8.unicode.units.Quote;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -42,8 +41,7 @@ class IriRefusalTest {
                     () -> Iri.parse(refusal.text(), refusal.grammar()));
             assertEquals(List.of(refusal.reason(), refusal.index()), List.of(thrown.reason(), thrown.index()),
                     refusal.text());
-            assertEquals(refusal.text(), thrown.text());
-            assertEquals(Quote.of(refusal.text()) + " " + thrown.detail(), thrown.getMessage());
+            assertEquals("the text " + thrown.detail(), thrown.getMessage());
         }));
     }
 

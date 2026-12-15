@@ -1,7 +1,5 @@
 package io.ltr8.internet;
 
-import io.ltr8.unicode.units.Quote;
-
 /**
  * Thrown when a {@link UriTemplate} cannot be expanded with the values given: the whole expansion is refused, and no
  * part of it is returned. {@link #reason()} and {@link #index()} say what was wrong and where in the template, and are
@@ -30,8 +28,8 @@ public final class UriTemplateExpansionException extends IllegalArgumentExceptio
     private final Reason reason;
     private final int index;
 
-    UriTemplateExpansionException(Reason reason, int index, String template, String variable) {
-        super(Quote.of(template) + " cannot expand " + Quote.of(variable) + " at index " + index + ": "
+    UriTemplateExpansionException(Reason reason, int index) {
+        super("the template cannot expand the variable at index " + index + ": "
                 + switch (reason) {
                     case PREFIX_OF_COMPOSITE -> "its value is a list or an associative array, and a prefix applies "
                             + "to a string alone (RFC 6570 §2.4.1)";

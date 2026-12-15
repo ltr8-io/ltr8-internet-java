@@ -22,8 +22,8 @@ class LabelLengthTest {
         assertTrue(HostName.tryParse(text).isEmpty());
         if (!text.contains("\uD83D") || text.contains("\uDE00")) {
             byte[] octets = text.getBytes(StandardCharsets.UTF_8);
-            HostNameRefusal<String> own = (of, from, to, reason, index) -> reason + " "
-                    + new String(octets, 0, index, StandardCharsets.UTF_8).length();
+            HostNameRefusal<String> own = SyntaxRefusals.hostName((of, from, to, reason, index) -> reason + " "
+                    + new String(octets, 0, index, StandardCharsets.UTF_8).length());
             assertEquals(refused, HostNameParser.ANY.parse(octets, 0, octets.length, (of, from, to, idn) -> "read", own));
         }
         return refused;
@@ -74,8 +74,8 @@ class LabelLengthTest {
 
     @Test
     void theRefusalSaysWhatALabelMayBe() {
-        assertEquals("\"" + "a".repeat(40) + "...\" has the label \"" + "a".repeat(40)
-                + "...\", and a label is at most 63 octets as an A-label",
+        assertEquals("the text has label 1, which is more than 63 octets as an A-label, and a label is at most 63, "
+                + "refused at index 0",
                 assertThrows(HostSyntaxException.class, () -> HostName.parse("a".repeat(64))).getMessage());
     }
 

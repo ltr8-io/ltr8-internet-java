@@ -3,7 +3,6 @@ package io.ltr8.internet;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -92,7 +91,6 @@ class IriFromJavaUriTest {
             IriConversionException refused = assertThrows(IriConversionException.class,
                     () -> Iri.fromJavaUri(uri, grammar), context);
             assertEquals(expected, refused.getCause().reason(), context);
-            assertSame(uri, refused.javaUri(), context);
             assertEquals(grammar, refused.grammar(), context);
             assertTrue(Iri.tryFromJavaUri(uri, grammar).isEmpty(), context);
         }
@@ -114,11 +112,11 @@ class IriFromJavaUriTest {
     }
 
     @Test
-    void theRefusalNamesTheUriAndTheGrammar() {
+    void theRefusalNamesTheGrammarAndTheIndex() {
         IriConversionException refused = assertThrows(IriConversionException.class,
                 () -> Iri.fromJavaUri(URI.create("http://example.com/\u00E9"), Iri.Grammar.URI));
-        assertEquals("\"http://example.com/\u00E9\" is not a URI (RFC 3986): it has U+00E9 at index 19, beyond the "
-                + "US-ASCII of a URI (RFC 3986 \u00A72)", refused.getMessage());
+        assertEquals("the java.net.URI is not a URI (RFC 3986): it has a character beyond US-ASCII at index 19, which "
+                + "a URI may not hold (RFC 3986 \u00A72)", refused.getMessage());
         assertEquals(19, refused.getCause().index());
     }
 

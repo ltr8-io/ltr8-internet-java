@@ -1,6 +1,5 @@
 package io.ltr8.internet;
 
-import io.ltr8.unicode.units.Quote;
 import java.util.Optional;
 
 /**
@@ -128,7 +127,6 @@ public final class HostSyntaxException extends IllegalArgumentException {
 
     private final Reason reason;
     private final int index;
-    private final String text;
     private final String detail;
     private final transient Idna.Violation idnaViolation;
 
@@ -142,16 +140,13 @@ public final class HostSyntaxException extends IllegalArgumentException {
      * @throws NullPointerException if {@code text} or {@code reason} is null
      */
     public static String detail(CharSequence text, int from, int to, Reason reason, int index) {
-        Object source = Octets.source(text);
-        return judgement(source, from, to, reason, index).detail(Octets.string(source, from, to));
+        return judgement(Octets.source(text), from, to, reason, index).detail();
     }
 
     /** The exception a parse throws for the refusal of {@code text} over {@code [from, to)}. */
     static HostSyntaxException of(CharSequence text, int from, int to, Reason reason, int index) {
-        Object source = Octets.source(text);
-        HostJudgement judgement = judgement(source, from, to, reason, index);
-        String written = Octets.string(source, from, to);
-        return new HostSyntaxException(reason, index, judgement.detail(written), judgement.idnaViolation(), written);
+        HostJudgement judgement = judgement(Octets.source(text), from, to, reason, index);
+        return new HostSyntaxException(reason, index, judgement.detail(), judgement.idnaViolation());
     }
 
     /** The refusal worded, by the judgement that makes it: {@link Host}'s for its own reasons, else the name's. */
@@ -165,17 +160,15 @@ public final class HostSyntaxException extends IllegalArgumentException {
             judgement = HostName.judgeAny(source, from, to, words) >= 0 ? words[0] : null;
         }
         if (judgement == null || judgement.reason() != reason || judgement.index() != index) {
-            throw new IllegalArgumentException(Quote.of(Octets.string(source, from, to)) + " is not "
-                    + "refused as " + reason + " at index " + index);
+            throw new IllegalArgumentException("the text is not refused as " + reason + " at index " + index);
         }
         return judgement;
     }
 
-    HostSyntaxException(Reason reason, int index, String detail, Idna.Violation idnaViolation, String text) {
-        super(Quote.of(text) + " " + detail);
+    private HostSyntaxException(Reason reason, int index, String detail, Idna.Violation idnaViolation) {
+        super("the text " + detail + (index < 0 ? "" : ", refused at index " + index));
         this.reason = reason;
         this.index = index;
-        this.text = text;
         this.detail = detail;
         this.idnaViolation = idnaViolation;
     }
@@ -190,15 +183,11 @@ public final class HostSyntaxException extends IllegalArgumentException {
         return index;
     }
 
-    /** The text that failed to parse. */
-    public String text() {
-        return text;
-    }
-
     /**
-     * What is wrong, for a person, as a predicate on the text that names the label and, where there is one, what to
-     * write instead: {@code ends with a dot, and a host name carries no trailing dot -- write "example.com"}. Its
-     * words may change; it is not the contract and not a format to parse.
+     * What is wrong, for a person, as a predicate on the text that holds nothing of it, naming a label by its number
+     * from 1 and, where there is one, what to write instead: {@code ends with a dot, and a host name carries no
+     * trailing dot -- write it without the dot}. Its words may change; it is not the contract and not a format to
+     * parse.
      */
     public String detail() {
         return detail;

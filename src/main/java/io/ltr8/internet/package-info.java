@@ -40,6 +40,10 @@
  * options by a constraint exception, another type, naming the option. Each throwing parse has forms that do not
  * throw, which build no exception to answer.
  *
+ * <p>A refusal holds nothing of the text, and is safe to log: its message states the reason, the index and a length
+ * or limit, and neither it, an accessor nor a cause holds a character of the text or a value read from it. A caller
+ * that would show the text quotes it itself, with {@code io.ltr8.unicode.units.Quote}.
+ *
  * <h2>URIs and IRIs</h2>
  *
  * <p>{@link io.ltr8.internet.Iri#parse} decides whether text is an RFC 3986 URI-reference or an RFC 3987 IRI-reference and

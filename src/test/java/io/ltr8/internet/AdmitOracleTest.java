@@ -3,7 +3,6 @@ package io.ltr8.internet;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.fail;
 
-import java.net.InetAddress;
 import java.nio.CharBuffer;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
@@ -252,7 +251,7 @@ class AdmitOracleTest {
         }
         assertEquals(expected.startsWith("value"), isValid.apply(buffer, from, to), where);
         if (from == 0 && to == buffer.length()) {
-            assertEquals(expected, throwing.apply(buffer), where);
+            assertEquals(thrown(expected), throwing.apply(buffer), where);
         }
         for (Charset charset : List.of(StandardCharsets.UTF_8, StandardCharsets.ISO_8859_1)) {
             if (!charset.newEncoder().canEncode(buffer)) {
@@ -270,6 +269,11 @@ class AdmitOracleTest {
     }
 
     record Ranged(String text, int from, int to) {
+    }
+
+    /** An outcome as the exception tells it, which holds a constraint and not the value it refused. */
+    private static String thrown(String outcome) {
+        return outcome.startsWith("constraint") ? outcome.substring(0, outcome.indexOf(' ', 11)) : outcome;
     }
 
     /** A syntax refusal's index as the octets count it: the characters before it, encoded. */
@@ -292,13 +296,9 @@ class AdmitOracleTest {
         } catch (MacAddressSyntaxException e) {
             return "syntax " + e.reason() + " at " + e.index();
         } catch (InternetAddressConstraintException e) {
-            byte[] octets = e.address().getAddress();
-            return "constraint " + e.constraint() + " " + (octets.length == 4 ? "" + (int) Networks.low(octets)
-                    : Networks.high(octets) + " " + Networks.low(octets));
+            return "constraint " + e.constraint();
         } catch (CidrConstraintException e) {
-            byte[] octets = e.network().prefix();
-            return "constraint " + e.constraint() + " " + (octets.length == 4 ? "" + (int) Networks.low(octets)
-                    : Networks.high(octets) + " " + Networks.low(octets)) + " " + e.network().prefixLength();
+            return "constraint " + e.constraint();
         }
     }
 

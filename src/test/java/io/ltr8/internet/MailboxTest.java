@@ -167,11 +167,11 @@ class MailboxTest {
     }
 
     @Test
-    void aRefusalNamesTheTextAndTheIndex() {
+    void aRefusalStatesTheReasonAndTheIndex() {
         MailboxSyntaxException thrown = assertThrows(MailboxSyntaxException.class,
                 () -> Mailbox.parse("[a..b@c]", 1, 7));
-        assertEquals("not a mailbox: expected an atom at index 3 in \"a..b@c\"", thrown.getMessage());
-        assertEquals("not a mailbox: expected a local part of at most 64 octets in \"" + "a".repeat(40) + "...\"",
+        assertEquals("not a mailbox: expected an atom at index 3", thrown.getMessage());
+        assertEquals("not a mailbox: expected a local part of at most 64 octets",
                 assertThrows(MailboxSyntaxException.class, () -> Mailbox.parse("a".repeat(65) + "@b")).getMessage());
     }
 
@@ -230,7 +230,8 @@ class MailboxTest {
         refuses(INTERNATIONALIZED, "\uD83D\uDE00@\uD842\uDFB7.a_b", Reason.DOMAIN, 7);
         byte[] octets = "\uD83D\uDE00@\uD842\uDFB7.a_b".getBytes(StandardCharsets.UTF_8);
         assertEquals(List.of(Reason.DOMAIN, 11), INTERNATIONALIZED.parse(octets, 0, octets.length,
-                (t, from, to, at) -> List.of(), (t, from, to, reason, index) -> List.of(reason, index)));
+                (t, from, to, at) -> List.of(),
+                SyntaxRefusals.mailbox((t, from, to, reason, index) -> List.of(reason, index))));
         byte[] admitted = "\uD83D\uDE00@b".getBytes(StandardCharsets.UTF_8);
         Mailbox mailbox = INTERNATIONALIZED.parse(admitted, 0, admitted.length, Mailbox.value(),
                 MailboxRefusal.throwing());
@@ -253,16 +254,17 @@ class MailboxTest {
         assertEquals("\u7528\u6237", mailbox.localPart());
         assertEquals("\u4F8B\u3048.\u30C6\u30B9\u30C8", mailbox.domain());
         assertEquals(7, (int) INTERNATIONALIZED.parse(text, 1, text.length - 1, (t, from, to, at) -> at,
-                (t, from, to, reason, index) -> -1));
+                SyntaxRefusals.mailbox((t, from, to, reason, index) -> -1)));
         assertEquals(List.of(Reason.CHARACTER, 1), MailboxParser.SMTP.parse(text, 1, text.length - 1,
-                (t, from, to, at) -> List.of(), (t, from, to, reason, index) -> List.of(reason, index)));
+                (t, from, to, at) -> List.of(),
+                SyntaxRefusals.mailbox((t, from, to, reason, index) -> List.of(reason, index))));
         byte[] illFormed = {'a', (byte) 0xC0, (byte) 0x80, '@', 'b'};
         assertEquals(List.of(Reason.CHARACTER, 1), BOTH.parse(illFormed, 0, illFormed.length,
-                (t, from, to, at) -> List.of(), (t, from, to, reason, index) -> List.of(reason, index)));
+                (t, from, to, at) -> List.of(),
+                SyntaxRefusals.mailbox((t, from, to, reason, index) -> List.of(reason, index))));
         MailboxSyntaxException thrown = assertThrows(MailboxSyntaxException.class, () -> MailboxParser.SMTP.parse(
                 text, 1, text.length - 1, Mailbox.value(), MailboxRefusal.throwing()));
-        assertTrue(thrown.getMessage().endsWith("at index 1 in \"\u7528\u6237@\u4F8B\u3048.\u30C6\u30B9\u30C8\""),
-                thrown.getMessage());
+        assertEquals("not a mailbox: expected an atext character, '.' or '@' at index 1", thrown.getMessage());
     }
 
     @Test

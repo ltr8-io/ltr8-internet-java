@@ -63,10 +63,10 @@ class NameAndReferenceParserTest {
     }
 
     @Test
-    void aHostNameConstraintCarriesTheNameRefused() {
+    void aHostNameConstraintIsTheViolationOfTheNameRefused() {
         HostNameConstraintException thrown = assertThrows(HostNameConstraintException.class,
                 () -> ASCII_NAMES.parse("xn--bcher-kva.example"));
-        assertEquals(HostName.parse("b\u00FCcher.example"), thrown.hostName());
+        assertEquals(HostNameConstraintException.Constraint.ALLOW_IDN, thrown.constraint());
         assertEquals(Optional.of(HostNameConstraintException.Constraint.ALLOW_IDN),
                 ASCII_NAMES.violation(HostName.parse("b\u00FCcher.example")));
         assertEquals(Optional.empty(), ASCII_NAMES.violation(HostName.parse("example.com")));
@@ -101,10 +101,10 @@ class NameAndReferenceParserTest {
     }
 
     @Test
-    void aReferenceConstraintCarriesTheReferenceRefused() {
+    void aReferenceConstraintIsTheViolationOfTheReferenceRefused() {
         IriConstraintException thrown = assertThrows(IriConstraintException.class,
                 () -> WEB.parse("ftp://example.com/"));
-        assertEquals(Iri.parse("ftp://example.com/", Iri.Grammar.URI), thrown.iri().orElseThrow());
+        assertEquals(IriConstraintException.Constraint.SCHEMES, thrown.constraint());
         assertEquals(Optional.of(IriConstraintException.Constraint.ALLOW_RELATIVE),
                 WEB.violation(Iri.parse("foo", Iri.Grammar.URI)));
         assertEquals(Optional.empty(), WEB.violation(Iri.parse("http://h/", Iri.Grammar.URI)));

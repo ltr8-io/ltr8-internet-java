@@ -64,7 +64,8 @@ class ReservedHyphensTest {
     @ParameterizedTest
     @MethodSource("rows")
     void aHostName(Row row) {
-        HostNameRefusal<Object> refusal = (text, from, to, reason, index) -> List.of(reason, index);
+        HostNameRefusal<Object> refusal = SyntaxRefusals.hostName((text, from, to, reason, index) -> List.of(reason,
+                index));
         each(row, Reason.RESERVED_HYPHENS, "", "", (text, octets, from, to) -> text != null
                 ? HostNameParser.ANY.parse(text, from, to, ReservedHyphensTest::ascii, refusal)
                 : HostNameParser.ANY.parse(octets, from, to, ReservedHyphensTest::ascii, refusal));
@@ -98,7 +99,8 @@ class ReservedHyphensTest {
                 return "IPv6";
             }
         };
-        HostPortRefusal<Object> refusal = (text, from, to, reason, index) -> List.of(reason, index);
+        HostPortRefusal<Object> refusal = SyntaxRefusals.hostPort((text, from, to, reason, index) -> List.of(reason,
+                index));
         each(row, HostPortSyntaxException.Reason.HOST, "", ":80", (text, octets, from, to) -> text != null
                 ? HostPortParser.ANY.parse(text, from, to, value, refusal)
                 : HostPortParser.ANY.parse(octets, from, to, value, refusal));
@@ -108,7 +110,8 @@ class ReservedHyphensTest {
     @MethodSource("rows")
     void anInternationalizedMailbox(Row row) {
         MailboxValue<Object> value = (text, from, to, at) -> ascii(text, at + 1, to, true);
-        MailboxRefusal<Object> refusal = (text, from, to, reason, index) -> List.of(reason, index);
+        MailboxRefusal<Object> refusal = SyntaxRefusals.mailbox((text, from, to, reason, index) -> List.of(reason,
+                index));
         each(row, MailboxSyntaxException.Reason.DOMAIN, "a@", "", (text, octets, from, to) -> text != null
                 ? INTERNATIONALIZED.parse(text, from, to, value, refusal)
                 : INTERNATIONALIZED.parse(octets, from, to, value, refusal));
@@ -124,8 +127,8 @@ class ReservedHyphensTest {
                 (HostSyntaxException) assertThrows(HostPortSyntaxException.class, () -> HostPort.parse(name + ":80"))
                         .getCause())) {
             assertEquals(List.of(Reason.RESERVED_HYPHENS, 3), List.of(thrown.reason(), thrown.index()));
-            assertEquals("has the label \"𠮷a--b\", which has hyphens in its third and fourth places "
-                    + "(RFC 5891 §4.2.3.1)", thrown.detail());
+            assertEquals("has label 1, which has hyphens in its third and fourth places (RFC 5891 §4.2.3.1)",
+                    thrown.detail());
         }
     }
 

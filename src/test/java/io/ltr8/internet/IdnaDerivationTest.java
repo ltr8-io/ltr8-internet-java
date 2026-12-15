@@ -195,21 +195,21 @@ class IdnaDerivationTest {
 
     @Test
     void theFirstCodePointNotPermittedIsTheCharacterViolation() {
-        assertViolation(Violation.Rule.DISALLOWED_CHARACTER, 4, 'B', Idna.characterViolation("abc-Bx\u00B7"));
-        assertViolation(Violation.Rule.DISALLOWED_CHARACTER, 1, 0x00DC, Idna.characterViolation("b\u00DCcher"));
-        assertViolation(Violation.Rule.UNASSIGNED_CHARACTER, 1, 0x0378, Idna.characterViolation("a\u0378b"));
-        assertViolation(Violation.Rule.CHARACTER_OUT_OF_CONTEXT, 1, 0x00B7, Idna.characterViolation("a\u00B7l"));
-        assertViolation(Violation.Rule.CHARACTER_OUT_OF_CONTEXT, 2, 0x200C, Idna.characterViolation("ab\u200Cc"));
-        assertViolation(Violation.Rule.DISALLOWED_CHARACTER, 1, 0x1F600,
-                Idna.characterViolation("a\uD83D\uDE00"));
-        assertViolation(Violation.Rule.DISALLOWED_CHARACTER, 2, 0x00DC,
-                Idna.characterViolation("\uD842\uDFB7\u00DC"));
+        assertViolation(Violation.Rule.DISALLOWED_CHARACTER, 4, 'B', "abc-Bx\u00B7");
+        assertViolation(Violation.Rule.DISALLOWED_CHARACTER, 1, 0x00DC, "b\u00DCcher");
+        assertViolation(Violation.Rule.UNASSIGNED_CHARACTER, 1, 0x0378, "a\u0378b");
+        assertViolation(Violation.Rule.CHARACTER_OUT_OF_CONTEXT, 1, 0x00B7, "a\u00B7l");
+        assertViolation(Violation.Rule.CHARACTER_OUT_OF_CONTEXT, 2, 0x200C, "ab\u200Cc");
+        assertViolation(Violation.Rule.DISALLOWED_CHARACTER, 1, 0x1F600, "a\uD83D\uDE00");
+        assertViolation(Violation.Rule.DISALLOWED_CHARACTER, 2, 0x00DC, "\uD842\uDFB7\u00DC");
     }
 
-    private static void assertViolation(Violation.Rule rule, int index, int codePoint, Optional<Violation> found) {
-        Violation violation = found.orElseThrow();
-        assertEquals(List.of(rule, index, codePoint),
-                List.of(violation.rule(), violation.index(), violation.codePoint()), violation.message());
-        assertTrue(violation.message().contains("U+%04X".formatted(codePoint)), violation.message());
+    /** The violation names the code point by its index alone, and its message holds nothing of the label. */
+    private static void assertViolation(Violation.Rule rule, int index, int codePoint, String label) {
+        Violation violation = Idna.characterViolation(label).orElseThrow();
+        assertEquals(List.of(rule, index, codePoint), List.of(violation.rule(), violation.index(),
+                label.codePointAt(violation.index())), violation.message());
+        assertFalse(violation.message().contains("U+"), violation.message());
+        assertFalse(violation.message().contains(Character.toString(codePoint)), violation.message());
     }
 }

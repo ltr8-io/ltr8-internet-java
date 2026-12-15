@@ -29,7 +29,7 @@ class MailboxCharSequenceTest {
 
         Outcome shifted(int by) {
             return reason == null ? this : new Outcome(null, reason, index + by,
-                    message.replace(" at index " + index + " in ", " at index " + (index + by) + " in "));
+                    message.replace(" at index " + index, " at index " + (index + by)));
         }
     }
 

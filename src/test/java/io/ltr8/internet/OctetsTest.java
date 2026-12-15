@@ -65,14 +65,14 @@ class OctetsTest {
             int to = illFormed.length + 1;
             assertEquals(List.of(MailboxSyntaxException.Reason.CHARACTER, 1), Mailbox.parser()
                     .allowInternationalized(true).build().parse(text, 0, text.length, (t, from, end, at) -> List.of(),
-                            (t, from, end, reason, index) -> List.of(reason, index)));
+                            SyntaxRefusals.mailbox((t, from, end, reason, index) -> List.of(reason, index))));
             assertEquals(List.of(IriSyntaxException.Reason.NOT_UCSCHAR, 1), IriReferenceParser.IRI_REFERENCE.parse(
                     text, 0, to, (t, from, end, schemeEnd, userinfoEnd, hostFrom, hostTo, kind, portAt, pathFrom,
                             queryAt, fragmentAt) -> List.of(),
-                    (t, from, end, reason, index) -> List.of(reason, index)));
+                    SyntaxRefusals.iri((t, from, end, reason, index) -> List.of(reason, index))));
             assertEquals(List.of(HostSyntaxException.Reason.CHARACTER_NOT_PERMITTED, 1), HostNameParser.ANY.parse(
                     text, 0, to, (t, from, end, idn) -> List.of(),
-                    (t, from, end, reason, index) -> List.of(reason, index)));
+                    SyntaxRefusals.hostName((t, from, end, reason, index) -> List.of(reason, index))));
         }
     }
 

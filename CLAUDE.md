@@ -9,15 +9,15 @@ derived property, RFC 5893's Bidi rule, RFC 3492's Punycode), `Host` (a host nam
 refuses the text. What narrows a format is an option of its configurable parser (`InternetAddressParser`,
 `CidrNetworkParser`, `HostNameParser`, `HostPortParser`, `IriReferenceParser`, `MailboxParser`, `UriTemplateParser`).
 
-Its runtime dependencies are of the ltr8 family alone: it may depend on another ltr8 library, and on nothing outside
-the family. It has two. ltr8-unicode-identifier (`io.ltr8:ltr8-unicode-identifier`, module
-`io.ltr8.unicode.identifier`) gives NFC, the Unicode properties the IDNA derivation reads and the runtime's Unicode
-version. ltr8-unicode-units 1.0.0 (`io.ltr8:ltr8-unicode-units`, module `io.ltr8.unicode.units`), from Maven Central,
-gives a text's length in code points and in UTF-8, the strict judging and stepping of UTF-8 and of UTF-16, a code point's
-`U+` name and the quotation of a refused text: those are that library's, and this one holds no copy of them. Where the
-JDK answers one of those questions alike and faster, ltr8-unicode-units takes the JDK's answer itself; this library
-does not go round it, but over a whole `String` it steps with the JDK's own `codePointAt`, which answers alike.
-ltr8-unicode-units has no question for the code point of UTF-8 octets at an index, so `Octets.codePoint` stays.
+Its runtime dependencies are of the ltr8 family alone: it may depend on another ltr8 library, and on nothing outside the
+family. It has two. ltr8-unicode-identifier (`io.ltr8:ltr8-unicode-identifier`, module `io.ltr8.unicode.identifier`)
+gives NFC, the Unicode properties the IDNA derivation reads and the runtime's Unicode version. ltr8-unicode-units 1.0.0
+(`io.ltr8:ltr8-unicode-units`, module `io.ltr8.unicode.units`), from Maven Central, gives a text's length in code points
+and in UTF-8 and the strict judging and stepping of UTF-8 and of UTF-16: those are that library's, and this one holds no
+copy of them. Where the JDK answers one of those questions alike and faster, ltr8-unicode-units takes the JDK's answer
+itself; this library does not go round it, but over a whole `String` it steps with the JDK's own `codePointAt`, which
+answers alike. ltr8-unicode-units has no question for the code point of UTF-8 octets at an index, so `Octets.codePoint`
+stays.
 
 `README.md` is the account a consumer reads. Outstanding work is the hub's issues, and this repository keeps no list
 of its own.
@@ -204,18 +204,20 @@ Each is easy to break silently; the test that holds it is named, or it says that
   `Iri.fromJavaUri` is the reverse: the `URI`'s `toString()` read under a grammar, refused as an
   `IriConversionException`, never percent-encoded, since `URI.equals` holds a character and its escaped octets apart
   and the round trip back through `toJavaUri` is to an equal `URI` (`IriFromJavaUriTest`).
-- **A refusal's message holds nothing of the text beyond its quotations**, each ltr8-unicode-units' `Quote.of`, 40
-  code points at most, octets as the text UTF-8 decodes them to (`Octets.quote`): the text read, and in a host's, a
-  reference's and a host and port's detail the label, character or fix it names. A message holds no message of the
-  JDK's: `java.net.URI`'s words are `JavaUriConversionException.reason()`, and not its message. A refusal's cause is
-  the library's own refusal or none, never the JDK's exception, which holds the text whole, and none has a suppressed
-  exception (`RefusedTextQuotingTest`, `HostPortAndUriTemplateQuotingTest`, `RefusalHoldsNothingOfTheTextTest`). A
-  reference's quotation masks what follows a userinfo's first `:` (RFC 3986 §3.2.1), found lexically by `Userinfo` so
-  that a refusal before it hides it too, and a detail at a character there names none (`UserinfoMaskingTest`).
+- **A refusal holds nothing of the text**: its message states the reason, the index and a length or a limit, a
+  host's, a reference's and a host and port's detail names a label by its number and a character by its index, and no
+  accessor answers the text, a value read from it or a character of it (`Idna.Violation` has no code point). A
+  message holds no message of the JDK's: `java.net.URI`'s words are `JavaUriConversionException.reason()`, and not
+  its message. A refusal's cause is the library's own refusal or none, never the JDK's exception, which holds the text
+  whole, and none has a suppressed exception (`RefusalHoldsNothingOfTheTextTest`, over every format and path). A
+  caller that would show the text quotes it itself, with ltr8-unicode-units' `Quote`.
+- Every refusal interface of more than one method has every method abstract and an `of(...)` taking one function per
+  method: a throwing default would throw where a caller's lambda meant to answer (`CallerFunctionsTest`,
+  `PublicSurfaceTest`).
 - Every format refuses one way, a `…SyntaxException` with a `reason()` code and an `index()` that every port of the
   library agrees on, and a value outside a parser's options is a `…ConstraintException`, another type. A host's and a
-  reference's exception also carry `detail()`, the sentence naming the label and the fix, which a caller may show and
-  which is not the contract. The non-throwing forms (`tryParse…`, `is…`, `isValid`, `violation`) never catch: every
+  reference's exception also carry `detail()`, the sentence naming what is wrong, which a caller may show and which is
+  not the contract. The non-throwing forms (`tryParse…`, `is…`, `isValid`, `violation`) never catch: every
   judgement answers a refusal as a packed `long` of reason and index, and only the throwing form builds an exception
   from it. A host's and a reference's sentence is built by reading the text again (`HostSyntaxException.detail`,
   `IriSyntaxException.detail`), since a refusal function is handed the reason and index alone; the judgement builds

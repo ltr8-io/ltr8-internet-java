@@ -185,11 +185,8 @@ class HubVectorsTest {
     private record Refused(String reason, int index) {
     }
 
-    /**
-     * A refusal by an option, thrown with the value refused or answered by the caller's own function without it. A text
-     * refused for its length has no value.
-     */
-    private record Constrained(String constraint, Object value) {
+    /** A refusal by an option, thrown or answered by the caller's own function, neither with the value refused. */
+    private record Constrained(String constraint) {
     }
 
     /**
@@ -337,6 +334,10 @@ class HubVectorsTest {
                 differences.add(test.name() + " answered " + !accepts);
             }
         }
+        if (read == null && c.refused() != null && c.refused().constraint() != null
+                && !c.refused().constraint().endsWith("_length")) {
+            read = unconstrained(c, text);
+        }
         if (read != null && reader.violation() != null) {
             Optional<String> broken = reader.violation().apply(read).map(Enum::name);
             String expected = c.refused() == null ? null : constant(c.refused().constraint());
@@ -369,12 +370,11 @@ class HubVectorsTest {
                 return null;
             }
         }
-        if (answered instanceof Constrained(String constraint, Object value)) {
+        if (answered instanceof Constrained(String constraint)) {
             if (c.refused() == null || !constraint.equals(constant(c.refused().constraint()))) {
                 differences.add(name + " refused the constraint " + constraint + ", expected " + answer(c));
             }
-            // The value a constraint refused is still read, for violation() to judge.
-            return value;
+            return null;
         }
         if (answered instanceof Refused(String reason, int at)) {
             Integer index = at < 0 ? null : read.codePoints().applyAsInt(at);
@@ -405,14 +405,32 @@ class HubVectorsTest {
             case IriSyntaxException x -> new Refused(x.reason().name(), x.index());
             case UriTemplateSyntaxException x -> new Refused(x.reason().name(), x.index());
             case HostPortSyntaxException x -> new Refused(x.reason().name(), x.index());
-            case InternetAddressConstraintException x -> new Constrained(x.constraint().name(), x.address());
-            case CidrConstraintException x -> new Constrained(x.constraint().name(), x.network());
-            case HostNameConstraintException x -> new Constrained(x.constraint().name(), x.hostName());
-            case IriConstraintException x -> new Constrained(x.constraint().name(), x.iri().orElse(null));
-            case UriTemplateConstraintException x -> new Constrained(x.constraint().name(),
-                    x.template().orElse(null));
-            case MailboxConstraintException x -> new Constrained(x.constraint().name(), null);
-            case HostPortConstraintException x -> new Constrained(x.constraint().name(), x.hostPort());
+            case InternetAddressConstraintException x -> new Constrained(x.constraint().name());
+            case CidrConstraintException x -> new Constrained(x.constraint().name());
+            case HostNameConstraintException x -> new Constrained(x.constraint().name());
+            case IriConstraintException x -> new Constrained(x.constraint().name());
+            case UriTemplateConstraintException x -> new Constrained(x.constraint().name());
+            case MailboxConstraintException x -> new Constrained(x.constraint().name());
+            case HostPortConstraintException x -> new Constrained(x.constraint().name());
+            default -> null;
+        };
+    }
+
+    /**
+     * The value a text refused by an option names, read with none, for {@code violation()} to judge: a refusal holds
+     * nothing of the text, and so not the value either.
+     */
+    private static Object unconstrained(Case c, String text) {
+        return switch (c.format()) {
+            case "ipv4" -> InternetAddress.parseIpv4(text);
+            case "ipv6" -> InternetAddress.parseIpv6(text);
+            case "cidr4", "cidr4-network" -> CidrNetworkParser.WELL_FORMED_IPV4.parse(text);
+            case "cidr6", "cidr6-network" -> CidrNetworkParser.WELL_FORMED_IPV6.parse(text);
+            case "host-name" -> HostName.parse(text);
+            case "uri-template" -> UriTemplate.parse(text);
+            case "host-port" -> HostPort.parse(text);
+            case "uri-reference" -> Iri.parse(text, Iri.Grammar.URI);
+            case "iri-reference" -> Iri.parse(text, Iri.Grammar.IRI);
             default -> null;
         };
     }
@@ -492,7 +510,7 @@ class HubVectorsTest {
         @Override
         public Object constraint(CharSequence text, int from, int to,
                 InternetAddressConstraintException.Constraint constraint, int address) {
-            return new Constrained(constraint.name(), null);
+            return new Constrained(constraint.name());
         }
     };
 
@@ -506,7 +524,7 @@ class HubVectorsTest {
         @Override
         public Object constraint(CharSequence text, int from, int to,
                 InternetAddressConstraintException.Constraint constraint, long high, long low) {
-            return new Constrained(constraint.name(), null);
+            return new Constrained(constraint.name());
         }
     };
 
@@ -603,7 +621,7 @@ class HubVectorsTest {
         @Override
         public Object constraint(CharSequence text, int from, int to, CidrConstraintException.Constraint constraint,
                 int address, int prefixLength) {
-            return new Constrained(constraint.name(), null);
+            return new Constrained(constraint.name());
         }
     };
 
@@ -616,7 +634,7 @@ class HubVectorsTest {
         @Override
         public Object constraint(CharSequence text, int from, int to, CidrConstraintException.Constraint constraint,
                 long high, long low, int prefixLength) {
-            return new Constrained(constraint.name(), null);
+            return new Constrained(constraint.name());
         }
     };
 
@@ -756,7 +774,7 @@ class HubVectorsTest {
         @Override
         public Object constraint(CharSequence text, int from, int to,
                 HostNameConstraintException.Constraint constraint) {
-            return new Constrained(constraint.name(), null);
+            return new Constrained(constraint.name());
         }
     };
 
@@ -825,7 +843,7 @@ class HubVectorsTest {
         @Override
         public Object length(CharSequence text, int from, int to, MailboxConstraintException.Constraint constraint,
                 int limit) {
-            return new Constrained(constraint.name(), null);
+            return new Constrained(constraint.name());
         }
     };
 
@@ -992,7 +1010,7 @@ class HubVectorsTest {
         @Override
         public Object constraint(CharSequence text, int from, int to,
                 HostPortConstraintException.Constraint constraint) {
-            return new Constrained(constraint.name(), null);
+            return new Constrained(constraint.name());
         }
     };
 
@@ -1053,13 +1071,13 @@ class HubVectorsTest {
         @Override
         public Object length(CharSequence text, int from, int to, IriConstraintException.Constraint constraint,
                 int limit) {
-            return new Constrained(constraint.name(), null);
+            return new Constrained(constraint.name());
         }
 
         @Override
         public Object constraint(CharSequence text, int from, int to, IriConstraintException.Constraint constraint,
                 int schemeEnd) {
-            return new Constrained(constraint.name(), null);
+            return new Constrained(constraint.name());
         }
     };
 

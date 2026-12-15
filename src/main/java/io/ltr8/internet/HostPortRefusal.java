@@ -2,6 +2,7 @@ package io.ltr8.internet;
 
 import io.ltr8.internet.HostPortConstraintException.Constraint;
 import io.ltr8.internet.HostPortSyntaxException.Reason;
+import java.util.Objects;
 
 /**
  * Answers a parse's refusal of a host and port, given as arguments and not as an exception: what a parse calls in
@@ -12,12 +13,11 @@ import io.ltr8.internet.HostPortSyntaxException.Reason;
  * <p>Each method receives the sequence and the range the parse was given, so that a function capturing nothing serves
  * every call and nothing is allocated for a refusal it handles. The sequence must not be retained past the call; read
  * from octets, it is the octets, each the character of its value, and the index counts octets.
- * {@link HostPortSyntaxException#detail} words a refusal as the exception would. A parser with no option set refuses
- * no host and port it reads, so its refusal can be a lambda of {@link #syntax} alone.
+ * {@link HostPortSyntaxException#detail} words a refusal as the exception would. {@link #of} makes a refusal of a
+ * function for each method.
  *
  * @param <T> the value the parse returns
  */
-@FunctionalInterface
 public interface HostPortRefusal<T> {
 
     /**
@@ -32,13 +32,31 @@ public interface HostPortRefusal<T> {
 
     /**
      * Answers a host and port the parser's options refuse: the text over {@code [from, to)} of {@code text} is one,
-     * and it breaks {@code constraint}. Unless overridden, throws the {@link HostPortConstraintException}
-     * {@link #throwing()} throws.
+     * and it breaks {@code constraint}.
      *
      * @return the parse's result
      */
-    default T constraint(CharSequence text, int from, int to, Constraint constraint) {
-        return HostPortRefusal.<T>throwing().constraint(text, from, to, constraint);
+    T constraint(CharSequence text, int from, int to, Constraint constraint);
+
+    /**
+     * The refusal each of whose methods calls the function given for it, of the same name.
+     *
+     * @throws NullPointerException if a function is null
+     */
+    static <T> HostPortRefusal<T> of(SyntaxFunction<? extends T> syntax,
+            ConstraintFunction<? extends T> constraint) {
+        Objects.requireNonNull(syntax, "syntax");
+        Objects.requireNonNull(constraint, "constraint");
+        return new HostPortRefusal<>() {
+            @Override
+            public T syntax(CharSequence text, int from, int to, Reason reason, int index) {
+                return syntax.syntax(text, from, to, reason, index);
+            }
+            @Override
+            public T constraint(CharSequence text, int from, int to, Constraint broken) {
+                return constraint.constraint(text, from, to, broken);
+            }
+        };
     }
 
     /**
@@ -49,5 +67,27 @@ public interface HostPortRefusal<T> {
     @SuppressWarnings("unchecked")
     static <T> HostPortRefusal<T> throwing() {
         return (HostPortRefusal<T>) ThrowingRefusal.HOST_PORT;
+    }
+
+    /**
+     * {@link #syntax} as a function of its own, for {@link #of}.
+     *
+     * @param <T> the value the parse returns
+     */
+    @FunctionalInterface
+    interface SyntaxFunction<T> {
+        /** As {@link HostPortRefusal#syntax}. */
+        T syntax(CharSequence text, int from, int to, Reason reason, int index);
+    }
+
+    /**
+     * {@link #constraint} as a function of its own, for {@link #of}.
+     *
+     * @param <T> the value the parse returns
+     */
+    @FunctionalInterface
+    interface ConstraintFunction<T> {
+        /** As {@link HostPortRefusal#constraint}. */
+        T constraint(CharSequence text, int from, int to, Constraint constraint);
     }
 }

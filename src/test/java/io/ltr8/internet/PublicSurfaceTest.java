@@ -35,30 +35,35 @@ class PublicSurfaceTest {
         for (Class<?> type : exportedTypes()) {
             exported.add(type.getName().substring(type.getPackageName().length() + 1));
         }
-        assertEquals(new TreeSet<>(List.of("CidrConstraintException", "CidrConstraintException$Constraint",
-                "CidrInet4Network", "CidrInet4NetworkRefusal", "CidrInet4NetworkValue", "CidrInet6Network",
-                "CidrInet6NetworkRefusal", "CidrInet6NetworkValue", "CidrNetwork", "CidrNetworkParser",
+        assertEquals(new TreeSet<>(List.of(
+                "CidrConstraintException", "CidrConstraintException$Constraint", "CidrInet4Network",
+                "CidrInet4NetworkRefusal", "CidrInet4NetworkRefusal$ConstraintFunction",
+                "CidrInet4NetworkRefusal$SyntaxFunction", "CidrInet4NetworkValue", "CidrInet6Network",
+                "CidrInet6NetworkRefusal", "CidrInet6NetworkRefusal$ConstraintFunction",
+                "CidrInet6NetworkRefusal$SyntaxFunction", "CidrInet6NetworkValue", "CidrNetwork", "CidrNetworkParser",
                 "CidrNetworkParser$Builder", "CidrNetworkReader", "CidrSyntaxException", "CidrSyntaxException$Reason",
-                "Host", "Host$Address", "HostName", "HostNameConstraintException",
-                "HostNameConstraintException$Constraint", "HostNameParser", "HostNameParser$Builder", "HostNameReader",
-                "HostNameRefusal", "HostNameValue", "HostReader", "HostRefusal", "HostSyntaxException",
-                "HostSyntaxException$Reason", "HostValue", "Idna", "Idna$Property", "Idna$Violation",
-                "Idna$Violation$Rule", "Inet4AddressRefusal", "Inet4AddressValue", "Inet6AddressRefusal",
-                "Inet6AddressValue", "InternetAddress", "InternetAddressConstraintException",
-                "InternetAddressConstraintException$Constraint", "InternetAddressParser",
-                "InternetAddressParser$Builder", "InternetAddressReader", "InternetAddressSyntaxException",
-                "InternetAddressSyntaxException$Reason", "Iri", "Iri$Authority", "Iri$Grammar", "Iri$Host",
-                "Iri$Host$Kind", "IriConstraintException", "IriConstraintException$Constraint",
-                "IriConversionException", "IriReader", "IriReferenceParser", "IriReferenceParser$Builder",
-                "IriRefusal", "IriSyntaxException", "IriSyntaxException$Reason", "IriValue",
-                "JavaUriConversionException", "MacAddress", "MacAddressReader", "MacAddressRefusal",
-                "MacAddressSyntaxException", "MacAddressSyntaxException$Reason", "MacAddressValue", "Mailbox",
-                "MailboxConstraintException", "MailboxConstraintException$Constraint",
-                "MailboxParser", "MailboxParser$Builder", "MailboxReader", "MailboxRefusal", "MailboxSyntaxException",
-                "MailboxSyntaxException$Reason", "MailboxValue", "HostPort", "HostPortConstraintException",
-                "HostPortConstraintException$Constraint", "HostPortParser", "HostPortParser$Builder", "HostPortReader",
-                "HostPortRefusal", "HostPortSyntaxException", "HostPortSyntaxException$Reason", "HostPortValue",
-                "UriTemplate", "UriTemplate$Value", "UriTemplate$Value$Items", "UriTemplate$Value$Pairs",
+                "Host", "Host$Address", "HostName", "HostNameConstraintException", "HostNameConstraintException$Constraint",
+                "HostNameParser", "HostNameParser$Builder", "HostNameReader", "HostNameRefusal",
+                "HostNameRefusal$ConstraintFunction", "HostNameValue", "HostReader", "HostRefusal", "HostSyntaxException",
+                "HostSyntaxException$Reason", "HostValue", "Idna", "Idna$Property", "Idna$Violation", "Idna$Violation$Rule",
+                "Inet4AddressRefusal", "Inet4AddressRefusal$ConstraintFunction", "Inet4AddressRefusal$SyntaxFunction",
+                "Inet4AddressValue", "Inet6AddressRefusal", "Inet6AddressRefusal$ConstraintFunction",
+                "Inet6AddressRefusal$SyntaxFunction", "Inet6AddressValue", "InternetAddress",
+                "InternetAddressConstraintException", "InternetAddressConstraintException$Constraint",
+                "InternetAddressParser", "InternetAddressParser$Builder", "InternetAddressReader",
+                "InternetAddressSyntaxException", "InternetAddressSyntaxException$Reason", "Iri", "Iri$Authority",
+                "Iri$Grammar", "Iri$Host", "Iri$Host$Kind", "IriConstraintException", "IriConstraintException$Constraint",
+                "IriConversionException", "IriReader", "IriReferenceParser", "IriReferenceParser$Builder", "IriRefusal",
+                "IriRefusal$ConstraintFunction", "IriRefusal$LengthFunction", "IriRefusal$SyntaxFunction",
+                "IriSyntaxException", "IriSyntaxException$Reason", "IriValue", "JavaUriConversionException", "MacAddress",
+                "MacAddressReader", "MacAddressRefusal", "MacAddressSyntaxException", "MacAddressSyntaxException$Reason",
+                "MacAddressValue", "Mailbox", "MailboxConstraintException", "MailboxConstraintException$Constraint",
+                "MailboxParser", "MailboxParser$Builder", "MailboxReader", "MailboxRefusal", "MailboxRefusal$LengthFunction",
+                "MailboxRefusal$SyntaxFunction", "MailboxSyntaxException", "MailboxSyntaxException$Reason", "MailboxValue",
+                "HostPort", "HostPortConstraintException", "HostPortConstraintException$Constraint", "HostPortParser",
+                "HostPortParser$Builder", "HostPortReader", "HostPortRefusal", "HostPortRefusal$ConstraintFunction",
+                "HostPortRefusal$SyntaxFunction", "HostPortSyntaxException", "HostPortSyntaxException$Reason",
+                "HostPortValue", "UriTemplate", "UriTemplate$Value", "UriTemplate$Value$Items", "UriTemplate$Value$Pairs",
                 "UriTemplate$Value$Text", "UriTemplateConstraintException", "UriTemplateConstraintException$Constraint",
                 "UriTemplateExpansionException", "UriTemplateExpansionException$Reason", "UriTemplateParser",
                 "UriTemplateParser$Builder", "UriTemplateSyntaxException", "UriTemplateSyntaxException$Reason")),
@@ -194,24 +199,33 @@ class PublicSurfaceTest {
 
     @Test
     void theFunctionsAreAValueOfThePrimitivesAndARefusalOfTwoKinds() {
-        for (Class<?> type : List.of(Inet4AddressValue.class, Inet6AddressValue.class, Inet4AddressRefusal.class,
-                Inet6AddressRefusal.class, CidrInet4NetworkValue.class, CidrInet6NetworkValue.class,
-                CidrInet4NetworkRefusal.class, CidrInet6NetworkRefusal.class, MacAddressValue.class,
-                MacAddressRefusal.class)) {
+        for (Class<?> type : List.of(Inet4AddressValue.class, Inet6AddressValue.class,
+                Inet4AddressRefusal.SyntaxFunction.class, Inet4AddressRefusal.ConstraintFunction.class,
+                Inet6AddressRefusal.SyntaxFunction.class, Inet6AddressRefusal.ConstraintFunction.class,
+                CidrInet4NetworkValue.class, CidrInet6NetworkValue.class, CidrInet4NetworkRefusal.SyntaxFunction.class,
+                CidrInet4NetworkRefusal.ConstraintFunction.class, CidrInet6NetworkRefusal.SyntaxFunction.class,
+                CidrInet6NetworkRefusal.ConstraintFunction.class, MacAddressValue.class, MacAddressRefusal.class)) {
             assertTrue(type.isAnnotationPresent(FunctionalInterface.class), type::toString);
+        }
+        for (Class<?> type : List.of(Inet4AddressRefusal.class, Inet6AddressRefusal.class,
+                CidrInet4NetworkRefusal.class, CidrInet6NetworkRefusal.class)) {
+            assertFalse(type.isAnnotationPresent(FunctionalInterface.class), type::toString);
         }
         assertEquals(Set.of("of(int)"), publicMembers(Inet4AddressValue.class));
         assertEquals(Set.of("of(long,long)"), publicMembers(Inet6AddressValue.class));
         assertEquals(Set.of("constraint(CharSequence,int,int,Constraint,int)", "syntax(CharSequence,int,int,Reason,int)",
-                "throwing()"), publicMembers(Inet4AddressRefusal.class));
+                "of(SyntaxFunction,ConstraintFunction)", "throwing()"), publicMembers(Inet4AddressRefusal.class));
         assertEquals(Set.of("constraint(CharSequence,int,int,Constraint,long,long)",
-                "syntax(CharSequence,int,int,Reason,int)", "throwing()"), publicMembers(Inet6AddressRefusal.class));
+                "syntax(CharSequence,int,int,Reason,int)", "of(SyntaxFunction,ConstraintFunction)", "throwing()"),
+                publicMembers(Inet6AddressRefusal.class));
         assertEquals(Set.of("of(int,int)"), publicMembers(CidrInet4NetworkValue.class));
         assertEquals(Set.of("of(long,long,int)"), publicMembers(CidrInet6NetworkValue.class));
         assertEquals(Set.of("constraint(CharSequence,int,int,Constraint,int,int)",
-                "syntax(CharSequence,int,int,Reason,int)", "throwing()"), publicMembers(CidrInet4NetworkRefusal.class));
+                "syntax(CharSequence,int,int,Reason,int)", "of(SyntaxFunction,ConstraintFunction)", "throwing()"),
+                publicMembers(CidrInet4NetworkRefusal.class));
         assertEquals(Set.of("constraint(CharSequence,int,int,Constraint,long,long,int)",
-                "syntax(CharSequence,int,int,Reason,int)", "throwing()"), publicMembers(CidrInet6NetworkRefusal.class));
+                "syntax(CharSequence,int,int,Reason,int)", "of(SyntaxFunction,ConstraintFunction)", "throwing()"),
+                publicMembers(CidrInet6NetworkRefusal.class));
         assertEquals(Set.of("of(long)"), publicMembers(MacAddressValue.class));
         assertEquals(Set.of("syntax(CharSequence,int,int,int,Reason,int)", "throwing()"),
                 publicMembers(MacAddressRefusal.class));
@@ -254,24 +268,30 @@ class PublicSurfaceTest {
 
     @Test
     void theNamesFunctionsAreTheirComponentsAndARefusal() {
-        for (Class<?> type : List.of(HostNameValue.class, HostRefusal.class, HostNameRefusal.class, IriValue.class,
-                IriRefusal.class, MailboxValue.class, MailboxRefusal.class)) {
+        for (Class<?> type : List.of(HostNameValue.class, HostRefusal.class, HostNameRefusal.ConstraintFunction.class,
+                IriValue.class, IriRefusal.SyntaxFunction.class, IriRefusal.LengthFunction.class,
+                IriRefusal.ConstraintFunction.class, MailboxValue.class, MailboxRefusal.SyntaxFunction.class,
+                MailboxRefusal.LengthFunction.class)) {
             assertTrue(type.isAnnotationPresent(FunctionalInterface.class), type::toString);
+        }
+        for (Class<?> type : List.of(HostNameRefusal.class, IriRefusal.class, MailboxRefusal.class)) {
+            assertFalse(type.isAnnotationPresent(FunctionalInterface.class), type::toString);
         }
         assertEquals(Set.of("of(CharSequence,int,int,boolean)"), publicMembers(HostNameValue.class));
         assertEquals(Set.of("name(CharSequence,int,int,boolean)", "ipv4(int)", "ipv6(long,long)",
                 "of(HostNameValue,Inet4AddressValue,Inet6AddressValue)"), publicMembers(HostValue.class));
         assertEquals(Set.of("syntax(CharSequence,int,int,Reason,int)", "throwing()"),
                 publicMembers(HostRefusal.class));
-        assertEquals(Set.of("constraint(CharSequence,int,int,Constraint)", "throwing()"),
-                publicMembers(HostNameRefusal.class));
+        assertEquals(Set.of("constraint(CharSequence,int,int,Constraint)", "of(HostRefusal,ConstraintFunction)",
+                "throwing()"), publicMembers(HostNameRefusal.class));
         assertEquals(Set.of("of(CharSequence,int,int,int,int,int,int,Kind,int,int,int,int)"),
                 publicMembers(IriValue.class));
         assertEquals(Set.of("syntax(CharSequence,int,int,Reason,int)", "constraint(CharSequence,int,int,Constraint,int)",
-                "length(CharSequence,int,int,Constraint,int)", "throwing(Grammar)"), publicMembers(IriRefusal.class));
+                "length(CharSequence,int,int,Constraint,int)", "of(SyntaxFunction,LengthFunction,ConstraintFunction)",
+                "throwing(Grammar)"), publicMembers(IriRefusal.class));
         assertEquals(Set.of("of(CharSequence,int,int,int)"), publicMembers(MailboxValue.class));
         assertEquals(Set.of("syntax(CharSequence,int,int,Reason,int)", "length(CharSequence,int,int,Constraint,int)",
-                "throwing()"), publicMembers(MailboxRefusal.class));
+                "of(SyntaxFunction,LengthFunction)", "throwing()"), publicMembers(MailboxRefusal.class));
     }
 
     @Test
@@ -293,9 +313,9 @@ class PublicSurfaceTest {
                 publicMembers(HostPortReader.class));
         assertEquals(Set.of("name(CharSequence,int,int,boolean,int)", "ipv4(int,int)", "ipv6(long,long,int)"),
                 publicMembers(HostPortValue.class));
-        assertTrue(HostPortRefusal.class.isAnnotationPresent(FunctionalInterface.class));
+        assertFalse(HostPortRefusal.class.isAnnotationPresent(FunctionalInterface.class));
         assertEquals(Set.of("syntax(CharSequence,int,int,Reason,int)", "constraint(CharSequence,int,int,Constraint)",
-                "throwing()"), publicMembers(HostPortRefusal.class));
+                "of(SyntaxFunction,ConstraintFunction)", "throwing()"), publicMembers(HostPortRefusal.class));
         assertEquals(union(parse, Set.of("parser()", "text()", "level()", "variables()", "expand(Function)",
                 "expand(Map)", "expand(Function,StringBuilder)", "expand(Function,IriReferenceParser)",
                 "expand(Map,IriReferenceParser)", "equals(Object)", "hashCode()", "toString()")),

@@ -2,6 +2,7 @@ package io.ltr8.internet;
 
 import io.ltr8.internet.MailboxConstraintException.Constraint;
 import io.ltr8.internet.MailboxSyntaxException.Reason;
+import java.util.Objects;
 
 /**
  * Answers a parse's refusal of a mailbox, given as arguments and not as an exception: what a parse calls in place of
@@ -12,10 +13,10 @@ import io.ltr8.internet.MailboxSyntaxException.Reason;
  * call and nothing is allocated for a refusal it handles. The sequence must not be retained past the call; read from
  * octets, it is the octets, each the character of its value, and an index counts octets. Every refusal is of the text:
  * only a parser with {@code allowDotAtomDomain} refuses a length, and no option refuses a mailbox that was read.
+ * {@link #of} makes a refusal of a function for each method.
  *
  * @param <T> the value the parse returns
  */
-@FunctionalInterface
 public interface MailboxRefusal<T> {
 
     /**
@@ -34,10 +35,27 @@ public interface MailboxRefusal<T> {
      *
      * @param limit the parser's {@code minLength} or {@code maxLength}, the one {@code constraint} names, in code points
      * @return the parse's result
-     * @throws MailboxConstraintException unless overridden, as {@code parse} throws it
      */
-    default T length(CharSequence text, int from, int to, Constraint constraint, int limit) {
-        return MailboxRefusal.<T>throwing().length(text, from, to, constraint, limit);
+    T length(CharSequence text, int from, int to, Constraint constraint, int limit);
+
+    /**
+     * The refusal each of whose methods calls the function given for it, of the same name.
+     *
+     * @throws NullPointerException if a function is null
+     */
+    static <T> MailboxRefusal<T> of(SyntaxFunction<? extends T> syntax, LengthFunction<? extends T> length) {
+        Objects.requireNonNull(syntax, "syntax");
+        Objects.requireNonNull(length, "length");
+        return new MailboxRefusal<>() {
+            @Override
+            public T syntax(CharSequence text, int from, int to, Reason reason, int index) {
+                return syntax.syntax(text, from, to, reason, index);
+            }
+            @Override
+            public T length(CharSequence text, int from, int to, Constraint broken, int limit) {
+                return length.length(text, from, to, broken, limit);
+            }
+        };
     }
 
     /**
@@ -48,5 +66,27 @@ public interface MailboxRefusal<T> {
     @SuppressWarnings("unchecked")
     static <T> MailboxRefusal<T> throwing() {
         return (MailboxRefusal<T>) ThrowingRefusal.MAILBOX;
+    }
+
+    /**
+     * {@link #syntax} as a function of its own, for {@link #of}.
+     *
+     * @param <T> the value the parse returns
+     */
+    @FunctionalInterface
+    interface SyntaxFunction<T> {
+        /** As {@link MailboxRefusal#syntax}. */
+        T syntax(CharSequence text, int from, int to, Reason reason, int index);
+    }
+
+    /**
+     * {@link #length} as a function of its own, for {@link #of}.
+     *
+     * @param <T> the value the parse returns
+     */
+    @FunctionalInterface
+    interface LengthFunction<T> {
+        /** As {@link MailboxRefusal#length}. */
+        T length(CharSequence text, int from, int to, Constraint constraint, int limit);
     }
 }

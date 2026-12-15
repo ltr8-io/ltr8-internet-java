@@ -130,10 +130,10 @@ class MacAddressTest {
 
     @Test
     void theMessageNamesTheWidth() {
-        assertEquals("not an EUI-64 address: expected 23 characters at index 17 in \"00-1B-63-84-45-E6\"",
+        assertEquals("not an EUI-64 address: expected 23 characters at index 17",
                 assertThrows(MacAddressSyntaxException.class, () -> MacAddress.parseEui64("00-1B-63-84-45-E6"))
                         .getMessage());
-        assertEquals("not an EUI-48 address: expected 17 characters at index 17 in \"02-00-5E-10-00-00-00-01\"",
+        assertEquals("not an EUI-48 address: expected 17 characters at index 17",
                 assertThrows(MacAddressSyntaxException.class, () -> MacAddress.parseEui48("02-00-5E-10-00-00-00-01"))
                         .getMessage());
     }
