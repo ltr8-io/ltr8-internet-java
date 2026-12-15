@@ -1,6 +1,5 @@
 package io.ltr8.internet;
 
-import io.ltr8.unicode.units.Quote;
 import java.util.Optional;
 
 /**
@@ -36,7 +35,7 @@ public final class IriConstraintException extends IllegalArgumentException {
     private final transient Iri iri;
 
     IriConstraintException(Constraint constraint, Iri iri) {
-        super(Quote.of(iri.text()) + switch (constraint) {
+        super(Userinfo.quote(iri.text(), 0, iri.text().length()) + switch (constraint) {
             case ALLOW_RELATIVE -> " is a relative reference, and a scheme is required";
             case SCHEMES -> iri.isRelative() ? " has no scheme, and one of a list is required"
                     : " has a scheme outside the list admitted";
@@ -49,7 +48,7 @@ public final class IriConstraintException extends IllegalArgumentException {
 
     /** {@code constraint} is {@code MIN_LENGTH} or {@code MAX_LENGTH}, which refuses the text and knows no reference. */
     IriConstraintException(Constraint constraint, int limit, CharSequence text, int from, int to) {
-        super(LengthLimit.refusal(constraint == Constraint.MIN_LENGTH, limit, text, from, to));
+        super(LengthLimit.refusal(constraint == Constraint.MIN_LENGTH, limit, Userinfo.quote(text, from, to)));
         this.constraint = constraint;
         this.iri = null;
     }

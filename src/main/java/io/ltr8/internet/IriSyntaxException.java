@@ -1,6 +1,5 @@
 package io.ltr8.internet;
 
-import io.ltr8.unicode.units.Quote;
 import java.util.Objects;
 
 /**
@@ -105,7 +104,7 @@ public final class IriSyntaxException extends IllegalArgumentException {
     }
 
     IriSyntaxException(Reason reason, int index, String detail, String text) {
-        super(Quote.of(text) + " " + detail);
+        super(Userinfo.quote(text, 0, text.length()) + " " + detail);
         this.reason = reason;
         this.index = index;
         this.text = text;

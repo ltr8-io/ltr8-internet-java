@@ -355,10 +355,15 @@ final class IriGrammar {
         Object refused = read(text, from, to, grammar == Iri.Grammar.IRI ? IriReferenceParser.IRI_REFERENCE
                 : IriReferenceParser.URI_REFERENCE, null, WORDS);
         if (!(refused instanceof Long packed) || REASONS[reason(packed)] != reason || index(packed) != index) {
-            throw new IllegalArgumentException(Quote.of(Octets.string(text, from, to)) + " is not "
+            throw new IllegalArgumentException(Userinfo.quote(text, from, to) + " is not "
                     + "refused as " + reason + " at index " + index + " under the " + grammar + " grammar");
         }
         int i = index;
+        if (Userinfo.masks(text, from, to, i)) {
+            return "has a character at index " + i + " after the first ':' of the userinfo, which is not shown (RFC "
+                    + "3986 §3.2.1), and which " + (grammar == Iri.Grammar.IRI ? "an IRI" : "a URI") + " may not hold "
+                    + "there";
+        }
         return switch (reason) {
             case NON_ASCII -> "has " + CodePoints.name(codePointAt(text, i, to)) + " at index " + i + ", beyond the "
                     + "US-ASCII of a URI (RFC 3986 §2)";

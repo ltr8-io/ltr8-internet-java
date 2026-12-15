@@ -38,7 +38,7 @@ public final class UriTemplateConstraintException extends IllegalArgumentExcepti
 
     /** {@code constraint} is {@code MIN_LENGTH} or {@code MAX_LENGTH}, which refuses the text and knows no template. */
     UriTemplateConstraintException(Constraint constraint, int limit, CharSequence text, int from, int to) {
-        super(LengthLimit.refusal(constraint == Constraint.MIN_LENGTH, limit, text, from, to));
+        super(LengthLimit.refusal(constraint == Constraint.MIN_LENGTH, limit, Octets.quote(text, from, to)));
         this.constraint = constraint;
         this.template = null;
     }

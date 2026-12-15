@@ -270,6 +270,15 @@ message also words what is wrong, and may quote a label, a character or a fix, e
 code points at most; it holds nothing more of the text. A `JavaUriConversionException`'s message holds none of
 `java.net.URI`'s words, which are its `reason()`.
 
+A quotation of a URI or IRI reference, refused or not, shows nothing after the first `:` of a userinfo, as RFC 3986
+§3.2.1 asks: `"https://user:***@host/"`. The part is found in the text as written, not by the grammar, so that a
+refusal hides a password it did not get to read: after each `//`, the text up to the next `/`, `?` or `#` is an
+authority, and where it holds an `@`, what lies between the first `:` and its last `@` is `***`. A refusal at a
+character there names no character, and its index counts in the text as given. The exception's `text()` and `iri()`
+are the caller's own text, unmasked. A template, a mailbox, a host and a host and port are quoted as written: a
+template is the application's own text rather than one it was handed, and what it expands to is masked where it is
+read as a reference.
+
 ```java
 Inet4Address address = InternetAddress.parseIpv4("192.0.2.1");          // InternetAddressSyntaxException if not
 Optional<Inet6Address> maybe = InternetAddress.tryParseIpv6("2001:db8::1");

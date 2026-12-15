@@ -48,9 +48,9 @@ final class LengthLimit {
                 : CodePoints.isShorterThan((CharSequence) text, from, to, min);
     }
 
-    /** The message of a constraint exception for a text's length. No more of the text is copied than it quotes. */
-    static String refusal(boolean tooShort, int limit, CharSequence text, int from, int to) {
-        return Octets.quote(text, from, to) + (tooShort ? " is shorter than minLength, " : " is longer than maxLength, ")
+    /** The message of a constraint exception for a text's length, of the text's quotation. */
+    static String refusal(boolean tooShort, int limit, String quoted) {
+        return quoted + (tooShort ? " is shorter than minLength, " : " is longer than maxLength, ")
                 + limit + " code points";
     }
 }

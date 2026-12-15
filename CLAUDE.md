@@ -221,7 +221,9 @@ Each is easy to break silently; the test that holds it is named, or it says that
   code points at most, octets as the text UTF-8 decodes them to (`Octets.quote`): the text read, and in a host's, a
   reference's and a host and port's detail the label, character or fix it names. A message holds no message of the
   JDK's: `java.net.URI`'s words are `JavaUriConversionException.reason()`, and not its message
-  (`RefusedTextQuotingTest`, `HostPortAndUriTemplateQuotingTest`).
+  (`RefusedTextQuotingTest`, `HostPortAndUriTemplateQuotingTest`). A reference's quotation masks what follows a
+  userinfo's first `:` (RFC 3986 §3.2.1), found lexically by `Userinfo` so that a refusal before it hides it too, and
+  a detail at a character there names none (`UserinfoMaskingTest`).
 - Every format refuses one way, a `…SyntaxException` with a `reason()` code and an `index()` that every port of the
   library agrees on, and a value outside a parser's options is a `…ConstraintException`, another type. A host's and a
   reference's exception also carry `detail()`, the sentence naming the label and the fix, which a caller may show and
