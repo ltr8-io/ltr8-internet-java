@@ -9,7 +9,10 @@ public final class UriTemplateExpansionException extends IllegalArgumentExceptio
 
     private static final long serialVersionUID = 1L;
 
-    /** What could not be expanded. */
+    /**
+     * What could not be expanded. A minor version may add a reason; a caller that matches every
+     * reason keeps a default arm.
+     */
     public enum Reason {
 
         /**
