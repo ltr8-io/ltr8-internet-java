@@ -1,5 +1,7 @@
 package io.ltr8.internet;
 
+import java.util.Arrays;
+
 /**
  * The prefix arithmetic {@link CidrInet4Network} and {@link CidrInet6Network} share, over the raw octets
  * rather than over {@code prefix()}, whose defensive copy would otherwise be made at every step of a walk
@@ -31,15 +33,25 @@ final class CidrBits {
         return (address[wholeBytes] & mask) == (prefix[wholeBytes] & mask);
     }
 
-    /** The upper half's prefix octets -- the same address with the bit past the prefix set. */
-    static byte[] upperHalf(byte[] prefix, int prefixLength) {
+    /** The lower half's prefix octets: the network's block, every bit from the prefix on clear. */
+    static byte[] lowerHalf(byte[] prefix, int prefixLength) {
         if (prefixLength >= prefix.length * 8) {
             throw new IllegalStateException(
                     "a /" + prefixLength + " network is a single address and has no halves");
         }
-        byte[] upper = prefix.clone();
-        upper[prefixLength / 8] |= (byte) (0x80 >> (prefixLength % 8));
-        return upper;
+        byte[] lower = prefix.clone();
+        int wholeBytes = prefixLength / 8;
+        int remainingBits = prefixLength % 8;
+        if (remainingBits != 0) {
+            lower[wholeBytes++] &= (byte) (0xFF << (8 - remainingBits));
+        }
+        Arrays.fill(lower, wholeBytes, lower.length, (byte) 0);
+        return lower;
+    }
+
+    /** Turns the lower half's prefix octets into the upper half's, in place: the bit past the prefix set. */
+    static void toUpperHalf(byte[] lower, int prefixLength) {
+        lower[prefixLength / 8] |= (byte) (0x80 >> (prefixLength % 8));
     }
 
     /** Bit-at-a-time rather than byte-masked -- at most 128 iterations, and no boundary case to get wrong. */

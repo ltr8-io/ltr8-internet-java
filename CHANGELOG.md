@@ -5,6 +5,11 @@ is this port's own.
 
 ## Unreleased
 
+**A network's halves are of its block, with no host bit, the lower first** (ltr8-io/ltr8-internet#48).
+`halves()` of `CidrInet4Network` and `CidrInet6Network` masks the network to its prefix before it splits it, so that
+`10.1.2.3/8` halves to `10.0.0.0/9` and `10.128.0.0/9`, `::1/127` to `::/128` and `::1/128`, and the two halves
+are never the same network.
+
 **A sealed base for each format's refusals, and a length refusal's bound as data** (ltr8-io/ltr8-internet#61).
 
 - Added: `InternetAddressParserException`, `CidrNetworkParserException`, `HostParserException`,

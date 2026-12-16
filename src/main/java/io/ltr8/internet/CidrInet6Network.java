@@ -145,10 +145,13 @@ public record CidrInet6Network(byte[] prefix, int prefixLength) implements CidrN
 
     @Override
     public List<CidrNetwork> halves() {
-        // Split first: a single address has no halves, and CidrBits says so in those words where building
-        // the lower half would instead refuse a prefix length one past the family's width.
-        byte[] upper = CidrBits.upperHalf(prefix, prefixLength);
-        return List.of(new CidrInet6Network(prefix, prefixLength + 1), new CidrInet6Network(upper, prefixLength + 1));
+        // The lower half first: a single address has no halves, and CidrBits says so in those words where the
+        // constructor would instead refuse a prefix length one past the family's width. The constructor copies
+        // the octets, so one array serves both halves.
+        byte[] octets = CidrBits.lowerHalf(prefix, prefixLength);
+        CidrInet6Network lower = new CidrInet6Network(octets, prefixLength + 1);
+        CidrBits.toUpperHalf(octets, prefixLength);
+        return List.of(lower, new CidrInet6Network(octets, prefixLength + 1));
     }
 
     @Override
