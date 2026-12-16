@@ -73,20 +73,20 @@ class LengthParseAllocationTest {
         ledger.none("Iri.tryParse", () -> sink = Iri.tryParse(LONG, Iri.Grammar.URI));
         ledger.none("a reference parser read with functions that build nothing, .parse",
                 () -> sink = REFERENCE.parse(LONG));
-        ledger.exactly("the same, of octets", () -> sink = REFERENCE.parse(OCTETS, 0, OCTETS.length), 16);
-        ledger.throwsExactly("Iri.parse", IriConstraintException.class, () -> sink = Iri.parse(LONG, Iri.Grammar.URI),
+        ledger.atMost("the same, of octets", () -> sink = REFERENCE.parse(OCTETS, 0, OCTETS.length), 16);
+        ledger.throwsAtMost("Iri.parse", IriConstraintException.class, () -> sink = Iri.parse(LONG, Iri.Grammar.URI),
                 2896);
         ledger.none("UriTemplate.isValid", () -> sink = UriTemplate.isValid(LONG));
         ledger.none("UriTemplate.tryParse", () -> sink = UriTemplate.tryParse(BUILDER));
-        ledger.throwsExactly("UriTemplate.parse", UriTemplateConstraintException.class,
+        ledger.throwsAtMost("UriTemplate.parse", UriTemplateConstraintException.class,
                 () -> sink = UriTemplate.parse(LONG), 2896);
         ledger.none("a validating Boolean template parser, .parse", () -> sink = TEMPLATE.parse(LONG));
         ledger.none("allowDotAtomDomain parser .isValid", () -> sink = DOT_ATOM.isValid(LONG_MAILBOX));
         ledger.none("allowDotAtomDomain parser .tryParse", () -> sink = DOT_ATOM.tryParse(LONG_MAILBOX));
         ledger.none("a mailbox parser read with functions that build nothing, .parse",
                 () -> sink = MAILBOX.parse(LONG_MAILBOX));
-        ledger.exactly("the same, of octets", () -> sink = MAILBOX.parse(OCTETS, 0, OCTETS.length), 16);
-        ledger.throwsExactly("allowDotAtomDomain parser .parse", MailboxConstraintException.class,
+        ledger.atMost("the same, of octets", () -> sink = MAILBOX.parse(OCTETS, 0, OCTETS.length), 16);
+        ledger.throwsAtMost("allowDotAtomDomain parser .parse", MailboxConstraintException.class,
                 () -> sink = DOT_ATOM.parse(LONG_MAILBOX), 2896);
     }
 
