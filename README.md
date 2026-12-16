@@ -548,9 +548,11 @@ figure is the most a call allocates. Another object layout moves the figures; co
 object smaller.
 
 `AddressParseAllocationTest` holds the addresses, networks and EUIs, and `NameParseAllocationTest` the host names,
-hosts and references, each asserting every figure exactly. `./gradlew parseAllocation` runs both, and `test` runs it.
-`MailboxParseAllocationTest`, `HostPortParseAllocationTest` and `UriTemplateParseAllocationTest` hold the mailbox,
-the host and port and the template on the same terms, and `LengthParseAllocationTest` a text refused for its length.
+hosts and references, each asserting every figure as a ceiling and a figure of zero as zero: a call fails them only
+by allocating more, since a figure guards against a regression and a JDK that allocates less has made none.
+`./gradlew parseAllocation` runs both, and `test` runs it. `MailboxParseAllocationTest`, `HostPortParseAllocationTest`
+and `UriTemplateParseAllocationTest` hold the mailbox, the host and port and the template on the same terms, and
+`LengthParseAllocationTest` a text refused for its length.
 
 **A text refused for its length** allocates nothing by `tryParse`, `isValid` or a refusal bound by `reading`, but for
 the octets' view where it is octets, and 2,896 bytes by `parse`, whatever its length: the exception holds none of the text.

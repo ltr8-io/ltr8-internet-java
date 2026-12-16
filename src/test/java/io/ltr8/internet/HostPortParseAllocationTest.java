@@ -65,15 +65,15 @@ class HostPortParseAllocationTest {
         AllocationProbe.Ledger ledger = new AllocationProbe.Ledger("HostPort");
         ledger.noneBeyond("HostPort.parse \"" + NAME + "\"", () -> sink = HostPort.parse(NAME), () -> sink = name());
         ledger.noneBeyond("HostPort.parse \"" + IPV6 + "\"", () -> sink = HostPort.parse(IPV6), () -> sink = ipv6());
-        ledger.beyond("HostPort.tryParse \"" + NAME + "\"", () -> sink = HostPort.tryParse(NAME),
+        ledger.beyondAtMost("HostPort.tryParse \"" + NAME + "\"", () -> sink = HostPort.tryParse(NAME),
                 () -> sink = name(), 16);
-        ledger.beyond("HostPort.tryParse \"" + IPV6 + "\"", () -> sink = HostPort.tryParse(IPV6),
+        ledger.beyondAtMost("HostPort.tryParse \"" + IPV6 + "\"", () -> sink = HostPort.tryParse(IPV6),
                 () -> sink = ipv6(), 16);
         ledger.none("HostPort.isValid \"" + NAME + "\"", () -> sink = HostPort.isValid(NAME));
         ledger.none("HostPort.isValid \"" + IPV6 + "\"", () -> sink = HostPort.isValid(IPV6));
-        ledger.throwsExactly("HostPort.parse refused \"" + REFUSED + "\"", HostPortSyntaxException.class,
+        ledger.throwsAtMost("HostPort.parse refused \"" + REFUSED + "\"", HostPortSyntaxException.class,
                 () -> sink = HostPort.parse(REFUSED), 3016);
-        ledger.throwsExactly("HostPort.parse refused \"" + HOST_REFUSED + "\"", HostPortSyntaxException.class,
+        ledger.throwsAtMost("HostPort.parse refused \"" + HOST_REFUSED + "\"", HostPortSyntaxException.class,
                 () -> sink = HostPort.parse(HOST_REFUSED), 6488);
         ledger.none("HostPort.tryParse refused \"" + REFUSED + "\"", () -> sink = HostPort.tryParse(REFUSED));
         ledger.none("HostPort.isValid refused \"" + HOST_REFUSED + "\"", () -> sink = HostPort.isValid(HOST_REFUSED));
@@ -83,6 +83,6 @@ class HostPortParseAllocationTest {
         ledger.none("the same, .parse \"" + IPV6 + "\"", () -> sink = BOUNDED.parse(IPV6));
         ledger.none("the same, refused by an option", () -> sink = BOUNDED.parse("a.example:80"));
         ledger.none("the same, refused \"" + LITERAL_REFUSED + "\"", () -> sink = BOUNDED.parse(LITERAL_REFUSED));
-        ledger.exactly("the same, of octets", () -> sink = BOUNDED.parse(BYTES, 0, BYTES.length), 16);
+        ledger.atMost("the same, of octets", () -> sink = BOUNDED.parse(BYTES, 0, BYTES.length), 16);
     }
 }
