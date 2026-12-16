@@ -392,7 +392,10 @@ class PublicSurfaceTest {
         });
     }
 
-    /** A constraint with a figure of the parser's carries it; one with none answers -1, and the rest have no figure. */
+    /**
+     * Only a length constraint carries its figure, as {@code bound()}, which answers -1 for every other constraint of a
+     * reference or a template; the exceptions with no length constraint, a port's and a prefix's among them, have none.
+     */
     @Test
     void theConstraintExceptionsHaveExactlyTheSettledMembers() {
         assertEquals(Set.of("constraint()", "bound()"), publicMembers(IriConstraintException.class));

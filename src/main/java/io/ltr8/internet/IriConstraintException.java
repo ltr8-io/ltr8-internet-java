@@ -62,8 +62,8 @@ public final class IriConstraintException extends IriReferenceParserException {
 
     /**
      * The parser's {@code minLength} or {@code maxLength} in code points, the one {@link #constraint()} names, where it
-     * is {@code MIN_LENGTH} or {@code MAX_LENGTH}; -1 where the constraint is judged on the reference. It is the
-     * option's figure and nothing of the text.
+     * is {@code MIN_LENGTH} or {@code MAX_LENGTH}; -1 for every other constraint. It is the option's figure and nothing
+     * of the text.
      */
     public int bound() {
         return bound;

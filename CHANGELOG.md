@@ -16,8 +16,9 @@ is this port's own.
   `UriTemplateExpansionException`, `IriConversionException` and `JavaUriConversionException`, which are no parse's
   refusal, stand outside every base.
 - Added: `bound()` on `IriConstraintException`, `MailboxConstraintException` and `UriTemplateConstraintException`:
-  the `minLength` or `maxLength` a text was held to, -1 for a constraint judged on a reference or a template. The
-  refusal functions' `length` names that parameter `bound`.
+  the `minLength` or `maxLength` a text was held to, a length constraint's figure alone: -1 for every other
+  constraint, `MAX_LEVEL` included, and no other constraint exception has one. The refusal functions' `length` names
+  that parameter `bound`.
 - A new kind of refusal, a new subtype a base permits, is a change a caller sees: it breaks a switch with no
   `default`.
 - Refusals are not meant to be serialized; no serialized form is kept between versions, and none declares a
