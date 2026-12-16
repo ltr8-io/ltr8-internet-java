@@ -100,7 +100,7 @@ publishing {
                         "addresses, CIDR networks, EUI-48 and EUI-64 addresses, host names (IDNA2008), hosts, hosts with " +
                         "a port, mailboxes and URI Templates"
                 )
-                url.set("https://github.com/ltr8-io/ltr8-internet-java")
+                url.set("https://ltr8.io/internet/java/")
                 licenses {
                     license {
                         name.set("The Apache License, Version 2.0")
