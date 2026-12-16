@@ -33,10 +33,10 @@ public interface IriRefusal<T> {
      * {@link Constraint#MIN_LENGTH} or {@link Constraint#MAX_LENGTH}. It is judged before anything else of the text,
      * which may be no reference.
      *
-     * @param limit the parser's {@code minLength} or {@code maxLength}, the one {@code constraint} names, in code points
+     * @param bound the parser's {@code minLength} or {@code maxLength}, the one {@code constraint} names, in code points
      * @return the parse's result
      */
-    T length(CharSequence text, int from, int to, Constraint constraint, int limit);
+    T length(CharSequence text, int from, int to, Constraint constraint, int bound);
 
     /**
      * Answers a reference the parser's options refuse: the text over {@code [from, to)} of {@code text} is one, whose
@@ -63,8 +63,8 @@ public interface IriRefusal<T> {
                 return syntax.syntax(text, from, to, reason, index);
             }
             @Override
-            public T length(CharSequence text, int from, int to, Constraint broken, int limit) {
-                return length.length(text, from, to, broken, limit);
+            public T length(CharSequence text, int from, int to, Constraint broken, int bound) {
+                return length.length(text, from, to, broken, bound);
             }
             @Override
             public T constraint(CharSequence text, int from, int to, Constraint broken, int schemeEnd) {
@@ -109,7 +109,7 @@ public interface IriRefusal<T> {
     @FunctionalInterface
     interface LengthFunction<T> {
         /** As {@link IriRefusal#length}. */
-        T length(CharSequence text, int from, int to, Constraint constraint, int limit);
+        T length(CharSequence text, int from, int to, Constraint constraint, int bound);
     }
 
     /**

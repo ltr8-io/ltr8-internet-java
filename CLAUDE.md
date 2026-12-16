@@ -209,7 +209,7 @@ Each is easy to break silently; the test that holds it is named, or it says that
   `Iri.fromJavaUri` is the reverse: the `URI`'s `toString()` read under a grammar, refused as an
   `IriConversionException`, never percent-encoded, since `URI.equals` holds a character and its escaped octets apart
   and the round trip back through `toJavaUri` is to an equal `URI` (`IriFromJavaUriTest`).
-- **A refusal holds nothing of the text**: its message states the reason, the index and a length or a limit, a
+- **A refusal holds nothing of the text**: its message states the reason, the index and a length or a bound, a
   host's, a reference's and a host and port's detail names a label by its number and a character by its index, and no
   accessor answers the text, a value read from it or a character of it (`Idna.Violation` has no code point). A
   message holds no message of the JDK's: `java.net.URI`'s words are `JavaUriConversionException.reason()`, and not
@@ -229,7 +229,10 @@ Each is easy to break silently; the test that holds it is named, or it says that
   place by identity, since a refusal is not handed the maximum
   (`CallerFunctionsTest.theThrowingTemplateRefusalNamesItsParsersMaximum`).
 - Every format refuses one way, a `…SyntaxException` with a `reason()` code and an `index()` that every port of the
-  library agrees on, and a value outside a parser's options is a `…ConstraintException`, another type. A host's and a
+  library agrees on, and a value outside a parser's options is a `…ConstraintException`, another type. A format's
+  two kinds are one sealed base named after its parser, which permits exactly them; an EUI's one kind has no base, and
+  a refusal that is no parse's (`UriTemplateExpansionException`, the conversions') stands outside every base
+  (`PublicSurfaceTest.eachBaseIsSealedOverItsKindsAndHasNoMemberOfItsOwn`, `RefusalKindsTest`). A host's and a
   reference's exception also carry `detail()`, the sentence naming what is wrong, which a caller may show and which is
   not the contract. The non-throwing forms (`tryParse…`, `is…`, `isValid`, `violation`) never catch: every
   judgement answers a refusal as a packed `long` of reason and index, and only the throwing form builds an exception
@@ -249,12 +252,12 @@ Each is easy to break silently; the test that holds it is named, or it says that
   `iprivate`, which `IriTest.everyCharacterBeyondAsciiIsJudgedByRfc3987sRanges` holds to the ABNF's ranges.
 - A reference, a template and a mailbox of any dot-atom domain are held to a length before any character is judged, and
   nothing else is: ltr8-unicode-units' two questions of a length in code points (`CodePoints.isLongerThan`,
-  `isShorterThan`, over a text and over octets), asked through `LengthLimit` in the parser's `read` and never in the
-  grammar's, which words a refusal from a text of a length some parser took (`LengthLimitTest`, `LengthCountTest`).
-  Neither question is made from the other, and neither answers a length: a limit of n reads at most 2n units or 4n
+  `isShorterThan`, over a text and over octets), asked through `LengthBound` in the parser's `read` and never in the
+  grammar's, which words a refusal from a text of a length some parser took (`LengthBoundTest`, `LengthCountTest`).
+  Neither question is made from the other, and neither answers a length: a bound of n reads at most 2n units or 4n
   octets, and the tests count what is read. A label's 63, a name's 253 and a local part's 64 are octets, as their
   standards state them, and are no option. A text refused for one was not parsed, so its exception has no value. A
-  value made, an expansion and a `java.net.URI` converted are no text read (`LengthLimitTest.whatIsNoTextReadHasNoLimit`).
+  value made, an expansion and a `java.net.URI` converted are no text read (`LengthBoundTest.whatIsNoTextReadHasNoBound`).
 - What takes time that grows with the square of a text is bounded before it runs: a label is refused by its size before
   its other checks (`LabelLengthTest`), and Punycode by itself at 256 code points, read and written (`PunycodeTest`).
 - An address, a network and an EUI are read twice over: an admit-only reader (`AddressGrammar.admitIpv4`,

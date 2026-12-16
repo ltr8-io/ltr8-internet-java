@@ -82,7 +82,7 @@ class NameParseAllocationTest {
     private static final IriReferenceParser<Boolean> URI_VALID = Iri.uriParser().reading(
             (text, from, to, schemeEnd, userinfoEnd, hostFrom, hostTo, kind, portAt, pathFrom, queryAt, fragmentAt)
                     -> Boolean.TRUE, IriRefusal.of((text, from, to, reason, index) -> AllocationProbe.refused(reason,
-                    index), (text, from, to, constraint, limit) -> AllocationProbe.refused(constraint, limit),
+                    index), (text, from, to, constraint, bound) -> AllocationProbe.refused(constraint, bound),
                     (text, from, to, constraint, schemeEnd) -> AllocationProbe.refused(constraint, -1))).build();
     private static final URI JAVA_URI = javaUri(URI);
     private static final URI JAVA_IRI = javaUri(IRI);
@@ -297,7 +297,7 @@ class NameParseAllocationTest {
                 HTTPS), https, 16);
         ledger.none("schemes(https), no relative, no fragment .isValid", () -> sink = HTTPS_ONLY.isValid(HTTPS));
         ledger.throwsExactly("schemes(https), no relative, no fragment .parse refused \"" + HTTP + "\"",
-                IriConstraintException.class, () -> sink = HTTPS_ONLY.parse(HTTP), 2888);
+                IriConstraintException.class, () -> sink = HTTPS_ONLY.parse(HTTP), 2896);
         ledger.none("schemes(https), no relative, no fragment .tryParse refused", () -> sink = HTTPS_ONLY.tryParse(
                 HTTP));
         ledger.none("schemes(https), no relative, no fragment .isValid refused", () -> sink = HTTPS_ONLY.isValid(

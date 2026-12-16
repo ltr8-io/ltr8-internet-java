@@ -19,7 +19,7 @@ import java.util.OptionalInt;
  *
  * <ul>
  *   <li>{@code allowDotAtomDomain}: the domain is any {@code dot-atom-text}, as RFC 5322 §3.4.1's {@code addr-spec}
- *       writes it, and neither side has a limit of its own. The whole text then has one, {@code maxLength}, 1,024 code
+ *       writes it, and neither side has a bound of its own. The whole text then has one, {@code maxLength}, 1,024 code
  *       points unless it is set, and may have a {@code minLength};</li>
  *   <li>{@code allowInternationalized}: RFC 6531's mailbox, {@code atext} also any character beyond US-ASCII (RFC
  *       6532 §3.2's {@code UTF8-non-ascii}) and a host-name domain's labels U-labels as well.</li>
@@ -108,7 +108,7 @@ public final class MailboxParser<T> {
 
     /**
      * {@link #parse(CharSequence)} of the octets of {@code text} over {@code [from, to)}, read in place as UTF-8. An
-     * index a function is handed counts octets into {@code text}, as the local part's limit does, and the functions
+     * index a function is handed counts octets into {@code text}, as the local part's bound does, and the functions
      * are handed the octets as a {@link CharSequence} whose every character is the octet of its value. Octets that
      * are not well-formed UTF-8 are no {@code atext}.
      *
@@ -163,7 +163,7 @@ public final class MailboxParser<T> {
 
     /**
      * The least length of a text, in code points, 0 where the option is not set; empty where
-     * {@code allowDotAtomDomain} is not, since each side of the {@code @} then has its own limit.
+     * {@code allowDotAtomDomain} is not, since each side of the {@code @} then has its own bound.
      */
     public OptionalInt minLength() {
         return allowDotAtomDomain ? OptionalInt.of(minLength) : OptionalInt.empty();
@@ -178,10 +178,10 @@ public final class MailboxParser<T> {
     <R> R read(Object text, int from, int to, Object value, Object refusal) {
         Octets.checkRange(text, from, to);
         if (allowDotAtomDomain) {
-            if (LengthLimit.isShorterThan(text, from, to, minLength)) {
+            if (LengthBound.isShorterThan(text, from, to, minLength)) {
                 return refuseLength(text, from, to, refusal, Constraint.MIN_LENGTH, minLength);
             }
-            if (LengthLimit.isLongerThan(text, from, to, maxLength)) {
+            if (LengthBound.isLongerThan(text, from, to, maxLength)) {
                 return refuseLength(text, from, to, refusal, Constraint.MAX_LENGTH, maxLength);
             }
         }
@@ -195,9 +195,9 @@ public final class MailboxParser<T> {
     }
 
     @SuppressWarnings("unchecked")
-    private static <R> R refuseLength(Object text, int from, int to, Object refusal, Constraint broken, int limit) {
+    private static <R> R refuseLength(Object text, int from, int to, Object refusal, Constraint broken, int bound) {
         return refusal instanceof Answer<?> answer ? (R) answer.answer()
-                : ((MailboxRefusal<R>) refusal).length(Octets.of(text), from, to, broken, limit);
+                : ((MailboxRefusal<R>) refusal).length(Octets.of(text), from, to, broken, bound);
     }
 
     static int reason(long refusal) {
@@ -373,7 +373,7 @@ public final class MailboxParser<T> {
 
         /**
          * Whether the domain may be any {@code dot-atom-text}, as RFC 5322 §3.4.1 writes it, where a host name is
-         * otherwise required, with no limit of its own on either side; false by default. The whole text is then held to
+         * otherwise required, with no bound of its own on either side; false by default. The whole text is then held to
          * {@code maxLength}.
          */
         public Builder<T> allowDotAtomDomain(boolean allow) {
@@ -413,7 +413,7 @@ public final class MailboxParser<T> {
         }
 
         private int maxLength() {
-            return maxLength == null ? LengthLimit.MAILBOX : maxLength;
+            return maxLength == null ? LengthBound.MAILBOX : maxLength;
         }
 
         /**
@@ -426,9 +426,9 @@ public final class MailboxParser<T> {
         public MailboxParser<T> build() {
             if (!allowDotAtomDomain && (minLength != null || maxLength != null)) {
                 throw new IllegalArgumentException((minLength != null ? "minLength" : "maxLength") + " is set without "
-                        + "allowDotAtomDomain, where each side of the '@' has its own limit");
+                        + "allowDotAtomDomain, where each side of the '@' has its own bound");
             }
-            LengthLimit.check(minLength(), maxLength(), 1, LengthLimit.MAILBOX);
+            LengthBound.check(minLength(), maxLength(), 1, LengthBound.MAILBOX);
             return new MailboxParser<>(this);
         }
     }

@@ -5,6 +5,26 @@ is this port's own.
 
 ## Unreleased
 
+**A sealed base for each format's refusals, and a length refusal's bound as data** (ltr8-io/ltr8-internet#61).
+
+- Added: `InternetAddressParserException`, `CidrNetworkParserException`, `HostParserException`,
+  `HostPortParserException`, `IriReferenceParserException`, `MailboxParserException` and
+  `UriTemplateParserException`, each a sealed base over its format's `…SyntaxException` and `…ConstraintException`
+  (a host's and a host name's `HostSyntaxException` and `HostNameConstraintException`), which extends
+  `IllegalArgumentException`. A caller catches the base and switches over it with no `default`. Each kind keeps its
+  name, accessors and messages. `MacAddressSyntaxException`, of one kind, has no base, and
+  `UriTemplateExpansionException`, `IriConversionException` and `JavaUriConversionException`, which are no parse's
+  refusal, stand outside every base.
+- Added: `bound()` on `IriConstraintException`, `MailboxConstraintException` and `UriTemplateConstraintException`:
+  the `minLength` or `maxLength` a text was held to, -1 for a constraint judged on a reference or a template. The
+  refusal functions' `length` names that parameter `bound`.
+- A new kind of refusal, a new subtype a base permits, is a change a caller sees: it breaks a switch with no
+  `default`.
+- Refusals are not meant to be serialized; no serialized form is kept between versions, and none declares a
+  `serialVersionUID`.
+- Punycode's 256 code points, read and written, is a limit: `Idna.decodePunycode` and `encodePunycode` answer empty
+  past it, as before, and no parser's read meets it.
+
 **Breaking: a parser's builder binds the value function and the refusal, and a parser takes them nowhere else**
 (ltr8-io/ltr8-internet#57). Every parser is generic in what it returns, and every builder's `reading(value, refusal)`
 makes it a builder of that result. A caller that passed the two functions to a parse, or bound them in a reader,
@@ -46,7 +66,7 @@ that would show the refused text quotes it itself with `io.ltr8.unicode.units.Qu
   `UriTemplateConstraintException.template()`, and `Idna.Violation.codePoint()`, whose record is now
   `Violation(rule, index, message)`.
 - No message, `detail()` or `Idna.Violation.message()` quotes the text, a label, a character or a fix:
-  each states the reason, the index, a label by its number, a length or a limit. The masking of a
+  each states the reason, the index, a label by its number, a length or a bound. The masking of a
   reference's userinfo goes with the quotation it masked.
 - `Inet4AddressRefusal`, `Inet6AddressRefusal`, `CidrInet4NetworkRefusal`, `CidrInet6NetworkRefusal`,
   `HostNameRefusal`, `HostPortRefusal`, `IriRefusal` and `MailboxRefusal` are no longer
@@ -60,7 +80,7 @@ references, IPv4 and IPv6 addresses, CIDR networks, EUI-48 and EUI-64 addresses,
 hosts with a port, mailboxes and URI Templates. It depends on ltr8-unicode-identifier 1.0.0 and on
 ltr8-unicode-units 1.0.0, by which it counts a text's code points and its UTF-8, those of octets that are
 no UTF-8 one a maximal subpart. The
-length limits of its own, a reference's, a URI Template's and a dot-atom mailbox's, count code
+length bounds of its own, a reference's, a URI Template's and a dot-atom mailbox's, count code
 points; those a standard states in octets, a label's, a name's and a local part's, count octets. A
 refusal holds nothing of the text, and no refusal's cause is the JDK's exception, which would hold
 the text whole: `JavaUriConversionException` gives `java.net.URI`'s reason and index and has no

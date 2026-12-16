@@ -44,7 +44,7 @@ class MailboxParseAllocationTest {
     private static final MailboxParser<Mailbox> DOT_ATOM = Mailbox.parser().allowDotAtomDomain(true).build();
     private static final MailboxParser<Boolean> VALID = Mailbox.parser().reading((text, from, to, at) -> Boolean.TRUE,
             MailboxRefusal.of((text, from, to, reason, index) -> AllocationProbe.refused(reason, index),
-                    (text, from, to, constraint, limit) -> AllocationProbe.refused(constraint, limit))).build();
+                    (text, from, to, constraint, bound) -> AllocationProbe.refused(constraint, bound))).build();
 
     @BeforeAll
     static void measurable() {

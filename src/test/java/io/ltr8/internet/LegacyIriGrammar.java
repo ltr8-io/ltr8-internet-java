@@ -242,8 +242,6 @@ final class LegacyIriGrammar {
     /** A refusal, its message the library's exception's {@code detail()} and its index the exception's. */
     static final class Refused extends RuntimeException {
 
-        private static final long serialVersionUID = 1L;
-
         final int index;
 
         Refused(String detail, int index) {

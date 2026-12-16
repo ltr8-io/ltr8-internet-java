@@ -21,23 +21,23 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 /**
- * The limits on a text's length: what is counted, that they come before every other refusal, that no more of a text is
+ * The bounds on a text's length: what is counted, that they come before every other refusal, that no more of a text is
  * read than tells, the options that set them, and that the README states them. The suite holds each format at its
- * limits and past them; what no case states is here. A literal's characters beyond ASCII are escapes.
+ * bounds and past them; what no case states is here. A literal's characters beyond ASCII are escapes.
  */
-class LengthLimitTest {
+class LengthBoundTest {
 
-    /** The formats whose text has a limit, each read through its parser by the forms it has. */
+    /** The formats whose text has a bound, each read through its parser by the forms it has. */
     private enum Format {
         URI(8_192, 0, "a"), IRI(8_192, 0, "a"), TEMPLATE(8_192, 0, "a"), MAILBOX(1_024, 1, "a@b");
 
-        final int limit;
+        final int bound;
         final int least;
         /** A text of the format, to be made longer at its end. */
         final String text;
 
-        Format(int limit, int least, String text) {
-            this.limit = limit;
+        Format(int bound, int least, String text) {
+            this.bound = bound;
             this.least = least;
             this.text = text;
         }
@@ -99,7 +99,7 @@ class LengthLimitTest {
             Read<CharSequence, Boolean> isValid, Read<byte[], Object> octets) {
 
         String answer(String text) {
-            return LengthLimitTest.answer(() -> parse.of(text, 0, text.length()));
+            return LengthBoundTest.answer(() -> parse.of(text, 0, text.length()));
         }
 
         boolean isValid(CharSequence text) {
@@ -189,15 +189,15 @@ class LengthLimitTest {
 
         @Override
         public CharSequence subSequence(int start, int end) {
-            throw new AssertionError("a text past the limit was copied");
+            throw new AssertionError("a text past the bound was copied");
         }
     }
 
     @Test
-    void noCharacterIsReadOfATextOfMoreThanTheLimit() {
+    void noCharacterIsReadOfATextOfMoreThanTheBound() {
         for (Format format : Format.values()) {
             Parser parser = format.parser(null, null);
-            for (int length : new int[] {2 * format.limit + 1, 1 << 20, Integer.MAX_VALUE}) {
+            for (int length : new int[] {2 * format.bound + 1, 1 << 20, Integer.MAX_VALUE}) {
                 for (char repeated : new char[] {'a', '\u0000', '\uD800'}) {
                     Watched text = new Watched(length, repeated);
                     assertFalse(parser.isValid(text));
@@ -217,24 +217,24 @@ class LengthLimitTest {
     }
 
     /**
-     * A limit of n reads at most 2n units: of 2n, n must be pairs, and a first unit that pairs with none tells. Of n + 1,
+     * A bound of n reads at most 2n units: of 2n, n must be pairs, and a first unit that pairs with none tells. Of n + 1,
      * one must be, and units that pair with none are read until too few are left to hold it.
      */
     @Test
-    void aTextIsCountedNoFurtherThanTheLimit() {
+    void aTextIsCountedNoFurtherThanTheBound() {
         for (Format format : Format.values()) {
             Parser parser = format.parser(null, null);
-            Watched twice = new Watched(2 * format.limit, '\uD800');
+            Watched twice = new Watched(2 * format.bound, '\uD800');
             assertFalse(parser.isValid(twice));
             assertEquals(2, twice.read);
-            Watched past = new Watched(format.limit + 1, 'a');
+            Watched past = new Watched(format.bound + 1, 'a');
             assertFalse(parser.isValid(past));
-            assertEquals(format.limit, past.read);
+            assertEquals(format.bound, past.read);
         }
     }
 
     @Test
-    void aRefusalStatesTheLimitInForce() {
+    void aRefusalStatesTheBoundInForce() {
         for (Format format : Format.values()) {
             Parser parser = format.parser(5, 7);
             String long8 = format.of(8);
@@ -250,8 +250,8 @@ class LengthLimitTest {
                 assertEquals("the text is shorter than minLength, 5 code points",
                         message(() -> parser.octets().of(octets, 2, 5)));
             }
-            String past = "\u20AC".repeat(format.limit + 1);
-            String stated = "the text is longer than maxLength, " + format.limit + " code points";
+            String past = "\u20AC".repeat(format.bound + 1);
+            String stated = "the text is longer than maxLength, " + format.bound + " code points";
             Parser unset = format.parser(null, null);
             assertEquals(stated, message(() -> unset.parse().of(past, 0, past.length())));
             if (unset.octets() != null) {
@@ -268,13 +268,13 @@ class LengthLimitTest {
     @Test
     void lengthsThatAdmitNothingOrPastTheGreatestAreRefused() {
         for (Format format : Format.values()) {
-            int most = 8 * format.limit;
+            int most = 8 * format.bound;
             String range = ", and is from " + format.least + " to " + most;
             assertEquals("minLength is negative: -1", refused(format, -1, null));
             assertEquals("maxLength is " + (format.least - 1) + range, refused(format, null, format.least - 1));
             assertEquals("maxLength is " + (most + 1) + range, refused(format, null, most + 1));
-            assertEquals("minLength, " + (format.limit + 1) + ", is greater than maxLength, " + format.limit,
-                    refused(format, format.limit + 1, null));
+            assertEquals("minLength, " + (format.bound + 1) + ", is greater than maxLength, " + format.bound,
+                    refused(format, format.bound + 1, null));
             assertEquals("minLength, 3, is greater than maxLength, 2", refused(format, 3, 2));
             Parser exact = format.parser(most, most);
             assertTrue(exact.isValid(format.of(most)));
@@ -297,7 +297,7 @@ class LengthLimitTest {
         }
     }
 
-    /** Each side of the {@code @} has a limit of its own there, and neither option is one a parser takes and ignores. */
+    /** Each side of the {@code @} has a bound of its own there, and neither option is one a parser takes and ignores. */
     @Test
     void aMailboxOfAHostNameHasNoLengthOption() {
         for (boolean internationalized : new boolean[] {false, true}) {
@@ -305,18 +305,18 @@ class LengthLimitTest {
                     Mailbox.parser().minLength(0).maxLength(1_024))) {
                 builder.allowInternationalized(internationalized);
                 String message = "minLength is set without allowDotAtomDomain, where each side of the '@' has its own "
-                        + "limit";
+                        + "bound";
                 assertEquals(message, assertThrows(IllegalArgumentException.class, builder::build).getMessage());
                 assertEquals(message, assertThrows(IllegalArgumentException.class,
                         builder.allowDotAtomDomain(false)::build).getMessage());
                 builder.allowDotAtomDomain(true).build();
             }
         }
-        assertEquals("maxLength is set without allowDotAtomDomain, where each side of the '@' has its own limit",
+        assertEquals("maxLength is set without allowDotAtomDomain, where each side of the '@' has its own bound",
                 assertThrows(IllegalArgumentException.class, Mailbox.parser().maxLength(1_024)::build).getMessage());
         assertEquals(OptionalInt.empty(), MailboxParser.SMTP.minLength());
         assertEquals(OptionalInt.empty(), MailboxParser.SMTP.maxLength());
-        // 64 octets, 253 and the @, and beyond ASCII more, though never near the other form's limit by its own rule
+        // 64 octets, 253 and the @, and beyond ASCII more, though never near the other form's bound by its own rule
         String longest = "a".repeat(64) + "@" + ("b".repeat(63) + ".").repeat(3) + "b".repeat(61);
         assertTrue(Mailbox.isValid(longest));
         assertEquals("LOCAL_PART_TOO_LONG -1", answer(() -> Mailbox.parse("a".repeat(2_000) + "@b")));
@@ -344,7 +344,7 @@ class LengthLimitTest {
     @Test
     void aRefusalIsToldOfALength() {
         IriRefusal<String> reference = IriRefusal.of((text, from, to, reason, index) -> reason + " " + index,
-                (text, from, to, constraint, limit) -> text + " " + from + " " + to + " " + constraint + " " + limit,
+                (text, from, to, constraint, bound) -> text + " " + from + " " + to + " " + constraint + " " + bound,
                 (text, from, to, constraint, schemeEnd) -> constraint.name());
         MailboxRefusal<String> mailbox = new MailboxRefusal<>() {
             @Override
@@ -354,8 +354,8 @@ class LengthLimitTest {
 
             @Override
             public String length(CharSequence text, int from, int to, MailboxConstraintException.Constraint constraint,
-                    int limit) {
-                return text + " " + from + " " + to + " " + constraint + " " + limit;
+                    int bound) {
+                return text + " " + from + " " + to + " " + constraint + " " + bound;
             }
         };
         IriValue<String> read = (text, from, to, schemeEnd, userinfoEnd, hostFrom, hostTo, kind, portAt, pathFrom,
@@ -380,7 +380,7 @@ class LengthLimitTest {
         assertEquals("read", mailboxes.parse(octets, 1, 8));
         UriTemplateParser<String> templates = UriTemplate.parser().minLength(5).maxLength(7).reading(
                 (t, from, to, level) -> "read", UriTemplateRefusal.of((t, from, to, reason, index) -> reason + " " + index,
-                        (t, from, to, constraint, limit) -> t + " " + from + " " + to + " " + constraint + " " + limit,
+                        (t, from, to, constraint, bound) -> t + " " + from + " " + to + " " + constraint + " " + bound,
                         (t, from, to, constraint, level) -> constraint.name())).build();
         assertEquals(tooLong, templates.parse(text, 1, 9));
         assertEquals(tooShort, templates.parse(text, 1, 4));
@@ -388,10 +388,10 @@ class LengthLimitTest {
     }
 
     /**
-     * A value made, and one written, has no limit; neither has the exception of a longer text some parser took.
+     * A value made, and one written, has no bound; neither has the exception of a longer text some parser took.
      */
     @Test
-    void whatIsNoTextReadHasNoLimit() {
+    void whatIsNoTextReadHasNoBound() {
         String name = "a".repeat(20_000);
         UriTemplate template = UriTemplate.parse("https://example.com/{x}#{x}");
         Map<String, UriTemplate.Value> variables = Map.of("x", UriTemplate.Value.of(name));
@@ -417,7 +417,7 @@ class LengthLimitTest {
     }
 
     @Test
-    void theReadmeStatesTheLimits() throws IOException {
+    void theReadmeStatesTheBounds() throws IOException {
         List<String[]> rows = Files.readString(Path.of("README.md")).lines()
                 .dropWhile(line -> !line.startsWith("| What is read | Default `maxLength` | From, to |")).skip(2)
                 .takeWhile(line -> line.startsWith("|")).map(row -> row.split("\\|")).toList();
@@ -429,10 +429,10 @@ class LengthLimitTest {
             assertTrue(row[1].contains(List.of("reference", "URI Template", "mailbox").get(i)), row[1]);
             String[] range = row[3].split(",? to ");
             for (Format format : formats.get(i)) {
-                int limit = number(row[2]);
+                int bound = number(row[2]);
                 Parser unset = format.parser(null, null);
-                assertTrue(unset.isValid(format.of(limit)));
-                assertEquals("MAX_LENGTH", unset.answer(format.of(limit + 1)));
+                assertTrue(unset.isValid(format.of(bound)));
+                assertEquals("MAX_LENGTH", unset.answer(format.of(bound + 1)));
                 int least = number(range[0]);
                 int most = number(range[1]);
                 format.parser(null, least);

@@ -12,7 +12,7 @@ import java.util.Optional;
  * <p>The text's length is judged before anything else of it, {@code minLength} and then {@code maxLength}, in code
  * points: a surrogate standing alone counts one, and so, of octets, does each character and each maximal subpart of an
  * ill-formed sequence. A parser given no {@code maxLength}
- * takes a text of up to 8,192. What a template expands to is not limited.
+ * takes a text of up to 8,192. What a template expands to is not bounded.
  *
  * <p>Every template is read by RFC 6570 §2's Level 4 grammar, as §2 recommends of a processor of any level, so that a
  * template above the level a caller expands is refused as that, by {@code maxLevel}, and not as text that is no
@@ -145,10 +145,10 @@ public final class UriTemplateParser<T> {
      */
     private <R> R read(CharSequence text, int from, int to, UriTemplateValue<R> value, UriTemplateRefusal<R> refusal) {
         Octets.checkRange(text, from, to);
-        if (LengthLimit.isShorterThan(text, from, to, minLength)) {
+        if (LengthBound.isShorterThan(text, from, to, minLength)) {
             return refusal.length(text, from, to, Constraint.MIN_LENGTH, minLength);
         }
-        if (LengthLimit.isLongerThan(text, from, to, maxLength)) {
+        if (LengthBound.isLongerThan(text, from, to, maxLength)) {
             return refusal.length(text, from, to, Constraint.MAX_LENGTH, maxLength);
         }
         long scanned = UriTemplateGrammar.scan(text, from, to);
@@ -169,7 +169,7 @@ public final class UriTemplateParser<T> {
     public static final class Builder<T> {
 
         private int minLength;
-        private int maxLength = LengthLimit.TEMPLATE;
+        private int maxLength = LengthBound.TEMPLATE;
         private int maxLevel = 4;
         private final UriTemplateValue<T> value;
         private final UriTemplateRefusal<T> refusal;
@@ -220,7 +220,7 @@ public final class UriTemplateParser<T> {
          *         above {@code maxLength}, or {@code maxLength} is outside 0 to 65,536
          */
         public UriTemplateParser<T> build() {
-            LengthLimit.check(minLength, maxLength, 0, LengthLimit.TEMPLATE);
+            LengthBound.check(minLength, maxLength, 0, LengthBound.TEMPLATE);
             if (maxLevel < 1 || maxLevel > 4) {
                 throw new IllegalArgumentException("maxLevel " + maxLevel + " is outside 1-4, the levels RFC 6570 "
                         + "§1.2 defines");

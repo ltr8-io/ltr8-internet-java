@@ -13,8 +13,6 @@ import java.net.URISyntaxException;
  */
 public final class JavaUriConversionException extends IllegalArgumentException {
 
-    private static final long serialVersionUID = 1L;
-
     private final String reason;
     private final int index;
 

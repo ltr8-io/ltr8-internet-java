@@ -3,15 +3,16 @@ package io.ltr8.internet;
 /**
  * Thrown by {@link IriReferenceParser#parse} when the parser's options refuse a text for its length, or the reference
  * it is: a different type from {@link IriSyntaxException} so that text not of the format and what is outside the
- * options are told apart. {@link #constraint()} names the option; the message is for reading, and may change.
+ * options are told apart. {@link #constraint()} names the option, and {@link #bound()} the figure a length was held
+ * to; the message is for reading, and may change.
  */
-public final class IriConstraintException extends IllegalArgumentException {
-
-    private static final long serialVersionUID = 1L;
+public final class IriConstraintException extends IriReferenceParserException {
 
     /**
-     * The option that refused the text or the reference, in the order a parser judges them. A minor
-     * version may add a constraint; a caller that matches every constraint keeps a default arm.
+     * The option that refused the text or the reference, in the order a parser judges them. A minor version may add a
+     * constraint; a caller that matches every constraint keeps a default arm. A new kind of refusal, a subtype
+     * {@link IriReferenceParserException} permits, is a change a caller sees: it breaks a switch over the kinds with no
+     * {@code default}.
      */
     public enum Constraint {
 
@@ -32,6 +33,7 @@ public final class IriConstraintException extends IllegalArgumentException {
     }
 
     private final Constraint constraint;
+    private final int bound;
 
     /** {@code hasScheme} words {@link Constraint#SCHEMES}, which refuses a reference with no scheme or another. */
     IriConstraintException(Constraint constraint, boolean hasScheme) {
@@ -43,16 +45,27 @@ public final class IriConstraintException extends IllegalArgumentException {
             case MIN_LENGTH, MAX_LENGTH -> throw new IllegalArgumentException(constraint + " refuses a text");
         });
         this.constraint = constraint;
+        this.bound = -1;
     }
 
     /** {@code constraint} is {@code MIN_LENGTH} or {@code MAX_LENGTH}, which refuses the text and knows no reference. */
-    IriConstraintException(Constraint constraint, int limit) {
-        super(LengthLimit.refusal(constraint == Constraint.MIN_LENGTH, limit));
+    IriConstraintException(Constraint constraint, int bound) {
+        super(LengthBound.refusal(constraint == Constraint.MIN_LENGTH, bound));
         this.constraint = constraint;
+        this.bound = bound;
     }
 
     /** The option that refused the text or the reference. */
     public Constraint constraint() {
         return constraint;
+    }
+
+    /**
+     * The parser's {@code minLength} or {@code maxLength} in code points, the one {@link #constraint()} names, where it
+     * is {@code MIN_LENGTH} or {@code MAX_LENGTH}; -1 where the constraint is judged on the reference. It is the
+     * option's figure and nothing of the text.
+     */
+    public int bound() {
+        return bound;
     }
 }

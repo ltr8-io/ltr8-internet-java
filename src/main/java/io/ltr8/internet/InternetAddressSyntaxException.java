@@ -5,13 +5,12 @@ package io.ltr8.internet;
  * whichever was asked for. {@link #reason()} and {@link #index()} say what was wrong and where, and are the same in
  * every port of this library; the message is for reading, and may change.
  */
-public final class InternetAddressSyntaxException extends IllegalArgumentException {
-
-    private static final long serialVersionUID = 1L;
+public final class InternetAddressSyntaxException extends InternetAddressParserException {
 
     /**
-     * What was wrong with the text. A minor version may add a reason; a caller that matches every
-     * reason keeps a default arm.
+     * What was wrong with the text. A minor version may add a reason; a caller that matches every reason keeps a default
+     * arm. A new kind of refusal, a subtype {@link InternetAddressParserException} permits, is a change a caller sees: it
+     * breaks a switch over the kinds with no {@code default}.
      */
     public enum Reason {
 

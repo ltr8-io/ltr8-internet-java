@@ -5,13 +5,12 @@ package io.ltr8.internet;
  * different type from {@link HostSyntaxException} so that text not of the format and a value outside the options
  * are told apart. {@link #constraint()} names the option; the message is for reading, and may change.
  */
-public final class HostNameConstraintException extends IllegalArgumentException {
-
-    private static final long serialVersionUID = 1L;
+public final class HostNameConstraintException extends HostParserException {
 
     /**
-     * The option that refused the name. A minor version may add a constraint; a caller that matches
-     * every constraint keeps a default arm.
+     * The option that refused the name. A minor version may add a constraint; a caller that matches every constraint keeps a
+     * default arm. A new kind of refusal, a subtype {@link HostParserException} permits, is a change a caller sees: it
+     * breaks a switch over the kinds with no {@code default}.
      */
     public enum Constraint {
 

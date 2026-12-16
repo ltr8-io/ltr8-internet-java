@@ -793,7 +793,7 @@ class HubVectorsTest {
 
         @Override
         public Object length(CharSequence text, int from, int to, MailboxConstraintException.Constraint constraint,
-                int limit) {
+                int bound) {
             return new Constrained(constraint.name());
         }
     };
@@ -833,7 +833,7 @@ class HubVectorsTest {
 
     private static final UriTemplateRefusal<Object> OWN_TEMPLATE = UriTemplateRefusal.of(
             (text, from, to, reason, index) -> new Refused(reason.name(), index),
-            (text, from, to, constraint, limit) -> new Constrained(constraint.name()),
+            (text, from, to, constraint, bound) -> new Constrained(constraint.name()),
             (text, from, to, constraint, level) -> new Constrained(constraint.name()));
 
     /**
@@ -1013,7 +1013,7 @@ class HubVectorsTest {
 
         @Override
         public Object length(CharSequence text, int from, int to, IriConstraintException.Constraint constraint,
-                int limit) {
+                int bound) {
             return new Constrained(constraint.name());
         }
 

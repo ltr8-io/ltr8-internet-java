@@ -31,7 +31,7 @@ class UriTemplateParseAllocationTest {
     private static final UriTemplateParser<Boolean> VALID = UriTemplate.parser().reading(
             (text, from, to, level) -> Boolean.TRUE, UriTemplateRefusal.of(
                     (text, from, to, reason, index) -> AllocationProbe.refused(reason, index),
-                    (text, from, to, constraint, limit) -> AllocationProbe.refused(constraint, limit),
+                    (text, from, to, constraint, bound) -> AllocationProbe.refused(constraint, bound),
                     (text, from, to, constraint, level) -> AllocationProbe.refused(constraint, level))).build();
 
     private static Map<String, Value> composite() {

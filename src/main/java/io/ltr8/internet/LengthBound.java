@@ -3,12 +3,12 @@ package io.ltr8.internet;
 import io.ltr8.unicode.units.CodePoints;
 
 /**
- * The limits on the length of a text, in code points, of the formats whose standard sets none: what each is by default,
+ * The bounds on the length of a text, in code points, of the formats whose standard sets none: what each is by default,
  * the most an option may set, what a builder refuses and how a refusal is worded. Octets count one code point a
- * character and one a maximal subpart of an ill-formed sequence; a limit of n reads at most 4n of them, or 2n UTF-16
+ * character and one a maximal subpart of an ill-formed sequence; a bound of n reads at most 4n of them, or 2n UTF-16
  * units of a text.
  */
-final class LengthLimit {
+final class LengthBound {
 
     static final int REFERENCE = 8_192;
     static final int TEMPLATE = 8_192;
@@ -17,7 +17,7 @@ final class LengthLimit {
     /** An option may set a greatest length of this many times the default, and no more. */
     private static final int MOST = 8;
 
-    private LengthLimit() {
+    private LengthBound() {
     }
 
     /** Refuses lengths that admit no text of the format, whose shortest is {@code least}, and one past the most. */
@@ -49,8 +49,8 @@ final class LengthLimit {
     }
 
     /** The message of a constraint exception for a text's length. */
-    static String refusal(boolean tooShort, int limit) {
-        return (tooShort ? "the text is shorter than minLength, " : "the text is longer than maxLength, ") + limit
+    static String refusal(boolean tooShort, int bound) {
+        return (tooShort ? "the text is shorter than minLength, " : "the text is longer than maxLength, ") + bound
                 + " code points";
     }
 }

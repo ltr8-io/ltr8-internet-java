@@ -30,7 +30,7 @@ class LengthParseAllocationTest {
 
                 @Override
                 public Object length(CharSequence text, int from, int to,
-                        IriConstraintException.Constraint constraint, int limit) {
+                        IriConstraintException.Constraint constraint, int bound) {
                     return Boolean.FALSE;
                 }
 
@@ -50,14 +50,14 @@ class LengthParseAllocationTest {
 
                 @Override
                 public Object length(CharSequence text, int from, int to,
-                        MailboxConstraintException.Constraint constraint, int limit) {
+                        MailboxConstraintException.Constraint constraint, int bound) {
                     return Boolean.FALSE;
                 }
             }).build();
     private static final UriTemplateParser<Boolean> TEMPLATE = UriTemplate.parser().reading(
             (text, from, to, level) -> Boolean.TRUE, UriTemplateRefusal.of(
                     (text, from, to, reason, index) -> AllocationProbe.refused(reason, index),
-                    (text, from, to, constraint, limit) -> AllocationProbe.refused(constraint, limit),
+                    (text, from, to, constraint, bound) -> AllocationProbe.refused(constraint, bound),
                     (text, from, to, constraint, level) -> AllocationProbe.refused(constraint, level))).build();
 
     @BeforeAll
@@ -75,11 +75,11 @@ class LengthParseAllocationTest {
                 () -> sink = REFERENCE.parse(LONG));
         ledger.exactly("the same, of octets", () -> sink = REFERENCE.parse(OCTETS, 0, OCTETS.length), 16);
         ledger.throwsExactly("Iri.parse", IriConstraintException.class, () -> sink = Iri.parse(LONG, Iri.Grammar.URI),
-                2888);
+                2896);
         ledger.none("UriTemplate.isValid", () -> sink = UriTemplate.isValid(LONG));
         ledger.none("UriTemplate.tryParse", () -> sink = UriTemplate.tryParse(BUILDER));
         ledger.throwsExactly("UriTemplate.parse", UriTemplateConstraintException.class,
-                () -> sink = UriTemplate.parse(LONG), 2888);
+                () -> sink = UriTemplate.parse(LONG), 2896);
         ledger.none("a validating Boolean template parser, .parse", () -> sink = TEMPLATE.parse(LONG));
         ledger.none("allowDotAtomDomain parser .isValid", () -> sink = DOT_ATOM.isValid(LONG_MAILBOX));
         ledger.none("allowDotAtomDomain parser .tryParse", () -> sink = DOT_ATOM.tryParse(LONG_MAILBOX));
@@ -87,7 +87,7 @@ class LengthParseAllocationTest {
                 () -> sink = MAILBOX.parse(LONG_MAILBOX));
         ledger.exactly("the same, of octets", () -> sink = MAILBOX.parse(OCTETS, 0, OCTETS.length), 16);
         ledger.throwsExactly("allowDotAtomDomain parser .parse", MailboxConstraintException.class,
-                () -> sink = DOT_ATOM.parse(LONG_MAILBOX), 2888);
+                () -> sink = DOT_ATOM.parse(LONG_MAILBOX), 2896);
     }
 
     @Test

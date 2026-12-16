@@ -80,9 +80,47 @@ What each refuses, and the JDK's answer it does not use:
   `(String, int)` constructor resolves through DNS.
 
 A refusal is a `…SyntaxException` with a `reason()` and an `index()`; a value a configured parser's options refuse is
-a `…ConstraintException` naming the option. Both extend `IllegalArgumentException`.
+a `…ConstraintException` naming the option. The two kinds of each format are a sealed base named after its parser,
+which permits them and no other, and which extends `IllegalArgumentException`:
+
+| Base | Kinds |
+|---|---|
+| `InternetAddressParserException` | `InternetAddressSyntaxException`, `InternetAddressConstraintException` |
+| `CidrNetworkParserException` | `CidrSyntaxException`, `CidrConstraintException` |
+| `HostParserException`, of a host and a host name | `HostSyntaxException`, `HostNameConstraintException` |
+| `HostPortParserException` | `HostPortSyntaxException`, `HostPortConstraintException` |
+| `IriReferenceParserException` | `IriSyntaxException`, `IriConstraintException` |
+| `MailboxParserException` | `MailboxSyntaxException`, `MailboxConstraintException` |
+| `UriTemplateParserException` | `UriTemplateSyntaxException`, `UriTemplateConstraintException` |
+
+A caller catches the one base and switches over it with no `default`, or catches `IllegalArgumentException`:
+
+```java
+try {
+    return parser.parse(text);
+} catch (IriReferenceParserException e) {
+    throw switch (e) {
+        case IriSyntaxException s -> new BadRequest("not a reference: " + s.reason());
+        case IriConstraintException c -> new BadRequest("not admitted: " + c.constraint());
+    };
+}
+```
+
+An EUI is refused by its syntax alone, a `MacAddressSyntaxException` with no base. What is no parse's refusal
+stands outside every base: `UriTemplateExpansionException`, `IriConversionException` and
+`JavaUriConversionException`. Refusals are not meant to be serialized; no serialized form is kept between versions.
+
 A minor version may add a reason or a constraint; a caller that matches every reason, or every
-constraint, keeps a default arm.
+constraint, keeps a default arm. A new kind of refusal, a new subtype a base permits, is a change a caller sees: it
+breaks a switch with no `default`.
+
+**The limit.** One bound of the library's own is a limit, which no option moves: a caller whose text meets it stores
+the value another way, or uses another reader. Punycode read or written by `Idna.decodePunycode` and `encodePunycode`
+is 256 code points at most, counted in the Punycode, and either answers empty past it, as it answers any other text
+that is not Punycode. No parser's read meets it: a host name's label is at most 63 octets as an A-label, the
+standard's bound, so one whose Punycode would pass 256 code points is refused as `LABEL_TOO_LONG`. Punycode's
+overflow (RFC 3492 §6.4) and the standards' own bounds, a label's 63 octets, a name's 253 and a local part's 64, are
+syntax.
 
 ## Mailboxes
 
@@ -97,12 +135,12 @@ atext         = ALPHA / DIGIT / "!" / "#" / "$" / "%" / "&" / "'" / "*" / "+" / 
                 "^" / "_" / "`" / "{" / "|" / "}" / "~"
 ```
 
-A host name is at most 253 octets, which keeps a domain within RFC 5321 §4.5.3.1.2's 255, so that limit never
+A host name is at most 253 octets, which keeps a domain within RFC 5321 §4.5.3.1.2's 255, so that bound never
 refuses one. A `MailboxParser` widens the language by two options, each off by default and the two coherent together:
 
 - `allowDotAtomDomain(true)`: the domain is any `dot-atom-text`, as RFC 5322 §3.4.1's `addr-spec` writes it, and
-  neither side has a limit of its own. The whole text has one, 1,024 code points unless it is raised
-  ([below](#the-limit-on-a-texts-length)).
+  neither side has a bound of its own. The whole text has one, 1,024 code points unless it is raised
+  ([below](#the-bound-on-a-texts-length)).
 - `allowInternationalized(true)`: RFC 6531's mailbox. `atext` is also any character beyond US-ASCII (RFC 6532's
   `UTF8-non-ascii`; a surrogate standing alone, or octets that are not well-formed UTF-8, is none), and a host-name
   domain's labels may be U-labels as well as A-labels. The local part's 64 octets count its UTF-8.
@@ -140,7 +178,7 @@ it names one.
 | `a@[192.0.2.1]` | refused | read: `domain = dot-atom / domain-literal / obs-domain` |
 | `a(note)@example.com`, `a@example.com (note)`, `a@example.com ` | refused | read: `dot-atom = [CFWS] dot-atom-text [CFWS]` (§3.2.3), a comment or folding white space either side of each side |
 | `a. b@example.com`, `"a".b@example.com`, `a@example .com` | refused | read: §4.4's `obs-local-part = word *("." word)` and `obs-domain = atom *("." atom)`, forms §4 says a conformant receiver must accept |
-| `a@-example.com`, `a@#.com`, `a@192.0.2.1`, a domain with a label of 64 octets, a local part of 65 octets | refused, read under `allowDotAtomDomain` | read: a `dot-atom` domain and no length limit; §3.4.1 interprets the domain as a domain name of RFC 1034, RFC 1035 and RFC 1123, which none of these domains is |
+| `a@-example.com`, `a@#.com`, `a@192.0.2.1`, a domain with a label of 64 octets, a local part of 65 octets | refused, read under `allowDotAtomDomain` | read: a `dot-atom` domain and no length bound; §3.4.1 interprets the domain as a domain name of RFC 1034, RFC 1035 and RFC 1123, which none of these domains is |
 
 **RFC 6531 §3.3's internationalised `Mailbox`**, which extends RFC 5321's:
 
@@ -207,7 +245,7 @@ Where RFC 6570 is read one way of two:
 The corpus at github.com/uri-templates/uritemplate-test (commit `4171dac`) runs 268 of its 270 cases as it expects,
 `{keys:1}` and `{+keys:1}` among them as expansion refusals; the two others are the `'` literals above.
 
-## The limit on a text's length
+## The bound on a text's length
 
 Three formats have a text their standard does not bound. Every read of one holds its text to a maximum length:
 
@@ -219,23 +257,24 @@ Three formats have a text their standard does not bound. Every read of one holds
 
 The length is in code points of the text as it is written, or of the range where one is read: `é` is one, and `%C3%A9`
 six. A lone surrogate counts one. Over octets, each character of their UTF-8 counts one, and so does each maximal
-subpart of an ill-formed sequence. The limits are this library's and no standard's; RFC 9110 §4.1 recommends that a URI
+subpart of an ill-formed sequence. The bounds are this library's and no standard's; RFC 9110 §4.1 recommends that a URI
 of 8,000 octets be read, and 8,192 code points are at least that many. Every other text is
 bounded by its standard or its form, a mailbox of a host name among them, but for the leading zeros of a port.
 
-A text past its limit is refused for that, whatever else is wrong with it. One of more than twice as many `char`s as the
-limit, or four times as many octets, is refused with none read, and a limit of n is told from at most 2n `char`s or 4n
+A text past its bound is refused for that, whatever else is wrong with it. One of more than twice as many `char`s as the
+bound, or four times as many octets, is refused with none read, and a bound of n is told from at most 2n `char`s or 4n
 octets, so the cost does not grow with the text. The
 refusal is an `IriConstraintException`, a `UriTemplateConstraintException` or a `MailboxConstraintException`, and no
 `…SyntaxException`. It has no index. Its `constraint()` is `MAX_LENGTH`, or `MIN_LENGTH` where a caller has set a
-`minLength`; and its message states the limit, as `the text is longer than maxLength, 8192 code points`.
+`minLength`; its `bound()` is the figure the length was held to, 8,192 by default, and -1 for a constraint judged on
+a reference or a template; and its message states the bound, as `the text is longer than maxLength, 8192 code points`.
 
 **To tell a text too long from one that is malformed** where `tryParse` is empty or `isValid` false, `parse` the text
 and catch the one exception or the other, or build the parser with an `IriRefusal`, a `MailboxRefusal` or a
 `UriTemplateRefusal` ([below](#the-callers-functions)): it is called at `length` for the one and at `syntax` for the
 other, and nothing is thrown.
 
-**To raise it**, a caller makes a parser, up to the greatest limit of the table:
+**To raise it**, a caller makes a parser, up to the greatest bound of the table:
 
 ```java
 IriReferenceParser<Iri> longer = Iri.uriParser().maxLength(20_000).build();
@@ -245,11 +284,11 @@ MailboxParser<Mailbox> any = Mailbox.parser().allowDotAtomDomain(true).maxLength
 
 `minLength` is 0 unless it is set. Lengths no text could meet, or past the greatest, are refused by `build()` with an
 `IllegalArgumentException`; so is either length given to a mailbox parser without `allowDotAtomDomain`, whose two sides
-have limits of their own. There is no way to say no limit: a longer text takes a parser of the caller's own.
+have bounds of their own. There is no way to say no bound: a longer text takes a parser of the caller's own.
 
-**What is made and not read is not limited**: an expansion, a value built from its parts, and `Iri.fromJavaUri`, whose
+**What is made and not read is not bounded**: an expansion, a value built from its parts, and `Iri.fromJavaUri`, whose
 `URI` is a value already. `expand` into an `Iri` reads the expansion by the parser it is given, and holds it to that
-parser's limit. `violation` judges no length.
+parser's bound. `violation` judges no length.
 
 ## Use
 
@@ -265,7 +304,7 @@ octet BF alone is one character, and `E2 82`, a character cut short, is one. A h
 59 characters a label beyond ASCII may hold.
 
 A refusal holds nothing of the text, and is safe to log: its message states the reason, the index and a length or a
-limit, and neither it, an accessor nor a cause holds a character of the text or a value read from it, so a password
+bound, and neither it, an accessor nor a cause holds a character of the text or a value read from it, so a password
 in a reference's userinfo is never shown. A host's, a reference's and a host and port's message also words what is
 wrong, naming a label by its number and a character by its index. A refusal's cause, where it has one, is another
 refusal of the library's, holding nothing either, and none has a suppressed exception. A `JavaUriConversionException`
@@ -395,7 +434,7 @@ Their refusals receive the reason and the index the exception would carry, and a
 for a reference, where its scheme ends, and for a template, its level. `HostSyntaxException.detail(...)`,
 `IriSyntaxException.detail(...)` and `HostPortSyntaxException.detail(...)` word a refusal as the exception's
 `detail()` does, reading the text again. An `IriRefusal`, a `MailboxRefusal` and a `UriTemplateRefusal` also answer a
-text of a length the options refuse, at `length`, with the constraint and the limit. No option refuses a mailbox that
+text of a length the options refuse, at `length`, with the constraint and the bound. No option refuses a mailbox that
 was read, so a `MailboxRefusal` has no other constraint. A host name, a reference and a mailbox are their text, so
 none has a writer: `append(name.text())` or `append(iri.text())` is the text already made.
 
@@ -404,7 +443,7 @@ none has a writer: `append(name.text())` or `append(iri.text())` is the text alr
 IriReferenceParser<Boolean> secure = Iri.uriParser().reading(
         (text, from, to, schemeEnd, userinfoEnd, hostFrom, hostTo, kind, portAt, pathFrom, queryAt, fragmentAt)
                 -> schemeEnd - from == 5 && text.charAt(from + 4) == 's',
-        IriRefusal.of((text, from, to, reason, index) -> false, (text, from, to, constraint, limit) -> false,
+        IriRefusal.of((text, from, to, reason, index) -> false, (text, from, to, constraint, bound) -> false,
                 (text, from, to, constraint, schemeEnd) -> false)).build();
 boolean https = secure.parse(utf8, from, to);           // false too where it is past 8,192 code points
 ```
@@ -479,10 +518,10 @@ once against its component's set, and a mailbox's domain is judged as a host nam
 | an `allowDotAtomDomain` parser's `.parse` / `.isValid` | 22 / 21 | | |
 | a mailbox parser built by `reading`, `.parse` of a `String` / UTF-8 octets | 39 / 45 | | |
 
-The limit on a length costs a reference or a template of up to 8,192 `char`s nothing, since a code point is one or two,
+The bound on a length costs a reference or a template of up to 8,192 `char`s nothing, since a code point is one or two,
 and a mailbox of up to 1,024; nor one of more than twice that. Between, a `String` is counted by `codePointCount` and
-any other text read only as far as tells: at most 2n `char`s for a limit of n. Octets are as many code points as their
-number or fewer, so as many as the limit cost nothing either; a longer run is read only until it tells, at most 4n.
+any other text read only as far as tells: at most 2n `char`s for a bound of n. Octets are as many code points as their
+number or fewer, so as many as the bound cost nothing either; a longer run is read only until it tells, at most 4n.
 
 The JDK's verdicts are not the RFCs'. `IDN.toASCII` is IDNA2003 and maps: it reads `_dmarc.example.com`,
 `-a.example`, `ab--cd.example`, `a!b.example`, `a b.example`, `xn--abc.example` and `example.com.` as written, and
@@ -512,7 +551,7 @@ hosts and references, each asserting every figure exactly. `./gradlew parseAlloc
 the host and port and the template on the same terms, and `LengthParseAllocationTest` a text refused for its length.
 
 **A text refused for its length** allocates nothing by `tryParse`, `isValid` or a refusal bound by `reading`, but for
-the octets' view where it is octets, and 2,888 bytes by `parse`, whatever its length: the exception holds none of the text.
+the octets' view where it is octets, and 2,896 bytes by `parse`, whatever its length: the exception holds none of the text.
 
 **Every format reads the text by index, in place**, and copies it only into a value or a refusal: a whole `String`
 is the value's own text, and a range or another `CharSequence` is copied once into the value (56 bytes for
@@ -654,7 +693,7 @@ refused `https://例え.jp/パ ス`. Figures are URI / IRI.
 | `IriReferenceParser.URI_REFERENCE` / `IRI_REFERENCE` `.tryParse` | `Optional<Iri>` | 16 | | 0 (URI) |
 | `IriReferenceParser.URI_REFERENCE` / `IRI_REFERENCE` `.isValid` | `boolean` | 0 | | 0 (URI) |
 | a validating `Boolean` parser, `.parse` of text / of a `byte[]` | `TRUE` / `FALSE` | 0 / 16: the octets' view | | 0 |
-| `schemes(https)`, `allowRelative(false)`, `allowFragment(false)`, `.parse` of `https://example.com/a?q=1` | `Iri` (336) | 0 | 2,888, `http://example.com/a?q=1` | |
+| `schemes(https)`, `allowRelative(false)`, `allowFragment(false)`, `.parse` of `https://example.com/a?q=1` | `Iri` (336) | 0 | 2,896, `http://example.com/a?q=1` | |
 | the same parser, `.tryParse` | `Optional<Iri>` | 16 | | 0: the options are judged on the boundaries |
 | the same parser, `.isValid` | `boolean` | 0 | | 0 |
 | `Iri.toJavaUri` of the IRI / of `https://例え.jp/a` U+3000 `b` | `java.net.URI` | 0 / 192: the percent-encoded text's builder, and the character's UTF-8 bytes | | |
