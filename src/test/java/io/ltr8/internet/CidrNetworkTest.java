@@ -3,11 +3,13 @@ package io.ltr8.internet;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.ltr8.internet.CidrSyntaxException.Reason;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -127,5 +129,49 @@ class CidrNetworkTest {
         assertThrows(NullPointerException.class, () -> CidrInet4Network.parse(null));
         assertThrows(NullPointerException.class, () -> CidrInet6Network.tryParse(null));
         assertThrows(NullPointerException.class, () -> CidrInet6Network.isWellFormed(null));
+    }
+
+    /** Halving masks first: a host bit of the network is in neither half, which would otherwise repeat it. */
+    @ParameterizedTest
+    @CsvSource({
+        "10.1.2.3/8, 10.0.0.0/9, 10.128.0.0/9",
+        "10.128.0.0/8, 10.0.0.0/9, 10.128.0.0/9",
+        "255.255.255.255/0, 0.0.0.0/1, 128.0.0.0/1",
+        "192.0.2.255/31, 192.0.2.254/32, 192.0.2.255/32",
+        "::1/127, ::/128, ::1/128",
+        "2001:db8::1/32, 2001:db8::/33, 2001:db8:8000::/33",
+        "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/0, ::/1, 8000::/1",
+    })
+    void theHalvesAreOfTheNetworksBlockLowerFirst(String network, String lower, String upper) {
+        assertEquals(List.of(network(lower), network(upper)), network(network).halves());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"10.1.2.3/8", "255.255.255.255/0", "0.0.0.0/0", "192.0.2.128/25", "203.0.113.5/32",
+        "::1/0", "2001:db8::1/32", "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/0", "::/0", "2001:db8:ab:cd:ef::7/64"})
+    void atEveryLengthShortOfTheWidthTheHalvesAreTheMaskedNetworkSplitAtOneMoreBit(String text) {
+        byte[] octets = network(text).prefix();
+        for (int length = 0; length < octets.length * 8; length++) {
+            CidrNetwork network = CidrNetwork.of(octets, length);
+            byte[] masked = octets.clone();
+            for (int bit = length; bit < masked.length * 8; bit++) {
+                masked[bit / 8] &= (byte) ~(0x80 >> (bit % 8));
+            }
+            byte[] withBit = masked.clone();
+            withBit[length / 8] |= (byte) (0x80 >> (length % 8));
+            List<CidrNetwork> halves = network.halves();
+            String at = network.text();
+            assertEquals(CidrNetwork.of(masked, length + 1), halves.get(0), at);
+            assertEquals(CidrNetwork.of(withBit, length + 1), halves.get(1), at);
+            assertNotEquals(halves.get(0), halves.get(1), at);
+            assertTrue(network.contains(halves.get(0)), at);
+            assertTrue(network.contains(halves.get(1)), at);
+        }
+        CidrNetwork single = CidrNetwork.of(octets, octets.length * 8);
+        assertThrows(IllegalStateException.class, single::halves);
+    }
+
+    private static CidrNetwork network(String text) {
+        return text.indexOf(':') < 0 ? CidrInet4Network.parse(text) : CidrInet6Network.parse(text);
     }
 }

@@ -56,10 +56,12 @@ public sealed interface CidrNetwork permits CidrInet4Network, CidrInet6Network {
     boolean contains(CidrNetwork other);
 
     /**
-     * This network's two children in the prefix tree -- the same addresses, split at one more bit. RFC 4632's
-     * subnetting, and the step a set-difference walk descends by: an exclusion strictly inside this network
-     * lies wholly in one half or the other, never across both, which is what makes the walk a partition
-     * rather than a search.
+     * This network's two children in the prefix tree, the lower first: the halves of the network's block, each
+     * with no host bit, split at one more bit. No host bit of this network is carried into either half: the
+     * lower clears every bit from the prefix on, and the upper sets only the bit past the prefix, so
+     * {@code 10.1.2.3/8} halves to {@code 10.0.0.0/9} and {@code 10.128.0.0/9}. RFC 4632's subnetting, and the
+     * step a set-difference walk descends by: an exclusion strictly inside this network lies wholly in one half
+     * or the other, never across both, which is what makes the walk a partition rather than a search.
      *
      * @throws IllegalStateException if this network is a single address, which has no halves
      */
