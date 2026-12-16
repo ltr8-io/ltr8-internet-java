@@ -17,6 +17,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.StringJoiner;
 import java.util.TreeSet;
@@ -108,7 +109,9 @@ class PublicSurfaceTest {
                 "UriTemplateExpansionException", "UriTemplateExpansionException$Reason", "UriTemplateParser",
                 "UriTemplateParser$Builder", "UriTemplateRefusal", "UriTemplateRefusal$ConstraintFunction",
                 "UriTemplateRefusal$LengthFunction", "UriTemplateRefusal$SyntaxFunction", "UriTemplateSyntaxException",
-                "UriTemplateSyntaxException$Reason", "UriTemplateValue")),
+                "UriTemplateSyntaxException$Reason", "UriTemplateValue", "InternetAddressParserException",
+                "CidrNetworkParserException", "HostParserException", "HostPortParserException",
+                "IriReferenceParserException", "MailboxParserException", "UriTemplateParserException")),
                 exported);
     }
 
@@ -357,6 +360,51 @@ class PublicSurfaceTest {
         Set<String> all = new TreeSet<>(a);
         all.addAll(b);
         return all;
+    }
+
+    /** Each family's base permits exactly the kinds its reads throw, and has no member nor constructor of its own. */
+    @Test
+    void eachBaseIsSealedOverItsKindsAndHasNoMemberOfItsOwn() {
+        Map<Class<?>, Set<Class<?>>> kinds = Map.of(
+                InternetAddressParserException.class,
+                Set.of(InternetAddressSyntaxException.class, InternetAddressConstraintException.class),
+                CidrNetworkParserException.class, Set.of(CidrSyntaxException.class, CidrConstraintException.class),
+                HostParserException.class, Set.of(HostSyntaxException.class, HostNameConstraintException.class),
+                HostPortParserException.class,
+                Set.of(HostPortSyntaxException.class, HostPortConstraintException.class),
+                IriReferenceParserException.class, Set.of(IriSyntaxException.class, IriConstraintException.class),
+                MailboxParserException.class, Set.of(MailboxSyntaxException.class, MailboxConstraintException.class),
+                UriTemplateParserException.class,
+                Set.of(UriTemplateSyntaxException.class, UriTemplateConstraintException.class));
+        kinds.forEach((base, permitted) -> {
+            assertTrue(base.isSealed(), base::toString);
+            assertTrue(Modifier.isAbstract(base.getModifiers()), base::toString);
+            assertEquals(IllegalArgumentException.class, base.getSuperclass(), base::toString);
+            assertEquals(permitted, Set.of(base.getPermittedSubclasses()), base::toString);
+            assertEquals(Set.of(), publicMembers(base), base::toString);
+            for (Constructor<?> constructor : base.getDeclaredConstructors()) {
+                assertFalse(Modifier.isPublic(constructor.getModifiers())
+                        || Modifier.isProtected(constructor.getModifiers()), constructor::toString);
+            }
+            for (Class<?> kind : permitted) {
+                assertTrue(Modifier.isFinal(kind.getModifiers()), kind::toString);
+            }
+        });
+    }
+
+    /**
+     * Only a length constraint carries its figure, as {@code bound()}, which answers -1 for every other constraint of a
+     * reference or a template; the exceptions with no length constraint, a port's and a prefix's among them, have none.
+     */
+    @Test
+    void theConstraintExceptionsHaveExactlyTheSettledMembers() {
+        assertEquals(Set.of("constraint()", "bound()"), publicMembers(IriConstraintException.class));
+        assertEquals(Set.of("constraint()", "bound()"), publicMembers(MailboxConstraintException.class));
+        assertEquals(Set.of("constraint()", "bound()"), publicMembers(UriTemplateConstraintException.class));
+        for (Class<?> type : List.of(InternetAddressConstraintException.class, CidrConstraintException.class,
+                HostNameConstraintException.class, HostPortConstraintException.class)) {
+            assertEquals(Set.of("constraint()"), publicMembers(type), type::toString);
+        }
     }
 
     @Test

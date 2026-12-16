@@ -14,11 +14,11 @@ import org.junit.jupiter.api.Test;
  */
 class LengthCountTest {
 
-    private static void holds(String text, int from, int to, int limit) {
+    private static void holds(String text, int from, int to, int bound) {
         int codePoints = text.codePointCount(from, to);
-        String of = "[" + from + ", " + to + ") of " + Quote.of(text) + ", " + codePoints + " code points, at " + limit;
-        assertEquals(codePoints > limit, LengthLimit.isLongerThan(text, from, to, limit), of);
-        assertEquals(codePoints < limit, LengthLimit.isShorterThan(text, from, to, limit), of);
+        String of = "[" + from + ", " + to + ") of " + Quote.of(text) + ", " + codePoints + " code points, at " + bound;
+        assertEquals(codePoints > bound, LengthBound.isLongerThan(text, from, to, bound), of);
+        assertEquals(codePoints < bound, LengthBound.isShorterThan(text, from, to, bound), of);
     }
 
     @Test
@@ -42,11 +42,11 @@ class LengthCountTest {
     @Test
     void aPairIsOneCodePointAndEachHalfAloneOne() {
         String text = "\uD83D\uDE00";
-        for (int limit = 0; limit < 4; limit++) {
-            holds(text, 0, 2, limit);
-            holds(text, 0, 1, limit);
-            holds(text, 1, 2, limit);
-            holds(text, 1, 1, limit);
+        for (int bound = 0; bound < 4; bound++) {
+            holds(text, 0, 2, bound);
+            holds(text, 0, 1, bound);
+            holds(text, 1, 2, bound);
+            holds(text, 1, 1, bound);
         }
     }
 
@@ -54,9 +54,9 @@ class LengthCountTest {
     @Test
     void aNeighbourOfTheSurrogatesIsNoHalfOfAPair() {
         for (String text : new String[] {"\uD7FF\uDC00", "\uDBFF\uE000"}) {
-            for (int limit = 0; limit < 4; limit++) {
-                assertEquals(limit < 2, LengthLimit.isLongerThan(text, 0, 2, limit));
-                assertEquals(limit > 2, LengthLimit.isShorterThan(text, 0, 2, limit));
+            for (int bound = 0; bound < 4; bound++) {
+                assertEquals(bound < 2, LengthBound.isLongerThan(text, 0, 2, bound));
+                assertEquals(bound > 2, LengthBound.isShorterThan(text, 0, 2, bound));
             }
         }
     }
@@ -66,11 +66,11 @@ class LengthCountTest {
     void octetsCountTheCharactersTheyDecodeTo() {
         byte[] octets = {'<', (byte) 0xF0, (byte) 0x9F, (byte) 0x98, (byte) 0x80, (byte) 0xC3, (byte) 0xA9,
             (byte) 0xED, (byte) 0xA0, (byte) 0xE2, (byte) 0x82, 'b', '>'};
-        for (int limit = 0; limit < 14; limit++) {
-            assertEquals(8 > limit, LengthLimit.isLongerThan(octets, 0, 13, limit));
-            assertEquals(8 < limit, LengthLimit.isShorterThan(octets, 0, 13, limit));
-            assertEquals(6 > limit, LengthLimit.isLongerThan(octets, 1, 12, limit));
-            assertEquals(6 < limit, LengthLimit.isShorterThan(octets, 1, 12, limit));
+        for (int bound = 0; bound < 14; bound++) {
+            assertEquals(8 > bound, LengthBound.isLongerThan(octets, 0, 13, bound));
+            assertEquals(8 < bound, LengthBound.isShorterThan(octets, 0, 13, bound));
+            assertEquals(6 > bound, LengthBound.isLongerThan(octets, 1, 12, bound));
+            assertEquals(6 < bound, LengthBound.isShorterThan(octets, 1, 12, bound));
         }
     }
 
@@ -107,17 +107,17 @@ class LengthCountTest {
 
     private static void longer(boolean answer, int read, int length, String run, int max) {
         Watched text = new Watched(length, run);
-        assertEquals(answer, LengthLimit.isLongerThan(text, 0, length, max));
+        assertEquals(answer, LengthBound.isLongerThan(text, 0, length, max));
         assertEquals(read, text.read);
     }
 
     private static void shorter(boolean answer, int read, int length, String run, int min) {
         Watched text = new Watched(length, run);
-        assertEquals(answer, LengthLimit.isShorterThan(text, 0, length, min));
+        assertEquals(answer, LengthBound.isShorterThan(text, 0, length, min));
         assertEquals(read, text.read);
     }
 
-    /** More than twice the limit in units are more code points, and the limit or fewer are no more: told unread. */
+    /** More than twice the bound in units are more code points, and the bound or fewer are no more: told unread. */
     @Test
     void noCharacterIsReadWhereTheUnitsTell() {
         longer(true, 0, Integer.MAX_VALUE, PAIR, 128);
@@ -140,9 +140,9 @@ class LengthCountTest {
         longer(true, 57, 200, "a", 128);
         shorter(true, 146, 200, PAIR, 128);
         shorter(false, 55, 200, "a", 128);
-        assertTrue(LengthLimit.isLongerThan("\u00E9".repeat(129), 0, 129, 128));
-        assertFalse(LengthLimit.isLongerThan("\u00E9".repeat(128), 0, 128, 128));
-        assertFalse(LengthLimit.isLongerThan(PAIR.repeat(128), 0, 256, 128));
-        assertTrue(LengthLimit.isLongerThan(PAIR.repeat(128) + "a", 0, 257, 128));
+        assertTrue(LengthBound.isLongerThan("\u00E9".repeat(129), 0, 129, 128));
+        assertFalse(LengthBound.isLongerThan("\u00E9".repeat(128), 0, 128, 128));
+        assertFalse(LengthBound.isLongerThan(PAIR.repeat(128), 0, 256, 128));
+        assertTrue(LengthBound.isLongerThan(PAIR.repeat(128) + "a", 0, 257, 128));
     }
 }

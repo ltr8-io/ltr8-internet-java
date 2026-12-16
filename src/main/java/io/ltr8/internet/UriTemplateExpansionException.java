@@ -7,8 +7,6 @@ package io.ltr8.internet;
  */
 public final class UriTemplateExpansionException extends IllegalArgumentException {
 
-    private static final long serialVersionUID = 1L;
-
     /**
      * What could not be expanded. A minor version may add a reason; a caller that matches every
      * reason keeps a default arm.

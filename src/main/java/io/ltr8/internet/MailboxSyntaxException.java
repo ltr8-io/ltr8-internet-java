@@ -11,13 +11,12 @@ package io.ltr8.internet;
  * {@code allowDotAtomDomain} the whole text is read from the left, the domain as the local part is, and the two
  * length reasons do not arise.
  */
-public final class MailboxSyntaxException extends IllegalArgumentException {
-
-    private static final long serialVersionUID = 1L;
+public final class MailboxSyntaxException extends MailboxParserException {
 
     /**
-     * What was wrong with the text. A minor version may add a reason; a caller that matches every
-     * reason keeps a default arm.
+     * What was wrong with the text. A minor version may add a reason; a caller that matches every reason keeps a default
+     * arm. A new kind of refusal, a subtype {@link MailboxParserException} permits, is a change a caller sees: it breaks a
+     * switch over the kinds with no {@code default}.
      */
     public enum Reason {
 

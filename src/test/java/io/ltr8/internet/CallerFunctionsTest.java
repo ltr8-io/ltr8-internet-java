@@ -322,7 +322,7 @@ class CallerFunctionsTest {
         assertEquals("constraint ALLOW_IDN", noIdn.parse("bücher.example"));
 
         IriRefusal<Object> reference = IriRefusal.of((text, from, to, reason, index) -> "syntax " + reason,
-                (text, from, to, constraint, limit) -> "length " + constraint + " " + limit,
+                (text, from, to, constraint, bound) -> "length " + constraint + " " + bound,
                 (text, from, to, constraint, schemeEnd) -> "constraint " + constraint + " " + schemeEnd);
         IriReferenceParser<Object> web = WEB.reading(Iri::of, reference).build();
         assertEquals("syntax PORT", web.parse("http://a:b/"));
@@ -332,7 +332,7 @@ class CallerFunctionsTest {
                 .parse("a".repeat(8_193)));
 
         MailboxRefusal<Object> mailbox = MailboxRefusal.of((text, from, to, reason, index) -> "syntax " + reason,
-                (text, from, to, constraint, limit) -> "length " + constraint + " " + limit);
+                (text, from, to, constraint, bound) -> "length " + constraint + " " + bound);
         MailboxParser<Object> dotAtom = Mailbox.parser().allowDotAtomDomain(true).minLength(4)
                 .reading((text, from, to, at) -> "read", mailbox).build();
         assertEquals("syntax MISSING_AT", dotAtom.parse("abcde"));
@@ -375,7 +375,7 @@ class CallerFunctionsTest {
 
         UriTemplateRefusal<Object> template = UriTemplateRefusal.of(
                 (text, from, to, reason, index) -> "syntax " + reason + " " + index,
-                (text, from, to, constraint, limit) -> "length " + constraint + " " + limit,
+                (text, from, to, constraint, bound) -> "length " + constraint + " " + bound,
                 (text, from, to, constraint, level) -> "constraint " + constraint + " " + level);
         UriTemplateParser<Object> levelTwo = LEVEL_TWO.reading((text, from, to, level) -> "read", template).build();
         assertEquals("syntax UNCLOSED_EXPRESSION 0", levelTwo.parse("{a"));
@@ -403,24 +403,24 @@ class CallerFunctionsTest {
      */
     @Test
     void aRefusalMadeByOfNeverThrowsForALongText() {
-        String longReference = "https://example.com/" + "a".repeat(LengthLimit.REFERENCE);
+        String longReference = "https://example.com/" + "a".repeat(LengthBound.REFERENCE);
         IriRefusal<Object> reference = IriRefusal.of((text, from, to, reason, index) -> null,
-                (text, from, to, constraint, limit) -> null, (text, from, to, constraint, schemeEnd) -> null);
+                (text, from, to, constraint, bound) -> null, (text, from, to, constraint, schemeEnd) -> null);
         assertNull(Iri.uriParser().reading(Iri::of, reference).build().parse(longReference));
         byte[] octets = longReference.getBytes(StandardCharsets.US_ASCII);
         assertNull(Iri.iriParser().reading(Iri::of, reference).build().parse(octets, 0, octets.length));
-        String longMailbox = "a@" + "b".repeat(LengthLimit.MAILBOX);
+        String longMailbox = "a@" + "b".repeat(LengthBound.MAILBOX);
         MailboxRefusal<Object> mailbox = MailboxRefusal.of((text, from, to, reason, index) -> null,
-                (text, from, to, constraint, limit) -> null);
+                (text, from, to, constraint, bound) -> null);
         MailboxParser<Object> dotAtom = Mailbox.parser().allowDotAtomDomain(true)
                 .reading((text, from, to, at) -> "read", mailbox).build();
         assertNull(dotAtom.parse(longMailbox));
         byte[] mailboxOctets = longMailbox.getBytes(StandardCharsets.US_ASCII);
         assertNull(dotAtom.parse(mailboxOctets, 0, mailboxOctets.length));
         UriTemplateRefusal<Object> template = UriTemplateRefusal.of((text, from, to, reason, index) -> null,
-                (text, from, to, constraint, limit) -> null, (text, from, to, constraint, level) -> null);
+                (text, from, to, constraint, bound) -> null, (text, from, to, constraint, level) -> null);
         assertNull(UriTemplate.parser().reading((text, from, to, level) -> "read", template).build()
-                .parse("x".repeat(LengthLimit.TEMPLATE + 1)));
+                .parse("x".repeat(LengthBound.TEMPLATE + 1)));
     }
 
     @Test
@@ -691,7 +691,7 @@ class CallerFunctionsTest {
         });
         IriReferenceParser<Object> web = WEB.<Object>reading(Iri::of, IriRefusal.of(
                 (text, from, to, reason, index) -> syntax(text, from, to, reason, index),
-                (text, from, to, constraint, limit) -> constraint(text, from, to, constraint),
+                (text, from, to, constraint, bound) -> constraint(text, from, to, constraint),
                 (text, from, to, constraint, schemeEnd) -> constraint(text, from, to, constraint))).build();
         IriReferenceParser<Object> webTry = WEB.<Object>reading(Iri::of, IriRefusal.of(CallerFunctionsTest::fail,
                 CallerFunctionsTest::fail, CallerFunctionsTest::fail)).build();
@@ -708,7 +708,7 @@ class CallerFunctionsTest {
         });
         MailboxParser<Object> mailbox = DOT_ATOM.<Object>reading(Mailbox.value()::of, MailboxRefusal.of(
                 (text, from, to, reason, index) -> syntax(text, from, to, reason, index),
-                (text, from, to, constraint, limit) -> constraint(text, from, to, constraint))).build();
+                (text, from, to, constraint, bound) -> constraint(text, from, to, constraint))).build();
         MailboxParser<Object> mailboxTry = DOT_ATOM.<Object>reading(Mailbox.value()::of,
                 MailboxRefusal.of(CallerFunctionsTest::fail, CallerFunctionsTest::fail)).build();
         MailboxParser<Object> mailboxValid = DOT_ATOM.<Object>reading((text, from, to, at) -> fail(),
@@ -752,7 +752,7 @@ class CallerFunctionsTest {
         });
         UriTemplateParser<Object> template = LEVEL_TWO.<Object>reading(CallerFunctionsTest::template, UriTemplateRefusal.of(
                 (text, from, to, reason, index) -> syntax(text, from, to, reason, index),
-                (text, from, to, constraint, limit) -> constraint(text, from, to, constraint),
+                (text, from, to, constraint, bound) -> constraint(text, from, to, constraint),
                 (text, from, to, constraint, level) -> constraint(text, from, to, constraint))).build();
         UriTemplateParser<Object> templateTry = LEVEL_TWO.<Object>reading(CallerFunctionsTest::template,
                 UriTemplateRefusal.of(CallerFunctionsTest::fail, CallerFunctionsTest::fail, CallerFunctionsTest::fail))

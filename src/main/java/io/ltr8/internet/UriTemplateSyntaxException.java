@@ -9,13 +9,12 @@ package io.ltr8.internet;
  * its <code>&#123;</code> whatever it holds; then its operator, then each varspec's name and modifier, from the
  * left.
  */
-public final class UriTemplateSyntaxException extends IllegalArgumentException {
-
-    private static final long serialVersionUID = 1L;
+public final class UriTemplateSyntaxException extends UriTemplateParserException {
 
     /**
-     * What was wrong with the text, with the index each reports. A minor version may add a reason;
-     * a caller that matches every reason keeps a default arm.
+     * What was wrong with the text, with the index each reports. A minor version may add a reason; a caller that matches
+     * every reason keeps a default arm. A new kind of refusal, a subtype {@link UriTemplateParserException} permits, is a
+     * change a caller sees: it breaks a switch over the kinds with no {@code default}.
      */
     public enum Reason {
 

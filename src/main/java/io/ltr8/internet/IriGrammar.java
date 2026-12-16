@@ -87,7 +87,7 @@ final class IriGrammar {
      * The read behind every form: what {@code value} makes of the reference {@code text} is over {@code [from, to)}
      * under {@code parser}'s grammar, if its options admit it, and otherwise what {@code refusal} answers -- an
      * {@link Answer}'s answer, or a call of an {@link IriRefusal}. {@link Iri#NEW} is built here. The caller has judged
-     * the range to be within the text, and the length where it judges one: this limits none.
+     * the range to be within the text, and the length where it judges one: this bounds none.
      */
     @SuppressWarnings("unchecked")
     static <T> T read(Object text, int from, int to, IriReferenceParser<?> parser, Object value, Object refusal) {

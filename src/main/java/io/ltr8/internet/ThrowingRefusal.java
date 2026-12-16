@@ -90,8 +90,8 @@ final class ThrowingRefusal {
 
             @Override
             public Object length(CharSequence text, int from, int to, IriConstraintException.Constraint constraint,
-                    int limit) {
-                throw new IriConstraintException(constraint, limit);
+                    int bound) {
+                throw new IriConstraintException(constraint, bound);
             }
 
             @Override
@@ -110,8 +110,8 @@ final class ThrowingRefusal {
 
         @Override
         public Object length(CharSequence text, int from, int to, MailboxConstraintException.Constraint constraint,
-                int limit) {
-            throw new MailboxConstraintException(constraint, limit);
+                int bound) {
+            throw new MailboxConstraintException(constraint, bound);
         }
     };
 
@@ -145,8 +145,8 @@ final class ThrowingRefusal {
 
             @Override
             public Object length(CharSequence text, int from, int to,
-                    UriTemplateConstraintException.Constraint constraint, int limit) {
-                throw new UriTemplateConstraintException(constraint, limit);
+                    UriTemplateConstraintException.Constraint constraint, int bound) {
+                throw new UriTemplateConstraintException(constraint, bound);
             }
 
             @Override

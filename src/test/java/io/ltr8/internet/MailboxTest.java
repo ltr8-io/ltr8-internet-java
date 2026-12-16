@@ -217,7 +217,7 @@ class MailboxTest {
 
     /** RFC 5321 counts the local part's octets, so a surrogate pair is four, as its character is in UTF-8. */
     @Test
-    void theLocalPartsLimitCountsTheOctetsOfASurrogatePair() {
+    void theLocalPartsBoundCountsTheOctetsOfASurrogatePair() {
         String octets64 = "\uD83D\uDE00".repeat(16);
         assertEquals(octets64, INTERNATIONALIZED.parse(octets64 + "@example.com").localPart());
         refuses(INTERNATIONALIZED, octets64 + "a@example.com", Reason.LOCAL_PART_TOO_LONG, -1);
@@ -285,7 +285,7 @@ class MailboxTest {
         }
         assertEquals(Set.of("reason()", "index()"), publicMethods(MailboxSyntaxException.class));
         assertTrue(Modifier.isFinal(MailboxSyntaxException.class.getModifiers()));
-        assertEquals(IllegalArgumentException.class, MailboxSyntaxException.class.getSuperclass());
+        assertEquals(MailboxParserException.class, MailboxSyntaxException.class.getSuperclass());
         for (Constructor<?> constructor : MailboxSyntaxException.class.getDeclaredConstructors()) {
             assertFalse(Modifier.isPublic(constructor.getModifiers()), constructor::toString);
         }

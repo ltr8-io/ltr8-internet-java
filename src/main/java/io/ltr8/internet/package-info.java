@@ -39,14 +39,16 @@
  * <p>Text that is not of a format is refused by an exception carrying a {@code reason()} code and an
  * {@code index()}, the same in every port of this library; a value of the format that lies outside a parser's
  * options by a constraint exception, another type, naming the option. Each throwing parse has forms that do not
- * throw, which build no exception to answer.
+ * throw, which build no exception to answer. A format's two kinds share a sealed base named after its parser, such as
+ * {@link io.ltr8.internet.HostParserException}, which a caller catches and switches over with no {@code default}; an
+ * EUI, refused by its syntax alone, has none.
  *
  * <p>A parser answers with the two functions its builder binds, {@code reading(value, refusal)}: one makes what a
  * parse returns from the text's range or numbers, and the other answers a refusal from its reason and index. A parser
  * built without them makes the library's value and throws.
  *
  * <p>A refusal holds nothing of the text, and is safe to log: its message states the reason, the index and a length
- * or limit, and neither it, an accessor nor a cause holds a character of the text or a value read from it. A caller
+ * or bound, and neither it, an accessor nor a cause holds a character of the text or a value read from it. A caller
  * that would show the text quotes it itself, with {@code io.ltr8.unicode.units.Quote}.
  *
  * <h2>URIs and IRIs</h2>

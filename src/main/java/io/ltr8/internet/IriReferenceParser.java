@@ -194,19 +194,19 @@ public final class IriReferenceParser<T> {
      */
     <R> R read(Object text, int from, int to, Object value, Object refusal) {
         Octets.checkRange(text, from, to);
-        if (LengthLimit.isShorterThan(text, from, to, minLength)) {
+        if (LengthBound.isShorterThan(text, from, to, minLength)) {
             return refuseLength(text, from, to, refusal, Constraint.MIN_LENGTH, minLength);
         }
-        if (LengthLimit.isLongerThan(text, from, to, maxLength)) {
+        if (LengthBound.isLongerThan(text, from, to, maxLength)) {
             return refuseLength(text, from, to, refusal, Constraint.MAX_LENGTH, maxLength);
         }
         return IriGrammar.read(text, from, to, this, value, refusal);
     }
 
     @SuppressWarnings("unchecked")
-    private static <T> T refuseLength(Object text, int from, int to, Object refusal, Constraint broken, int limit) {
+    private static <T> T refuseLength(Object text, int from, int to, Object refusal, Constraint broken, int bound) {
         return refusal instanceof Answer<?> answer ? (T) answer.answer()
-                : ((IriRefusal<T>) refusal).length(Octets.of(text), from, to, broken, limit);
+                : ((IriRefusal<T>) refusal).length(Octets.of(text), from, to, broken, bound);
     }
 
     /** The first option a reference breaks, its scheme {@code [from, schemeEnd)} of {@code text} or absent at -1. */
@@ -265,7 +265,7 @@ public final class IriReferenceParser<T> {
 
         private final Iri.Grammar grammar;
         private int minLength;
-        private int maxLength = LengthLimit.REFERENCE;
+        private int maxLength = LengthBound.REFERENCE;
         /** Null where unset. */
         private List<String> schemes;
         private boolean allowRelative = true;
@@ -337,7 +337,7 @@ public final class IriReferenceParser<T> {
          *         {@code minLength} is negative or above {@code maxLength}, or {@code maxLength} is outside 0 to 65,536
          */
         public IriReferenceParser<T> build() {
-            LengthLimit.check(minLength, maxLength, 0, LengthLimit.REFERENCE);
+            LengthBound.check(minLength, maxLength, 0, LengthBound.REFERENCE);
             if (schemes != null && schemes.isEmpty()) {
                 throw new IllegalArgumentException("schemes is empty, so the parser would admit nothing");
             }

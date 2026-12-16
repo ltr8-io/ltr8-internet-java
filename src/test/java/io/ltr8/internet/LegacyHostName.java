@@ -29,8 +29,6 @@ final class LegacyHostName {
     /** A refusal, its message the library's exception's {@code detail()}. */
     static final class Refused extends RuntimeException {
 
-        private static final long serialVersionUID = 1L;
-
         Refused(String detail) {
             super(detail);
         }

@@ -50,7 +50,7 @@ final class SyntaxRefusals {
     }
 
     static <T> IriRefusal<T> iri(IriRefusal.SyntaxFunction<T> syntax) {
-        return IriRefusal.of(syntax, (text, from, to, constraint, limit) -> {
+        return IriRefusal.of(syntax, (text, from, to, constraint, bound) -> {
             throw unexpected(constraint);
         }, (text, from, to, constraint, schemeEnd) -> {
             throw unexpected(constraint);
@@ -58,13 +58,13 @@ final class SyntaxRefusals {
     }
 
     static <T> MailboxRefusal<T> mailbox(MailboxRefusal.SyntaxFunction<T> syntax) {
-        return MailboxRefusal.of(syntax, (text, from, to, constraint, limit) -> {
+        return MailboxRefusal.of(syntax, (text, from, to, constraint, bound) -> {
             throw unexpected(constraint);
         });
     }
 
     static <T> UriTemplateRefusal<T> template(UriTemplateRefusal.SyntaxFunction<T> syntax) {
-        return UriTemplateRefusal.of(syntax, (text, from, to, constraint, limit) -> {
+        return UriTemplateRefusal.of(syntax, (text, from, to, constraint, bound) -> {
             throw unexpected(constraint);
         }, (text, from, to, constraint, level) -> {
             throw unexpected(constraint);

@@ -11,13 +11,12 @@ package io.ltr8.internet;
  * <p>An index counts UTF-16 units into the sequence given, and from its start where a range of it was read; read
  * from octets, it counts octets.
  */
-public final class HostPortSyntaxException extends IllegalArgumentException {
-
-    private static final long serialVersionUID = 1L;
+public final class HostPortSyntaxException extends HostPortParserException {
 
     /**
-     * What was wrong with the text, with the index each reports. A minor version may add a reason;
-     * a caller that matches every reason keeps a default arm.
+     * What was wrong with the text, with the index each reports. A minor version may add a reason; a caller that matches
+     * every reason keeps a default arm. A new kind of refusal, a subtype {@link HostPortParserException} permits, is a
+     * change a caller sees: it breaks a switch over the kinds with no {@code default}.
      */
     public enum Reason {
 

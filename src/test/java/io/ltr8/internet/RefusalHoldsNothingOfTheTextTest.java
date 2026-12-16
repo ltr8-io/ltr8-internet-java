@@ -194,7 +194,7 @@ class RefusalHoldsNothingOfTheTextTest {
         for (String text : List.of("QZ", "HTTPS://QZX/")) {
             each(text, shortest::parse, shortest::parse);
         }
-        String long8 = "HTTPS://" + "QZX".repeat(LengthLimit.REFERENCE);
+        String long8 = "HTTPS://" + "QZX".repeat(LengthBound.REFERENCE);
         each(long8, IriReferenceParser.URI_REFERENCE::parse, IriReferenceParser.URI_REFERENCE::parse);
     }
 

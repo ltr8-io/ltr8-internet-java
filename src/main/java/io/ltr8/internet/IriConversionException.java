@@ -13,8 +13,6 @@ import java.net.URI;
  */
 public final class IriConversionException extends IllegalArgumentException {
 
-    private static final long serialVersionUID = 1L;
-
     private final Iri.Grammar grammar;
 
     IriConversionException(Iri.Grammar grammar, IriSyntaxException cause) {

@@ -194,7 +194,7 @@ public record Iri(String text, Optional<String> scheme, Optional<Authority> auth
     private static IriRefusal<Iri> conversion(Grammar grammar) {
         return IriRefusal.of((text, from, to, reason, index) -> {
             throw new IriConversionException(grammar, IriSyntaxException.of(text, from, to, grammar, reason, index));
-        }, (text, from, to, constraint, limit) -> {
+        }, (text, from, to, constraint, bound) -> {
             throw new IllegalStateException("a java.net.URI refused for its length");
         }, (text, from, to, constraint, schemeEnd) -> {
             throw new IllegalStateException("a java.net.URI refused by an option");
@@ -206,7 +206,7 @@ public record Iri(String text, Optional<String> scheme, Optional<Authority> auth
         return fromJavaUri(uri, grammar, IriReferenceParser.PRESENT, Answer.<Iri>empty());
     }
 
-    /** A {@code URI} is a value and not a text to read, so its length is not limited, as {@link #toJavaUri} has none. */
+    /** A {@code URI} is a value and not a text to read, so its length is not bounded, as {@link #toJavaUri} has none. */
     private static <T> T fromJavaUri(URI uri, Grammar grammar, Object value, Object refusal) {
         String text = Objects.requireNonNull(uri, "uri").toString();
         return IriGrammar.read(text, 0, text.length(), parser(grammar), value, refusal);

@@ -22,13 +22,12 @@ import java.util.Optional;
  * <p>An index counts UTF-16 units into the sequence given, and from its start where a range of it was read; read
  * from octets, it counts octets. ASCII letters are folded before a label is judged, which moves no index.
  */
-public final class HostSyntaxException extends IllegalArgumentException {
-
-    private static final long serialVersionUID = 1L;
+public final class HostSyntaxException extends HostParserException {
 
     /**
-     * What was wrong with the text, with the index each reports. A minor version may add a reason;
-     * a caller that matches every reason keeps a default arm.
+     * What was wrong with the text, with the index each reports. A minor version may add a reason; a caller that matches
+     * every reason keeps a default arm. A new kind of refusal, a subtype {@link HostParserException} permits, is a change a
+     * caller sees: it breaks a switch over the kinds with no {@code default}.
      */
     public enum Reason {
 
@@ -128,7 +127,7 @@ public final class HostSyntaxException extends IllegalArgumentException {
     private final Reason reason;
     private final int index;
     private final String detail;
-    private final transient Idna.Violation idnaViolation;
+    private final Idna.Violation idnaViolation;
 
     /**
      * What is wrong with {@code text} over {@code [from, to)}, which a parse refused with {@code reason} at
