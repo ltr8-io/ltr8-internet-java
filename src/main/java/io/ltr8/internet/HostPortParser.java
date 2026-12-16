@@ -7,8 +7,9 @@ import java.util.Optional;
 import java.util.OptionalInt;
 
 /**
- * Reads a {@link HostPort} and judges it against the options: from {@link HostPort#parser()}. Immutable, and safe to
- * share between threads.
+ * Reads a {@link HostPort}, judges it against the options, and answers with the value function and the refusal it
+ * was built with: from {@link HostPort#parser()}. Immutable, and safe to share between threads where those two
+ * functions are.
  *
  * <p>The options are judged in the order {@link Constraint} declares, after the text is read: whether the host name
  * may be internationalized, whether the port may be absent, and the port's bounds where it is present.

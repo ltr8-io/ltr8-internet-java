@@ -7,8 +7,9 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Reads a reference under one grammar and judges it against the options: from {@link Iri#uriParser()} or
- * {@link Iri#iriParser()}. Immutable, and safe to share between threads.
+ * Reads a reference under one grammar, judges it against the options, and answers with the value function and the
+ * refusal it was built with: from {@link Iri#uriParser()} or {@link Iri#iriParser()}. Immutable, and safe to share
+ * between threads where those two functions are.
  *
  * <p>The text's length is judged before anything else of it, {@code minLength} and then {@code maxLength}, in code
  * points: a surrogate standing alone counts one, and so, of octets, does each character and each maximal subpart of an

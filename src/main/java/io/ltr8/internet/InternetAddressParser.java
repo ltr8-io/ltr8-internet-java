@@ -9,9 +9,9 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Reads an address of one family and judges it against the networks it must lie within and those it must not:
- * from {@link InternetAddress#ipv4Parser()} or {@link InternetAddress#ipv6Parser()}. Immutable, and safe to share
- * between threads.
+ * Reads an address of one family, judges it against the networks it must lie within and those it must not, and answers
+ * with the value function and the refusal it was built with: from {@link InternetAddress#ipv4Parser()} or
+ * {@link InternetAddress#ipv6Parser()}. Immutable, and safe to share between threads where those two functions are.
  *
  * <p>An address must lie inside at least one {@code within} network where that list is set, and inside none
  * of the {@code excluding} networks, which carve holes out of {@code within}. {@code within} is judged first.

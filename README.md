@@ -334,7 +334,8 @@ UriTemplateParser<UriTemplate> simple = UriTemplate.parser().maxLevel(2).build()
 `UriTemplateParser.ANY` are the parsers with no option set, a reference's and a template's holding its text to 8,192
 code points.
 A list is the set it holds: an unset `within` or `schemes` admits every value, and an empty one admits none, so
-`build()` refuses it; an empty `excluding` excludes nothing. A parser is immutable and safe to share between threads.
+`build()` refuses it; an empty `excluding` excludes nothing. A parser is immutable, and safe to share between threads
+where its two functions are, as the library's own are.
 
 ## The caller's functions
 

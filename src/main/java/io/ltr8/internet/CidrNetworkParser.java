@@ -7,8 +7,9 @@ import java.util.Optional;
 import java.util.OptionalInt;
 
 /**
- * Reads a network of one family and judges it against the options: from {@link CidrInet4Network#parser()} or
- * {@link CidrInet6Network#parser()}. Immutable, and safe to share between threads.
+ * Reads a network of one family, judges it against the options, and answers with the value function and the refusal it
+ * was built with: from {@link CidrInet4Network#parser()} or {@link CidrInet6Network#parser()}. Immutable, and safe to
+ * share between threads where those two functions are.
  *
  * <p>A network is judged in the order {@link Constraint} declares: its host bits must be zero, always; its prefix
  * length must lie within {@code minPrefix} and {@code maxPrefix} where they are set; it must be a subnet of at least
