@@ -9,8 +9,8 @@ import java.util.Optional;
 import java.util.OptionalInt;
 
 /**
- * Reads a {@link Mailbox} under its options: from {@link Mailbox#parser()}. Immutable, and safe to share between
- * threads.
+ * Reads a {@link Mailbox} under its options, and answers with the value function and the refusal it was built with:
+ * from {@link Mailbox#parser()}. Immutable, and safe to share between threads where those two functions are.
  *
  * <p>With no option set, a mailbox is RFC 5321 §4.1.2's {@code Mailbox} with a {@code Dot-string} local part: the
  * local part RFC 5322 §3.2.3's {@code dot-atom-text} of at most 64 octets (RFC 5321 §4.5.3.1.1), and the domain a host
