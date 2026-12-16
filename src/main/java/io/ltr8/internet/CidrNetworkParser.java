@@ -15,43 +15,44 @@ import java.util.OptionalInt;
  * one {@code within} network where that list is set; and it must overlap none of the {@code excluding}
  * networks. Overlap and not containment, so that a network wider than an excluded one cannot carry it in.
  *
- * <p>The caller decides what a parse builds: {@code parse(text, value, refusal)} takes the function that makes the
- * value from the network's address and prefix length and the one that answers a refusal, each of the parser's family,
- * and {@code reader} binds the two once. {@link #parse(CharSequence)} is that form with the network's constructor and
- * the family's {@code throwing()} refusal. {@code tryParse}, {@code isValid} and {@link #violation} consult no
- * caller's function: they state what the options admit. The network is judged as numbers, so a refused one is never
- * built.
+ * <p>The caller decides what a parse builds, once, on the builder: {@link Builder#reading} takes the function that
+ * makes the value from the network's address and prefix length and the one that answers a refusal, each of the
+ * parser's family, and a parser built without it makes the value with the network's constructor and refuses with the
+ * family's {@code throwing()}. {@code parse} answers through the two; {@code tryParse} makes its value with the value
+ * function and answers a refusal itself; {@code isValid} and {@link #violation} consult neither: they state what the
+ * options admit. The network is judged as numbers, so a refused one is never built.
  *
  * <p>Text is any {@link CharSequence}, read in place as {@link InternetAddress} reads it: copied only to build a
  * refusal, and taken whole or as a range {@code [from, to)}, or a range of octets in a {@code byte[]}. It must not
  * change during a call, and nothing retains it after the call returns.
  *
  * @param <N> the family's network type, {@link CidrInet4Network} or {@link CidrInet6Network}
+ * @param <T> the value a parse returns
  */
-public final class CidrNetworkParser<N extends CidrNetwork> {
+public final class CidrNetworkParser<N extends CidrNetwork, T> {
 
-    /** The parser of every IPv4 network: no option set, so only its host bits are judged. */
-    public static final CidrNetworkParser<CidrInet4Network> IPV4 = CidrInet4Network.parser().build();
+    static final CidrInet4NetworkValue<CidrInet4Network> NEW_CIDR4 = CidrInet4Network::of;
+    static final CidrInet6NetworkValue<CidrInet6Network> NEW_CIDR6 = CidrInet6Network::of;
+    private static final CidrInet4NetworkValue<Boolean> ADMITTED_CIDR4 = (address, prefixLength) -> Boolean.TRUE;
+    private static final CidrInet6NetworkValue<Boolean> ADMITTED_CIDR6 = (high, low, prefixLength) -> Boolean.TRUE;
 
-    /** The parser of every IPv6 network: no option set, so only its host bits are judged. */
-    public static final CidrNetworkParser<CidrInet6Network> IPV6 = CidrInet6Network.parser().build();
+    // After every static their construction reads, which is null until its own declaration has run.
+    /**
+     * The parser of every IPv4 network: no option set, so only its host bits are judged, and the value and refusal
+     * {@link CidrInet4Network#parse} has.
+     */
+    public static final CidrNetworkParser<CidrInet4Network, CidrInet4Network> IPV4 = CidrInet4Network.parser().build();
+
+    /** The parser of every IPv6 network, as {@link #IPV4} is of every IPv4 network. */
+    public static final CidrNetworkParser<CidrInet6Network, CidrInet6Network> IPV6 = CidrInet6Network.parser().build();
 
     /** {@link CidrInet4Network#parse}'s reading, which judges nothing, its host bits included. */
-    static final CidrNetworkParser<CidrInet4Network> WELL_FORMED_IPV4 =
+    static final CidrNetworkParser<CidrInet4Network, CidrInet4Network> WELL_FORMED_IPV4 =
             new CidrNetworkParser<>(CidrInet4Network.parser(), false);
 
     /** {@link CidrInet6Network#parse}'s reading, which judges nothing, its host bits included. */
-    static final CidrNetworkParser<CidrInet6Network> WELL_FORMED_IPV6 =
+    static final CidrNetworkParser<CidrInet6Network, CidrInet6Network> WELL_FORMED_IPV6 =
             new CidrNetworkParser<>(CidrInet6Network.parser(), false);
-
-    private static final CidrInet4NetworkValue<CidrInet4Network> NEW_CIDR4 = CidrInet4Network::of;
-    private static final CidrInet6NetworkValue<CidrInet6Network> NEW_CIDR6 = CidrInet6Network::of;
-    private static final CidrInet4NetworkValue<Optional<CidrInet4Network>> PRESENT_CIDR4 =
-            (address, prefixLength) -> Optional.of(NEW_CIDR4.of(address, prefixLength));
-    private static final CidrInet6NetworkValue<Optional<CidrInet6Network>> PRESENT_CIDR6 =
-            (high, low, prefixLength) -> Optional.of(NEW_CIDR6.of(high, low, prefixLength));
-    private static final CidrInet4NetworkValue<Boolean> ADMITTED_CIDR4 = (address, prefixLength) -> Boolean.TRUE;
-    private static final CidrInet6NetworkValue<Boolean> ADMITTED_CIDR6 = (high, low, prefixLength) -> Boolean.TRUE;
 
     private final AddressFamily family;
     private final boolean judged;
@@ -62,8 +63,15 @@ public final class CidrNetworkParser<N extends CidrNetwork> {
     private final Networks withinNetworks;
     private final Networks excludingNetworks;
     private final AddressGrammar.Ipv6Reading reading = new Reading();
+    /** The family's value function, a {@link CidrInet4NetworkValue} or a {@link CidrInet6NetworkValue}. */
+    private final Object value;
+    /** The family's refusal, a {@link CidrInet4NetworkRefusal} or a {@link CidrInet6NetworkRefusal}. */
+    private final Object refusal;
+    /** {@code value} under {@code tryParse}, made once here so that a call captures nothing. */
+    private final Object present;
 
-    private CidrNetworkParser(Builder<N> builder, boolean judged) {
+    @SuppressWarnings("unchecked") // the builder holds the family's functions of T
+    private CidrNetworkParser(Builder<N, T> builder, boolean judged) {
         this.family = builder.family;
         this.judged = judged;
         this.minPrefix = builder.minPrefix;
@@ -72,155 +80,89 @@ public final class CidrNetworkParser<N extends CidrNetwork> {
         this.excluding = builder.excluding;
         this.withinNetworks = new Networks(family, within);
         this.excludingNetworks = new Networks(family, excluding);
+        this.value = builder.value;
+        this.refusal = builder.refusal;
+        if (family == AddressFamily.IPV4) {
+            CidrInet4NetworkValue<T> value4 = (CidrInet4NetworkValue<T>) value;
+            this.present = (CidrInet4NetworkValue<Optional<T>>) (address, prefixLength) -> Optional.ofNullable(
+                    value4.of(address, prefixLength));
+        } else {
+            CidrInet6NetworkValue<T> value6 = (CidrInet6NetworkValue<T>) value;
+            this.present = (CidrInet6NetworkValue<Optional<T>>) (high, low, prefixLength) -> Optional.ofNullable(
+                    value6.of(high, low, prefixLength));
+        }
     }
 
     /**
-     * The network {@code text} names, if the options admit it.
+     * What the value function makes of the network {@code text} names, if the options admit it, and otherwise what the
+     * refusal answers. The network is judged before the value function is called, so a refused network is never made,
+     * and whatever either function returns or throws, null included, is the parse's. With the builder's defaults it is
+     * the network, and a refusal throws.
      *
-     * @throws CidrSyntaxException if the text is not a network of the family
-     * @throws CidrConstraintException if it is one and is refused, its host bits included
+     * @throws CidrSyntaxException with the default refusal, if the text is not a network of the family
+     * @throws CidrConstraintException with the default refusal, if it is one and is refused, its host bits included
      * @throws NullPointerException if {@code text} is null
      */
-    public N parse(CharSequence text) {
+    public T parse(CharSequence text) {
         return parse(text, 0, AddressGrammar.length(text));
     }
 
     /**
-     * The network {@code text} names over {@code [from, to)}, if the options admit it.
+     * {@link #parse(CharSequence)} of the text {@code text} holds over {@code [from, to)}.
      *
-     * @throws CidrSyntaxException if the text is not a network of the family
-     * @throws CidrConstraintException if it is one and is refused, its host bits included
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if {@code text} is null
      */
-    @SuppressWarnings("unchecked") // the family's network class is N
-    public N parse(CharSequence text, int from, int to) {
-        return (N) (family == AddressFamily.IPV4 ? read(text, from, to, NEW_CIDR4, CidrInet4NetworkRefusal.throwing())
-                : read(text, from, to, NEW_CIDR6, CidrInet6NetworkRefusal.throwing()));
+    public T parse(CharSequence text, int from, int to) {
+        return read(text, from, to, value, refusal);
     }
 
-    /** The network {@code text} names, or empty where it is not one or is refused. */
-    public Optional<N> tryParse(CharSequence text) {
+    /**
+     * {@link #parse(CharSequence)} of the octets of {@code text} over {@code [from, to)}, as ASCII or UTF-8, read in
+     * place. A refusal's index counts octets into {@code text}; every octet before it is an ASCII character, so it
+     * counts characters too. A refusal function is handed the octets as a {@link CharSequence} whose every character is
+     * the octet of its value.
+     *
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws NullPointerException if {@code text} is null
+     */
+    public T parse(byte[] text, int from, int to) {
+        return read(text, from, to, value, refusal);
+    }
+
+    /**
+     * What the value function makes of the network {@code text} names, or empty where it is not one or is refused.
+     * The parser's refusal is never called: a refusal is answered empty. A value function that returns null is
+     * answered empty too.
+     *
+     * @throws NullPointerException if {@code text} is null
+     */
+    public Optional<T> tryParse(CharSequence text) {
         return tryParse(text, 0, AddressGrammar.length(text));
     }
 
-    /** The network {@code text} names over {@code [from, to)}, or empty where it is not one or is refused. */
-    @SuppressWarnings("unchecked")
-    public Optional<N> tryParse(CharSequence text, int from, int to) {
-        return (Optional<N>) (family == AddressFamily.IPV4 ? read(text, from, to, PRESENT_CIDR4, Answer.empty())
-                : read(text, from, to, PRESENT_CIDR6, Answer.empty()));
+    /**
+     * {@link #tryParse(CharSequence)} of the text {@code text} holds over {@code [from, to)}.
+     *
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws NullPointerException if {@code text} is null
+     */
+    public Optional<T> tryParse(CharSequence text, int from, int to) {
+        return read(text, from, to, present, Answer.empty());
     }
 
-    /** Whether {@link #parse} would return a network. */
+    /**
+     * Whether {@code text} is a network of the family the options admit; neither the value function nor the refusal
+     * is called.
+     */
     public boolean isValid(CharSequence text) {
         return isValid(text, 0, AddressGrammar.length(text));
     }
 
-    /** Whether {@link #parse(CharSequence, int, int)} would return a network. */
+    /** {@link #isValid(CharSequence)} of the text {@code text} holds over {@code [from, to)}. */
     public boolean isValid(CharSequence text, int from, int to) {
         return family == AddressFamily.IPV4 ? read(text, from, to, ADMITTED_CIDR4, Answer.REFUSED)
                 : read(text, from, to, ADMITTED_CIDR6, Answer.REFUSED);
-    }
-
-    /**
-     * What {@code value} makes of the IPv4 network {@code text} names, if the parser admits it, and otherwise what
-     * {@code refusal} answers: {@link #parse(CharSequence)} with the caller deciding what is built. The network is
-     * judged before {@code value} is called, so a refused network is never made, and whatever either function returns
-     * or throws is the parse's.
-     *
-     * @throws IllegalArgumentException if this is a parser of IPv6 networks
-     * @throws NullPointerException if an argument is null
-     */
-    public <T> T parse(CharSequence text, CidrInet4NetworkValue<T> value, CidrInet4NetworkRefusal<T> refusal) {
-        return parse(text, 0, AddressGrammar.length(text), value, refusal);
-    }
-
-    /**
-     * {@link #parse(CharSequence, CidrInet4NetworkValue, CidrInet4NetworkRefusal)} of the text {@code text} holds
-     * over {@code [from, to)}.
-     *
-     * @throws IllegalArgumentException if this is a parser of IPv6 networks
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if an argument is null
-     */
-    public <T> T parse(CharSequence text, int from, int to, CidrInet4NetworkValue<T> value,
-            CidrInet4NetworkRefusal<T> refusal) {
-        return read(text, from, to, of(AddressFamily.IPV4, value), Objects.requireNonNull(refusal, "refusal"));
-    }
-
-    /**
-     * {@link #parse(CharSequence, CidrInet4NetworkValue, CidrInet4NetworkRefusal)} of the octets of {@code text} over
-     * {@code [from, to)}, as ASCII or UTF-8, read in place. A refusal's index counts octets into {@code text}. A
-     * refusal function is handed the octets as a {@link CharSequence} whose every character is the octet of its
-     * value.
-     *
-     * @throws IllegalArgumentException if this is a parser of IPv6 networks
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if an argument is null
-     */
-    public <T> T parse(byte[] text, int from, int to, CidrInet4NetworkValue<T> value,
-            CidrInet4NetworkRefusal<T> refusal) {
-        return read(text, from, to, of(AddressFamily.IPV4, value), Objects.requireNonNull(refusal, "refusal"));
-    }
-
-    /**
-     * This parser of IPv4 networks with {@code value} and {@code refusal} bound to it, for a caller that reads many
-     * texts with the same two functions.
-     *
-     * @throws IllegalArgumentException if this is a parser of IPv6 networks
-     * @throws NullPointerException if an argument is null
-     */
-    public <T> CidrNetworkReader<T> reader(CidrInet4NetworkValue<T> value, CidrInet4NetworkRefusal<T> refusal) {
-        return new CidrNetworkReader<>(this, of(AddressFamily.IPV4, value), refusal);
-    }
-
-    /**
-     * What {@code value} makes of the IPv6 network {@code text} names, if the parser admits it, and otherwise what
-     * {@code refusal} answers, as {@link #parse(CharSequence, CidrInet4NetworkValue, CidrInet4NetworkRefusal)} reads
-     * an IPv4 network.
-     *
-     * @throws IllegalArgumentException if this is a parser of IPv4 networks
-     * @throws NullPointerException if an argument is null
-     */
-    public <T> T parse(CharSequence text, CidrInet6NetworkValue<T> value, CidrInet6NetworkRefusal<T> refusal) {
-        return parse(text, 0, AddressGrammar.length(text), value, refusal);
-    }
-
-    /**
-     * {@link #parse(CharSequence, CidrInet6NetworkValue, CidrInet6NetworkRefusal)} of the text {@code text} holds
-     * over {@code [from, to)}.
-     *
-     * @throws IllegalArgumentException if this is a parser of IPv4 networks
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if an argument is null
-     */
-    public <T> T parse(CharSequence text, int from, int to, CidrInet6NetworkValue<T> value,
-            CidrInet6NetworkRefusal<T> refusal) {
-        return read(text, from, to, of(AddressFamily.IPV6, value), Objects.requireNonNull(refusal, "refusal"));
-    }
-
-    /**
-     * {@link #parse(CharSequence, CidrInet6NetworkValue, CidrInet6NetworkRefusal)} of the octets of {@code text} over
-     * {@code [from, to)}, read as
-     * {@link #parse(byte[], int, int, CidrInet4NetworkValue, CidrInet4NetworkRefusal)} reads them.
-     *
-     * @throws IllegalArgumentException if this is a parser of IPv4 networks
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if an argument is null
-     */
-    public <T> T parse(byte[] text, int from, int to, CidrInet6NetworkValue<T> value,
-            CidrInet6NetworkRefusal<T> refusal) {
-        return read(text, from, to, of(AddressFamily.IPV6, value), Objects.requireNonNull(refusal, "refusal"));
-    }
-
-    /**
-     * This parser of IPv6 networks with {@code value} and {@code refusal} bound to it.
-     *
-     * @throws IllegalArgumentException if this is a parser of IPv4 networks
-     * @throws NullPointerException if an argument is null
-     */
-    public <T> CidrNetworkReader<T> reader(CidrInet6NetworkValue<T> value, CidrInet6NetworkRefusal<T> refusal) {
-        return new CidrNetworkReader<>(this, of(AddressFamily.IPV6, value), refusal);
     }
 
     /** The first constraint {@code network} breaks, or empty where it breaks none. */
@@ -247,16 +189,6 @@ public final class CidrNetworkParser<N extends CidrNetwork> {
         return excluding;
     }
 
-    /** {@code value}, refused unless this parser reads {@code family}: a function receives one family's bits. */
-    private <V> V of(AddressFamily family, V value) {
-        Objects.requireNonNull(value, "value");
-        if (this.family != family) {
-            throw new IllegalArgumentException("a parser of " + this.family.label + " networks reads no "
-                    + family.label + " network");
-        }
-        return value;
-    }
-
     /**
      * The read behind every form, of a {@link CharSequence} or a {@code byte[]}, with the family's functions.
      * {@code tryParse} and {@code isValid} pass an {@link Answer}, which builds no refusal, so that they catch nothing.
@@ -265,7 +197,7 @@ public final class CidrNetworkParser<N extends CidrNetwork> {
      * {@link AddressGrammar#cidr}, which alone says why, so a refusal's reason and index are its own.
      */
     @SuppressWarnings("unchecked")
-    <T> T read(Object text, int from, int to, Object value, Object refusal) {
+    <R> R read(Object text, int from, int to, Object value, Object refusal) {
         Octets.checkRange(text, from, to);
         int slash = AddressGrammar.slash(text, from, to);
         int prefixLength = slash == to ? -1 : AddressGrammar.admitPrefixLength(text, slash + 1, to, family.bits());
@@ -280,16 +212,16 @@ public final class CidrNetworkParser<N extends CidrNetwork> {
             return refuse(text, from, to, refusal);
         }
         Constraint broken = judge(0, address, prefixLength);
-        return broken == null ? ((CidrInet4NetworkValue<T>) value).of((int) address, prefixLength)
-                : ((CidrInet4NetworkRefusal<T>) refusal).constraint(Octets.of(text), from, to, broken, (int) address,
+        return broken == null ? ((CidrInet4NetworkValue<R>) value).of((int) address, prefixLength)
+                : ((CidrInet4NetworkRefusal<R>) refusal).constraint(Octets.of(text), from, to, broken, (int) address,
                         prefixLength);
     }
 
     /** Text the read did not admit, refused with the reason and index {@link AddressGrammar#cidr} finds. */
     @SuppressWarnings("unchecked")
-    private <T> T refuse(Object text, int from, int to, Object refusal) {
+    private <R> R refuse(Object text, int from, int to, Object refusal) {
         if (refusal instanceof Answer<?> answer) {
-            return (T) answer.answer();
+            return (R) answer.answer();
         }
         CharSequence sequence = Octets.of(text);
         long refused = AddressGrammar.cidr(sequence, from, to, family);
@@ -299,8 +231,8 @@ public final class CidrNetworkParser<N extends CidrNetwork> {
         CidrSyntaxException.Reason reason = AddressGrammar.cidrReason(refused);
         int index = AddressGrammar.index(refused);
         return family == AddressFamily.IPV4
-                ? ((CidrInet4NetworkRefusal<T>) refusal).syntax(sequence, from, to, reason, index)
-                : ((CidrInet6NetworkRefusal<T>) refusal).syntax(sequence, from, to, reason, index);
+                ? ((CidrInet4NetworkRefusal<R>) refusal).syntax(sequence, from, to, reason, index)
+                : ((CidrInet6NetworkRefusal<R>) refusal).syntax(sequence, from, to, reason, index);
     }
 
     /** Judged on the network's numbers, so that a network the options refuse is never built to be judged. */
@@ -328,16 +260,16 @@ public final class CidrNetworkParser<N extends CidrNetwork> {
 
         @Override
         @SuppressWarnings("unchecked")
-        public <T> T admit(Object text, int from, int to, long high, long low, int prefixLength, Object value,
+        public <R> R admit(Object text, int from, int to, long high, long low, int prefixLength, Object value,
                 Object refusal) {
             Constraint broken = judge(high, low, prefixLength);
-            return broken == null ? ((CidrInet6NetworkValue<T>) value).of(high, low, prefixLength)
-                    : ((CidrInet6NetworkRefusal<T>) refusal).constraint(Octets.of(text), from, to, broken, high, low,
+            return broken == null ? ((CidrInet6NetworkValue<R>) value).of(high, low, prefixLength)
+                    : ((CidrInet6NetworkRefusal<R>) refusal).constraint(Octets.of(text), from, to, broken, high, low,
                             prefixLength);
         }
 
         @Override
-        public <T> T refuse(Object text, int from, int to, int prefixLength, Object value, Object refusal) {
+        public <R> R refuse(Object text, int from, int to, int prefixLength, Object value, Object refusal) {
             return CidrNetworkParser.this.refuse(text, from, to, refusal);
         }
     }
@@ -363,11 +295,13 @@ public final class CidrNetworkParser<N extends CidrNetwork> {
     }
 
     /**
-     * The options of a {@link CidrNetworkParser}, each unset until given; an option given twice is the second.
+     * The options of a {@link CidrNetworkParser}, and the value function and refusal it answers with, each unset or at
+     * its default until given; an option given twice is the second.
      *
      * @param <N> the family's network type
+     * @param <T> the value a parse of the parser built returns
      */
-    public static final class Builder<N extends CidrNetwork> {
+    public static final class Builder<N extends CidrNetwork, T> {
 
         private final AddressFamily family;
         private OptionalInt minPrefix = OptionalInt.empty();
@@ -375,33 +309,79 @@ public final class CidrNetworkParser<N extends CidrNetwork> {
         /** Null where unset. */
         private List<N> within;
         private List<N> excluding = List.of();
+        /** The family's value function and refusal, of {@code T}. */
+        private final Object value;
+        private final Object refusal;
 
-        Builder(AddressFamily family) {
+        Builder(AddressFamily family, Object value, Object refusal) {
             this.family = family;
+            this.value = value;
+            this.refusal = refusal;
         }
 
         /** The shortest prefix length admitted: the widest network. */
-        public Builder<N> minPrefix(int prefixLength) {
+        public Builder<N, T> minPrefix(int prefixLength) {
             minPrefix = OptionalInt.of(prefixLength);
             return this;
         }
 
         /** The longest prefix length admitted: the narrowest network. */
-        public Builder<N> maxPrefix(int prefixLength) {
+        public Builder<N, T> maxPrefix(int prefixLength) {
             maxPrefix = OptionalInt.of(prefixLength);
             return this;
         }
 
         /** The networks a network must be a subnet of one of; unset, every network is admitted. */
-        public Builder<N> within(List<N> networks) {
+        public Builder<N, T> within(List<N> networks) {
             within = List.copyOf(networks);
             return this;
         }
 
         /** The networks a network must overlap none of. */
-        public Builder<N> excluding(List<N> networks) {
+        public Builder<N, T> excluding(List<N> networks) {
             excluding = List.copyOf(networks);
             return this;
+        }
+
+        /**
+         * A builder of these options whose parser of IPv4 networks makes a value with {@code value} and answers a
+         * refusal with {@code refusal}, in place of the network's constructor and
+         * {@link CidrInet4NetworkRefusal#throwing()}. This builder is left as it was, so that no reference to it holds
+         * a parser of another value than its type says.
+         *
+         * @throws IllegalArgumentException if this is a builder of a parser of IPv6 networks
+         * @throws NullPointerException if an argument is null
+         */
+        public <U> Builder<N, U> reading(CidrInet4NetworkValue<U> value, CidrInet4NetworkRefusal<U> refusal) {
+            return reading(AddressFamily.IPV4, value, refusal);
+        }
+
+        /**
+         * A builder of these options whose parser of IPv6 networks makes a value with {@code value} and answers a
+         * refusal with {@code refusal}, as {@link #reading(CidrInet4NetworkValue, CidrInet4NetworkRefusal)} binds an
+         * IPv4 network's.
+         *
+         * @throws IllegalArgumentException if this is a builder of a parser of IPv4 networks
+         * @throws NullPointerException if an argument is null
+         */
+        public <U> Builder<N, U> reading(CidrInet6NetworkValue<U> value, CidrInet6NetworkRefusal<U> refusal) {
+            return reading(AddressFamily.IPV6, value, refusal);
+        }
+
+        /** Refused unless this builder is of {@code family}: a function receives one family's bits. */
+        private <U> Builder<N, U> reading(AddressFamily family, Object value, Object refusal) {
+            Objects.requireNonNull(value, "value");
+            Objects.requireNonNull(refusal, "refusal");
+            if (this.family != family) {
+                throw new IllegalArgumentException("a parser of " + this.family.label + " networks reads no "
+                        + family.label + " network");
+            }
+            Builder<N, U> reading = new Builder<>(family, value, refusal);
+            reading.minPrefix = minPrefix;
+            reading.maxPrefix = maxPrefix;
+            reading.within = within;
+            reading.excluding = excluding;
+            return reading;
         }
 
         /**
@@ -411,7 +391,7 @@ public final class CidrNetworkParser<N extends CidrNetwork> {
          *         width, {@code minPrefix} is above {@code maxPrefix}, {@code within} is empty, or a list holds a
          *         network of the other family
          */
-        public CidrNetworkParser<N> build() {
+        public CidrNetworkParser<N, T> build() {
             checkBound("minPrefix", minPrefix);
             checkBound("maxPrefix", maxPrefix);
             if (minPrefix.isPresent() && maxPrefix.isPresent() && minPrefix.getAsInt() > maxPrefix.getAsInt()) {

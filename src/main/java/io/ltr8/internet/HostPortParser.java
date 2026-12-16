@@ -13,23 +13,23 @@ import java.util.OptionalInt;
  * <p>The options are judged in the order {@link Constraint} declares, after the text is read: whether the host name
  * may be internationalized, whether the port may be absent, and the port's bounds where it is present.
  *
- * <p>The caller decides what a parse builds: {@code parse(text, value, refusal)} takes the function that makes the
- * value from the host's range or numbers and the port, and the one that answers a refusal, and {@code reader} binds
- * the two once. {@link #parse(CharSequence)} is that form with {@link HostPort#value()} and
- * {@link HostPortRefusal#throwing()}. {@code tryParse}, {@code isValid} and {@link #violation} consult no caller's
- * function: they state what the options admit. A value the options refuse is never built.
+ * <p>The caller decides what a parse builds, once, on the builder: {@link Builder#reading} takes the function that
+ * makes the value from the host's range or numbers and the port, and the one that answers a refusal, and a parser
+ * built without it makes the value with {@link HostPort#value()} and refuses with {@link HostPortRefusal#throwing()}.
+ * {@code parse} answers through the two; {@code tryParse} makes its value with the value function and answers a
+ * refusal itself; {@code isValid} and {@link #violation} consult neither: they state what the options admit. A value
+ * the options refuse is never built.
  *
  * <p>Text is any {@link CharSequence}, read as {@link Host} reads it, taken whole or as a range {@code [from, to)}, or
  * a range of octets in a {@code byte[]}, read as UTF-8. It must not change during a call, and only a value built from
  * it may hold it after the call returns.
+ *
+ * @param <T> the value a parse returns
  */
-public final class HostPortParser {
+public final class HostPortParser<T> {
 
     /** The highest port, RFC 6335 §6's. */
     static final int MAX = 65535;
-
-    /** The parser of every host and port: no option set. */
-    public static final HostPortParser ANY = HostPort.parser().build();
 
     static final HostPortValue<Boolean> ADMITTED = new HostPortValue<>() {
         @Override
@@ -67,6 +67,10 @@ public final class HostPortParser {
 
     private static final Reason[] REASONS = Reason.values();
 
+    // After every static their construction reads, which is null until its own declaration has run.
+    /** The parser of every host and port: no option set, and the value and refusal {@link HostPort#parse} has. */
+    public static final HostPortParser<HostPort> ANY = HostPort.parser().build();
+
     private final boolean allowIdn;
     private final boolean allowNoPort;
     /** -1 where unset. */
@@ -74,102 +78,106 @@ public final class HostPortParser {
     /** -1 where unset. */
     private final int maxPort;
     private final AddressGrammar.Ipv6Reading reading = new Reading();
+    private final HostPortValue<T> value;
+    private final HostPortRefusal<T> refusal;
+    /** {@code value} under {@code tryParse}, made once here so that a call captures nothing. */
+    private final HostPortValue<Optional<T>> present;
 
-    private HostPortParser(Builder builder) {
+    @SuppressWarnings("unchecked") // HostPort.NEW is a HostPortValue<HostPort>, so T is HostPort
+    private HostPortParser(Builder<T> builder) {
         this.allowIdn = builder.allowIdn;
         this.allowNoPort = builder.allowNoPort;
         this.minPort = builder.minPort.orElse(-1);
         this.maxPort = builder.maxPort.orElse(-1);
+        HostPortValue<T> value = builder.value;
+        this.value = value;
+        this.refusal = builder.refusal;
+        this.present = value == HostPort.NEW ? (HostPortValue<Optional<T>>) (Object) PRESENT : new HostPortValue<>() {
+            @Override
+            public Optional<T> name(CharSequence text, int from, int to, boolean idn, int port) {
+                return Optional.ofNullable(value.name(text, from, to, idn, port));
+            }
+
+            @Override
+            public Optional<T> ipv4(int address, int port) {
+                return Optional.ofNullable(value.ipv4(address, port));
+            }
+
+            @Override
+            public Optional<T> ipv6(long high, long low, int port) {
+                return Optional.ofNullable(value.ipv6(high, low, port));
+            }
+        };
     }
 
     /**
-     * The host and port {@code text} names, if the options admit it.
+     * What the value function makes of the host and port {@code text} names, if the options admit it, and otherwise
+     * what the refusal answers. The options are judged before the value function is called, and whatever either
+     * function returns or throws, null included, is the parse's. With the builder's defaults it is the host and port,
+     * and a refusal throws.
      *
-     * @throws HostPortSyntaxException if the text is not a host and port
-     * @throws HostPortConstraintException if it is one and an option refuses it
+     * @throws HostPortSyntaxException with the default refusal, if the text is not a host and port
+     * @throws HostPortConstraintException with the default refusal, if it is one and an option refuses it
      * @throws NullPointerException if {@code text} is null
      */
-    public HostPort parse(CharSequence text) {
+    public T parse(CharSequence text) {
         return parse(text, 0, AddressGrammar.length(text));
     }
 
     /**
-     * The host and port {@code text} names over {@code [from, to)}, if the options admit it.
+     * {@link #parse(CharSequence)} of the text {@code text} holds over {@code [from, to)}.
      *
-     * @throws HostPortSyntaxException if the text is not a host and port
-     * @throws HostPortConstraintException if it is one and an option refuses it
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if {@code text} is null
      */
-    public HostPort parse(CharSequence text, int from, int to) {
-        return read(text, from, to, HostPort.NEW, HostPortRefusal.throwing());
+    public T parse(CharSequence text, int from, int to) {
+        return read(text, from, to, value, refusal);
     }
 
-    /** The host and port {@code text} names, or empty where it is not one or an option refuses it. */
-    public Optional<HostPort> tryParse(CharSequence text) {
+    /**
+     * {@link #parse(CharSequence)} of the octets of {@code text} over {@code [from, to)}, read in place as UTF-8, as
+     * {@link HostNameParser#parse(byte[], int, int)} reads a host name. An index or a range a function is handed
+     * counts octets into {@code text}.
+     *
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws NullPointerException if {@code text} is null
+     */
+    public T parse(byte[] text, int from, int to) {
+        return read(text, from, to, value, refusal);
+    }
+
+    /**
+     * What the value function makes of the host and port {@code text} names, or empty where it is not one or an option
+     * refuses it. The parser's refusal is never called: a refusal is answered empty. A value function that returns
+     * null is answered empty too.
+     *
+     * @throws NullPointerException if {@code text} is null
+     */
+    public Optional<T> tryParse(CharSequence text) {
         return tryParse(text, 0, AddressGrammar.length(text));
     }
 
-    /** The host and port {@code text} names over {@code [from, to)}, or empty where it is not one or is refused. */
-    public Optional<HostPort> tryParse(CharSequence text, int from, int to) {
-        return read(text, from, to, PRESENT, Answer.empty());
+    /**
+     * {@link #tryParse(CharSequence)} of the text {@code text} holds over {@code [from, to)}.
+     *
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws NullPointerException if {@code text} is null
+     */
+    public Optional<T> tryParse(CharSequence text, int from, int to) {
+        return read(text, from, to, present, Answer.empty());
     }
 
-    /** Whether {@link #parse} would return a host and port. */
+    /**
+     * Whether {@code text} is a host and port the options admit; neither the value function nor the refusal is
+     * called.
+     */
     public boolean isValid(CharSequence text) {
         return isValid(text, 0, AddressGrammar.length(text));
     }
 
-    /** Whether {@link #parse(CharSequence, int, int)} would return a host and port. */
+    /** {@link #isValid(CharSequence)} of the text {@code text} holds over {@code [from, to)}. */
     public boolean isValid(CharSequence text, int from, int to) {
         return read(text, from, to, ADMITTED, Answer.REFUSED);
-    }
-
-    /**
-     * What {@code value} makes of the host and port {@code text} names, if the options admit it, and otherwise what
-     * {@code refusal} answers: {@link #parse(CharSequence)} with the caller deciding what is built. The options are
-     * judged before {@code value} is called, and whatever either function returns or throws is the parse's.
-     *
-     * @throws NullPointerException if an argument is null
-     */
-    public <T> T parse(CharSequence text, HostPortValue<T> value, HostPortRefusal<T> refusal) {
-        return parse(text, 0, AddressGrammar.length(text), value, refusal);
-    }
-
-    /**
-     * {@link #parse(CharSequence, HostPortValue, HostPortRefusal)} of the text {@code text} holds over
-     * {@code [from, to)}.
-     *
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if an argument is null
-     */
-    public <T> T parse(CharSequence text, int from, int to, HostPortValue<T> value, HostPortRefusal<T> refusal) {
-        return read(text, from, to, Objects.requireNonNull(value, "value"),
-                Objects.requireNonNull(refusal, "refusal"));
-    }
-
-    /**
-     * {@link #parse(CharSequence, HostPortValue, HostPortRefusal)} of the octets of {@code text} over
-     * {@code [from, to)}, read in place as UTF-8, as
-     * {@link HostNameParser#parse(byte[], int, int, HostNameValue, HostNameRefusal)} reads a host name. An index or a
-     * range a function is handed counts octets into {@code text}.
-     *
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if an argument is null
-     */
-    public <T> T parse(byte[] text, int from, int to, HostPortValue<T> value, HostPortRefusal<T> refusal) {
-        return read(text, from, to, Objects.requireNonNull(value, "value"),
-                Objects.requireNonNull(refusal, "refusal"));
-    }
-
-    /**
-     * This parser with {@code value} and {@code refusal} bound to it, for a caller that reads many texts with the
-     * same two functions.
-     *
-     * @throws NullPointerException if an argument is null
-     */
-    public <T> HostPortReader<T> reader(HostPortValue<T> value, HostPortRefusal<T> refusal) {
-        return new HostPortReader<>(this, value, refusal);
     }
 
     /** The first option {@code hostPort} breaks, or empty where every one admits it. */
@@ -204,7 +212,7 @@ public final class HostPortParser {
      * {@code :} in place of a prefix length; any other host is judged by {@link HostGrammar#judge}.
      */
     @SuppressWarnings("unchecked")
-    <T> T read(Object text, int from, int to, Object value, Object refusal) {
+    <R> R read(Object text, int from, int to, Object value, Object refusal) {
         Octets.checkRange(text, from, to);
         long delimiters = delimiters(text, from, to);
         if (delimiters < 0) {
@@ -229,7 +237,7 @@ public final class HostPortParser {
      * is {@link HostGrammar#judge}'s answer, and {@code high} and {@code low} an IPv6 address's numbers.
      */
     @SuppressWarnings("unchecked")
-    private <T> T withPort(Object text, int from, int to, int hostTo, int colon, long host, long high, long low,
+    private <R> R withPort(Object text, int from, int to, int hostTo, int colon, long host, long high, long low,
             Object value, Object refusal) {
         int port = -1;
         if (colon >= 0 && colon + 1 < to) {
@@ -247,18 +255,18 @@ public final class HostPortParser {
         }
         Constraint broken = judge(host == HostName.IDN, port);
         if (broken != null) {
-            return refusal instanceof Answer<?> answer ? (T) answer.answer()
-                    : ((HostPortRefusal<T>) refusal).constraint(Octets.of(text), from, to, broken);
+            return refusal instanceof Answer<?> answer ? (R) answer.answer()
+                    : ((HostPortRefusal<R>) refusal).constraint(Octets.of(text), from, to, broken);
         }
         if (host == HostGrammar.IPV6_ADDRESS) {
-            return ((HostPortValue<T>) value).ipv6(high, low, port);
+            return ((HostPortValue<R>) value).ipv6(high, low, port);
         }
         if (HostGrammar.isIpv4(host)) {
-            return ((HostPortValue<T>) value).ipv4((int) host, port);
+            return ((HostPortValue<R>) value).ipv4((int) host, port);
         }
         boolean idn = host == HostName.IDN;
-        return value == HostPort.NEW ? (T) HostPort.build(HostName.build(text, from, hostTo, idn), port)
-                : ((HostPortValue<T>) value).name(Octets.of(text), from, hostTo, idn, port);
+        return value == HostPort.NEW ? (R) HostPort.build(HostName.build(text, from, hostTo, idn), port)
+                : ((HostPortValue<R>) value).name(Octets.of(text), from, hostTo, idn, port);
     }
 
     @SuppressWarnings("unchecked")
@@ -326,14 +334,14 @@ public final class HostPortParser {
     private final class Reading implements AddressGrammar.Ipv6Reading {
 
         @Override
-        public <T> T admit(Object text, int from, int to, long high, long low, int colon, Object value,
+        public <R> R admit(Object text, int from, int to, long high, long low, int colon, Object value,
                 Object refusal) {
             return withPort(text, from - 1, to, colon < 0 ? to : colon, colon, HostGrammar.IPV6_ADDRESS, high, low,
                     value, refusal);
         }
 
         @Override
-        public <T> T refuse(Object text, int from, int to, int colon, Object value, Object refusal) {
+        public <R> R refuse(Object text, int from, int to, int colon, Object value, Object refusal) {
             if (refusal instanceof Answer<?>) {
                 return syntax(text, from - 1, to, refusal, Reason.HOST, -1);
             }
@@ -345,40 +353,66 @@ public final class HostPortParser {
         }
     }
 
-    /** The options of a {@link HostPortParser}, each at its default until given; an option given twice is the second. */
-    public static final class Builder {
+    /**
+     * The options of a {@link HostPortParser}, and the value function and refusal it answers with, each at its default
+     * until given; an option given twice is the second.
+     *
+     * @param <T> the value a parse of the parser built returns
+     */
+    public static final class Builder<T> {
 
         private boolean allowIdn = true;
         private boolean allowNoPort = true;
         private OptionalInt minPort = OptionalInt.empty();
         private OptionalInt maxPort = OptionalInt.empty();
+        private final HostPortValue<T> value;
+        private final HostPortRefusal<T> refusal;
 
-        Builder() {
+        Builder(HostPortValue<T> value, HostPortRefusal<T> refusal) {
+            this.value = value;
+            this.refusal = refusal;
+        }
+
+        /**
+         * A builder of these options whose parser makes a value with {@code value} and answers a refusal with
+         * {@code refusal}, in place of {@link HostPort#value()} and {@link HostPortRefusal#throwing()}. This builder is
+         * left as it was, so that no reference to it holds a parser of another value than its type says.
+         *
+         * @throws NullPointerException if an argument is null
+         */
+        public <U> Builder<U> reading(HostPortValue<U> value, HostPortRefusal<U> refusal) {
+            Builder<U> reading = new Builder<>(Objects.requireNonNull(value, "value"),
+                    Objects.requireNonNull(refusal, "refusal"));
+            reading.allowIdn = allowIdn;
+            reading.allowNoPort = allowNoPort;
+            reading.minPort = minPort;
+            reading.maxPort = maxPort;
+            return reading;
         }
 
         /**
          * Whether a host name may hold an internationalized label, written as a U-label or an A-label alike; true,
          * the default, admits one.
          */
-        public Builder allowIdn(boolean allow) {
+        public Builder<T> allowIdn(boolean allow) {
             allowIdn = allow;
             return this;
         }
 
         /** Whether the port may be absent or empty ({@code example.com}, {@code example.com:}); true by default. */
-        public Builder allowNoPort(boolean allow) {
+        public Builder<T> allowNoPort(boolean allow) {
             allowNoPort = allow;
             return this;
         }
 
         /** The lowest port admitted, where there is one. */
-        public Builder minPort(int port) {
+        public Builder<T> minPort(int port) {
             minPort = OptionalInt.of(port);
             return this;
         }
 
         /** The highest port admitted, where there is one. */
-        public Builder maxPort(int port) {
+        public Builder<T> maxPort(int port) {
             maxPort = OptionalInt.of(port);
             return this;
         }
@@ -389,14 +423,14 @@ public final class HostPortParser {
          * @throws IllegalArgumentException naming the option, where a port bound is outside 0 to 65535 or
          *         {@code minPort} is above {@code maxPort}
          */
-        public HostPortParser build() {
+        public HostPortParser<T> build() {
             checkBound("minPort", minPort);
             checkBound("maxPort", maxPort);
             if (minPort.isPresent() && maxPort.isPresent() && minPort.getAsInt() > maxPort.getAsInt()) {
                 throw new IllegalArgumentException("minPort " + minPort.getAsInt() + " is above maxPort "
                         + maxPort.getAsInt());
             }
-            return new HostPortParser(this);
+            return new HostPortParser<>(this);
         }
 
         private static void checkBound(String option, OptionalInt bound) {

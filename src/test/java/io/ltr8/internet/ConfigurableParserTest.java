@@ -34,16 +34,16 @@ class ConfigurableParserTest {
         return Arrays.stream(networks).map(CidrInet6Network::parse).toList();
     }
 
-    private static final InternetAddressParser<Inet4Address, CidrInet4Network> PRIVATE_V4 = InternetAddress.ipv4Parser()
-            .within(v4("10.0.0.0/8", "192.168.0.0/16")).excluding(v4("10.1.0.0/16")).build();
+    private static final InternetAddressParser<Inet4Address, CidrInet4Network, Inet4Address> PRIVATE_V4 =
+            InternetAddress.ipv4Parser().within(v4("10.0.0.0/8", "192.168.0.0/16")).excluding(v4("10.1.0.0/16")).build();
 
-    private static final InternetAddressParser<Inet6Address, CidrInet6Network> DOCUMENTATION_V6 =
+    private static final InternetAddressParser<Inet6Address, CidrInet6Network, Inet6Address> DOCUMENTATION_V6 =
             InternetAddress.ipv6Parser().within(v6("2001:db8::/32")).excluding(v6("2001:db8:1::/48")).build();
 
-    private static final CidrNetworkParser<CidrInet4Network> SUBNET_V4 = CidrInet4Network.parser()
+    private static final CidrNetworkParser<CidrInet4Network, CidrInet4Network> SUBNET_V4 = CidrInet4Network.parser()
             .minPrefix(16).maxPrefix(24).within(v4("10.0.0.0/8")).excluding(v4("10.1.0.0/16")).build();
 
-    private static final CidrNetworkParser<CidrInet6Network> SUBNET_V6 = CidrInet6Network.parser()
+    private static final CidrNetworkParser<CidrInet6Network, CidrInet6Network> SUBNET_V6 = CidrInet6Network.parser()
             .minPrefix(32).maxPrefix(64).within(v6("2001:db8::/32")).excluding(v6("2001:db8:1::/48")).build();
 
     @Test
@@ -66,7 +66,7 @@ class ConfigurableParserTest {
 
     @Test
     void withinIsJudgedBeforeExcluding() {
-        InternetAddressParser<Inet4Address, CidrInet4Network> parser =
+        InternetAddressParser<Inet4Address, CidrInet4Network, Inet4Address> parser =
                 InternetAddress.ipv4Parser().within(v4("192.168.0.0/16")).excluding(v4("10.0.0.0/8")).build();
         assertEquals(Optional.of(InternetAddressConstraintException.Constraint.WITHIN),
                 parser.violation(InternetAddress.parseIpv4("10.0.0.1")));
@@ -74,7 +74,7 @@ class ConfigurableParserTest {
 
     @Test
     void anUnsetWithinAdmitsEveryAddress() {
-        InternetAddressParser<Inet4Address, CidrInet4Network> parser =
+        InternetAddressParser<Inet4Address, CidrInet4Network, Inet4Address> parser =
                 InternetAddress.ipv4Parser().excluding(v4("10.0.0.0/8")).build();
         assertTrue(parser.isValid("203.0.113.1"));
         assertFalse(parser.isValid("10.9.9.9"));
@@ -114,7 +114,8 @@ class ConfigurableParserTest {
     /** A network wider than an excluded one holds it, so it overlaps it. */
     @Test
     void excludingRefusesOverlapNotOnlyContainment() {
-        CidrNetworkParser<CidrInet4Network> parser = CidrInet4Network.parser().excluding(v4("10.1.0.0/16")).build();
+        CidrNetworkParser<CidrInet4Network, CidrInet4Network> parser = CidrInet4Network.parser()
+                .excluding(v4("10.1.0.0/16")).build();
         assertRefused(parser, "10.0.0.0/8", Constraint.EXCLUDING);
         assertTrue(parser.isValid("10.2.0.0/16"));
     }
@@ -133,7 +134,7 @@ class ConfigurableParserTest {
 
     @Test
     void hostBitsAreAlwaysJudged() {
-        CidrNetworkParser<CidrInet4Network> unconstrained = CidrInet4Network.parser().build();
+        CidrNetworkParser<CidrInet4Network, CidrInet4Network> unconstrained = CidrInet4Network.parser().build();
         assertRefused(unconstrained, "10.1.0.0/8", Constraint.ZERO_HOST_BITS);
         assertTrue(CidrInet4Network.isWellFormed("10.1.0.0/8"));
         assertEquals(OptionalInt.empty(), unconstrained.minPrefix());
@@ -214,7 +215,7 @@ class ConfigurableParserTest {
         assertEquals(parsed != null, isValid.test(text), text);
     }
 
-    private static void assertRefused(CidrNetworkParser<?> parser, String text, Constraint constraint) {
+    private static void assertRefused(CidrNetworkParser<?, ?> parser, String text, Constraint constraint) {
         assertEquals(constraint, assertThrows(CidrConstraintException.class, () -> parser.parse(text)).constraint(),
                 text);
         assertTrue(parser.tryParse(text).isEmpty(), text);

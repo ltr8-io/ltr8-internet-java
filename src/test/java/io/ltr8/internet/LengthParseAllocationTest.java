@@ -19,8 +19,8 @@ class LengthParseAllocationTest {
     private static final StringBuilder BUILDER = new StringBuilder(LONG);
     private static final String LONG_LABEL = "www." + "a".repeat(64) + ".example";
 
-    private static final MailboxParser DOT_ATOM = Mailbox.parser().allowDotAtomDomain(true).build();
-    private static final IriReader<Object> REFERENCE = IriReferenceParser.IRI_REFERENCE.reader(
+    private static final MailboxParser<Mailbox> DOT_ATOM = Mailbox.parser().allowDotAtomDomain(true).build();
+    private static final IriReferenceParser<Object> REFERENCE = Iri.iriParser().<Object>reading(
             (text, from, to, schemeEnd, userinfoEnd, hostFrom, hostTo, kind, portAt, pathFrom, queryAt, fragmentAt)
                     -> Boolean.TRUE, new IriRefusal<>() {
                 @Override
@@ -39,9 +39,9 @@ class LengthParseAllocationTest {
                         IriConstraintException.Constraint constraint, int schemeEnd) {
                     return Boolean.FALSE;
                 }
-            });
-    private static final MailboxReader<Object> MAILBOX = DOT_ATOM.reader((text, from, to, at) -> Boolean.TRUE,
-            new MailboxRefusal<>() {
+            }).build();
+    private static final MailboxParser<Object> MAILBOX = Mailbox.parser().allowDotAtomDomain(true).<Object>reading(
+            (text, from, to, at) -> Boolean.TRUE, new MailboxRefusal<>() {
                 @Override
                 public Object syntax(CharSequence text, int from, int to, MailboxSyntaxException.Reason reason,
                         int index) {
@@ -53,7 +53,12 @@ class LengthParseAllocationTest {
                         MailboxConstraintException.Constraint constraint, int limit) {
                     return Boolean.FALSE;
                 }
-            });
+            }).build();
+    private static final UriTemplateParser<Boolean> TEMPLATE = UriTemplate.parser().reading(
+            (text, from, to, level) -> Boolean.TRUE, UriTemplateRefusal.of(
+                    (text, from, to, reason, index) -> AllocationProbe.refused(reason, index),
+                    (text, from, to, constraint, limit) -> AllocationProbe.refused(constraint, limit),
+                    (text, from, to, constraint, level) -> AllocationProbe.refused(constraint, level))).build();
 
     @BeforeAll
     static void measurable() {
@@ -66,18 +71,21 @@ class LengthParseAllocationTest {
         ledger.none("Iri.isValid", () -> sink = Iri.isValid(LONG, Iri.Grammar.URI));
         ledger.none("Iri.isValid StringBuilder", () -> sink = Iri.isValid(BUILDER, Iri.Grammar.IRI));
         ledger.none("Iri.tryParse", () -> sink = Iri.tryParse(LONG, Iri.Grammar.URI));
-        ledger.none("a reference reader's .read", () -> sink = REFERENCE.read(LONG));
-        ledger.exactly("a reference reader's .read of octets", () -> sink = REFERENCE.read(OCTETS, 0, OCTETS.length), 16);
+        ledger.none("a reference parser read with functions that build nothing, .parse",
+                () -> sink = REFERENCE.parse(LONG));
+        ledger.exactly("the same, of octets", () -> sink = REFERENCE.parse(OCTETS, 0, OCTETS.length), 16);
         ledger.throwsExactly("Iri.parse", IriConstraintException.class, () -> sink = Iri.parse(LONG, Iri.Grammar.URI),
                 2888);
         ledger.none("UriTemplate.isValid", () -> sink = UriTemplate.isValid(LONG));
         ledger.none("UriTemplate.tryParse", () -> sink = UriTemplate.tryParse(BUILDER));
         ledger.throwsExactly("UriTemplate.parse", UriTemplateConstraintException.class,
                 () -> sink = UriTemplate.parse(LONG), 2888);
+        ledger.none("a validating Boolean template parser, .parse", () -> sink = TEMPLATE.parse(LONG));
         ledger.none("allowDotAtomDomain parser .isValid", () -> sink = DOT_ATOM.isValid(LONG_MAILBOX));
         ledger.none("allowDotAtomDomain parser .tryParse", () -> sink = DOT_ATOM.tryParse(LONG_MAILBOX));
-        ledger.none("its reader, .read", () -> sink = MAILBOX.read(LONG_MAILBOX));
-        ledger.exactly("its reader, .read of octets", () -> sink = MAILBOX.read(OCTETS, 0, OCTETS.length), 16);
+        ledger.none("a mailbox parser read with functions that build nothing, .parse",
+                () -> sink = MAILBOX.parse(LONG_MAILBOX));
+        ledger.exactly("the same, of octets", () -> sink = MAILBOX.parse(OCTETS, 0, OCTETS.length), 16);
         ledger.throwsExactly("allowDotAtomDomain parser .parse", MailboxConstraintException.class,
                 () -> sink = DOT_ATOM.parse(LONG_MAILBOX), 2888);
     }

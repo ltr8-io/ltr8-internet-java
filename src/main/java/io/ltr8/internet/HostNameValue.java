@@ -1,8 +1,9 @@
 package io.ltr8.internet;
 
 /**
- * Makes the value of a host name a parse admits, from the range of the text it spans and its kind: given to a parse
- * in place of {@link HostName#value()}, so that the caller decides what is built.
+ * Makes the value of a host name a parse admits, from the range of the text it spans and its kind: bound to a parser by
+ * {@link HostNameParser.Builder#reading} in place of {@link HostName#value()}, so that the caller decides what is
+ * built.
  *
  * <p>A parse calls it once for a text it admits, after the text is read and the parser's options are judged, and
  * never for a text it refuses. A function that captures nothing and builds nothing makes a parse of a name of

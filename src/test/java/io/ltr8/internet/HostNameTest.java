@@ -91,11 +91,11 @@ class HostNameTest {
     /** {@code octetIndex} is -1 for a text holding a lone surrogate, which no octets encode. */
     private static void refusedAt(String text, HostSyntaxException.Reason reason, int index, int octetIndex) {
         HostNameRefusal<Object> refusal = SyntaxRefusals.hostName((read, from, to, why, at) -> List.of(why, at));
-        assertEquals(List.of(reason, index), HostNameParser.ANY.parse(text, (read, from, to, idn) -> "read", refusal));
+        HostNameParser<Object> parser = HostName.parser().reading((read, from, to, idn) -> "read", refusal).build();
+        assertEquals(List.of(reason, index), parser.parse(text));
         if (octetIndex >= 0) {
             byte[] octets = text.getBytes(StandardCharsets.UTF_8);
-            assertEquals(List.of(reason, octetIndex), HostNameParser.ANY.parse(octets, 0, octets.length,
-                    (read, from, to, idn) -> "read", refusal));
+            assertEquals(List.of(reason, octetIndex), parser.parse(octets, 0, octets.length));
         }
     }
 

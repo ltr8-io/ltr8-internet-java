@@ -64,15 +64,18 @@ class OctetsTest {
             text[illFormed.length + 2] = 'b';
             int to = illFormed.length + 1;
             assertEquals(List.of(MailboxSyntaxException.Reason.CHARACTER, 1), Mailbox.parser()
-                    .allowInternationalized(true).build().parse(text, 0, text.length, (t, from, end, at) -> List.of(),
-                            SyntaxRefusals.mailbox((t, from, end, reason, index) -> List.of(reason, index))));
-            assertEquals(List.of(IriSyntaxException.Reason.NOT_UCSCHAR, 1), IriReferenceParser.IRI_REFERENCE.parse(
-                    text, 0, to, (t, from, end, schemeEnd, userinfoEnd, hostFrom, hostTo, kind, portAt, pathFrom,
-                            queryAt, fragmentAt) -> List.of(),
-                    SyntaxRefusals.iri((t, from, end, reason, index) -> List.of(reason, index))));
-            assertEquals(List.of(HostSyntaxException.Reason.CHARACTER_NOT_PERMITTED, 1), HostNameParser.ANY.parse(
-                    text, 0, to, (t, from, end, idn) -> List.of(),
-                    SyntaxRefusals.hostName((t, from, end, reason, index) -> List.of(reason, index))));
+                    .allowInternationalized(true).reading((t, from, end, at) -> List.of(),
+                            SyntaxRefusals.mailbox((t, from, end, reason, index) -> List.of(reason, index))).build()
+                    .parse(text, 0, text.length));
+            assertEquals(List.of(IriSyntaxException.Reason.NOT_UCSCHAR, 1), Iri.iriParser().reading(
+                    (t, from, end, schemeEnd, userinfoEnd, hostFrom, hostTo, kind, portAt, pathFrom, queryAt,
+                            fragmentAt) -> List.of(),
+                    SyntaxRefusals.iri((t, from, end, reason, index) -> List.of(reason, index))).build()
+                    .parse(text, 0, to));
+            assertEquals(List.of(HostSyntaxException.Reason.CHARACTER_NOT_PERMITTED, 1), HostName.parser().reading(
+                    (t, from, end, idn) -> List.of(),
+                    SyntaxRefusals.hostName((t, from, end, reason, index) -> List.of(reason, index))).build()
+                    .parse(text, 0, to));
         }
     }
 

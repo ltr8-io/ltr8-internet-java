@@ -2,7 +2,8 @@ package io.ltr8.internet;
 
 /**
  * Makes the value of a mailbox a parse admits, from the range of the text it spans and the index of its {@code @}:
- * given to a parse in place of {@link Mailbox#value()}, so that the caller decides what is built.
+ * bound to a parser by {@link MailboxParser.Builder#reading} in place of {@link Mailbox#value()}, so that the caller
+ * decides what is built.
  *
  * <p>A parse calls it once for a text it admits, and never for a text it refuses. A function that captures nothing
  * and builds nothing makes a parse that allocates nothing. The sequence must not be retained past the call; read from

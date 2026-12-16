@@ -20,36 +20,26 @@ class HostPortParseAllocationTest {
     private static final String HOST_REFUSED = "exa mple.com:80";
     private static final String LITERAL_REFUSED = "[v1.x]:80";
     private static final byte[] BYTES = NAME.getBytes(StandardCharsets.US_ASCII);
-    private static final HostPortParser BOUNDED = HostPort.parser().allowIdn(false).allowNoPort(false).minPort(1024)
-            .build();
-    private static final HostPortValue<Object> NOTHING = new HostPortValue<>() {
+    private static final HostPortValue<Boolean> VALID = new HostPortValue<>() {
         @Override
-        public Object name(CharSequence text, int from, int to, boolean idn, int port) {
+        public Boolean name(CharSequence text, int from, int to, boolean idn, int port) {
             return Boolean.TRUE;
         }
 
         @Override
-        public Object ipv4(int address, int port) {
+        public Boolean ipv4(int address, int port) {
             return Boolean.TRUE;
         }
 
         @Override
-        public Object ipv6(long high, long low, int port) {
+        public Boolean ipv6(long high, long low, int port) {
             return Boolean.TRUE;
         }
     };
-    private static final HostPortReader<Object> READER = BOUNDED.reader(NOTHING, new HostPortRefusal<>() {
-        @Override
-        public Object syntax(CharSequence text, int from, int to, HostPortSyntaxException.Reason reason, int index) {
-            return Boolean.FALSE;
-        }
-
-        @Override
-        public Object constraint(CharSequence text, int from, int to,
-                HostPortConstraintException.Constraint constraint) {
-            return Boolean.FALSE;
-        }
-    });
+    private static final HostPortParser<Boolean> BOUNDED = HostPort.parser().allowIdn(false).allowNoPort(false)
+            .minPort(1024).reading(VALID, HostPortRefusal.of(
+                    (text, from, to, reason, index) -> AllocationProbe.refused(reason, index),
+                    (text, from, to, constraint) -> AllocationProbe.refused(constraint, -1))).build();
 
     @BeforeAll
     static void measurable() {
@@ -89,12 +79,10 @@ class HostPortParseAllocationTest {
         ledger.none("HostPort.isValid refused \"" + HOST_REFUSED + "\"", () -> sink = HostPort.isValid(HOST_REFUSED));
         ledger.none("HostPort.isValid refused \"" + LITERAL_REFUSED + "\"",
                 () -> sink = HostPort.isValid(LITERAL_REFUSED));
-        ledger.none("a bounded parser's reader, .read", () -> sink = READER.read(NAME));
-        ledger.none("a bounded parser's reader, .read \"" + IPV6 + "\"", () -> sink = READER.read(IPV6));
-        ledger.none("a bounded parser's reader, .read refused by an option", () -> sink = READER.read("a.example:80"));
-        ledger.none("a bounded parser's reader, .read refused \"" + LITERAL_REFUSED + "\"",
-                () -> sink = READER.read(LITERAL_REFUSED));
-        ledger.exactly("a bounded parser's reader, .read of octets", () -> sink = READER.read(BYTES, 0, BYTES.length),
-                16);
+        ledger.none("a bounded, validating Boolean parser, .parse", () -> sink = BOUNDED.parse(NAME));
+        ledger.none("the same, .parse \"" + IPV6 + "\"", () -> sink = BOUNDED.parse(IPV6));
+        ledger.none("the same, refused by an option", () -> sink = BOUNDED.parse("a.example:80"));
+        ledger.none("the same, refused \"" + LITERAL_REFUSED + "\"", () -> sink = BOUNDED.parse(LITERAL_REFUSED));
+        ledger.exactly("the same, of octets", () -> sink = BOUNDED.parse(BYTES, 0, BYTES.length), 16);
     }
 }

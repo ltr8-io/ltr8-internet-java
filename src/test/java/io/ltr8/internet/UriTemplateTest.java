@@ -509,7 +509,7 @@ class UriTemplateTest {
         assertThrows(IriSyntaxException.class, () -> template.expand(values, IriReferenceParser.URI_REFERENCE));
         Iri iri = UriTemplate.parse("https://example.com{/id}").expand(values, IriReferenceParser.URI_REFERENCE);
         assertEquals(expanded, iri.text());
-        IriReferenceParser https = Iri.uriParser().schemes(List.of("https")).build();
+        IriReferenceParser<Iri> https = Iri.uriParser().schemes(List.of("https")).build();
         assertThrows(IriConstraintException.class, () -> UriTemplate.parse("http://a{/id}").expand(values, https));
         Function<String, Value> function = values::get;
         assertEquals(iri, UriTemplate.parse("https://example.com{/id}").expand(function, https));
@@ -517,7 +517,7 @@ class UriTemplateTest {
 
     @Test
     void aParserMayRefuseATemplateAboveALevel() {
-        UriTemplateParser two = UriTemplate.parser().maxLevel(2).build();
+        UriTemplateParser<UriTemplate> two = UriTemplate.parser().maxLevel(2).build();
         assertEquals(2, two.maxLevel());
         assertEquals(4, UriTemplateParser.ANY.maxLevel());
         assertEquals("{+x}", two.parse("{+x}").text());
@@ -550,7 +550,7 @@ class UriTemplateTest {
         assertThrows(NullPointerException.class, () -> UriTemplate.parse(null));
         assertThrows(NullPointerException.class, () -> template.expand((Map<String, Value>) null));
         assertThrows(NullPointerException.class, () -> template.expand((Function<String, Value>) null));
-        assertThrows(NullPointerException.class, () -> template.expand(Map.of(), (IriReferenceParser) null));
+        assertThrows(NullPointerException.class, () -> template.expand(Map.of(), (IriReferenceParser<?>) null));
         assertThrows(NullPointerException.class, () -> template.expand(name -> null, (StringBuilder) null));
     }
 }

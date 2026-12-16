@@ -128,6 +128,35 @@ final class ThrowingRefusal {
         }
     };
 
+    static final UriTemplateRefusal<Object> TEMPLATE = template(4);
+
+    /**
+     * The template's refusal of a parser of {@code maxLevel}, which its message names: a {@link UriTemplateParser} given
+     * {@link #TEMPLATE} refuses with this one in its place, since a refusal's arguments name the template's level and
+     * not the parser's.
+     */
+    static UriTemplateRefusal<Object> template(int maxLevel) {
+        return new UriTemplateRefusal<>() {
+            @Override
+            public Object syntax(CharSequence text, int from, int to, UriTemplateSyntaxException.Reason reason,
+                    int index) {
+                throw new UriTemplateSyntaxException(reason, index);
+            }
+
+            @Override
+            public Object length(CharSequence text, int from, int to,
+                    UriTemplateConstraintException.Constraint constraint, int limit) {
+                throw new UriTemplateConstraintException(constraint, limit);
+            }
+
+            @Override
+            public Object constraint(CharSequence text, int from, int to,
+                    UriTemplateConstraintException.Constraint constraint, int level) {
+                throw new UriTemplateConstraintException(maxLevel, level);
+            }
+        };
+    }
+
     private ThrowingRefusal() {
     }
 }

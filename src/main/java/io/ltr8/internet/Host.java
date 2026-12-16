@@ -3,7 +3,6 @@ package io.ltr8.internet;
 import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
-import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -21,11 +20,10 @@ import java.util.Optional;
  * {@code ::1} are one, written back unbracketed. A zone identifier ({@code fe80::1%eth0}) is refused, as is any
  * percent-encoding.
  *
- * <p>The caller decides what a parse builds: {@code parse(text, value, refusal)} takes a {@link HostValue}, which
- * makes the value of a name from its range and of an address from its numbers, and a {@link HostRefusal}, and
- * {@link #reader} binds the two once. Text is any {@link CharSequence}, read in place as {@link HostName} reads it,
- * or octets read as UTF-8. It must not change during a call; a {@link HostName} returned may hold it, and nothing
- * else retains it after the call returns.
+ * <p>The caller decides what a parse builds with a {@link HostParser}, from {@link #parser()}, which also reads a
+ * range of a text and octets. Text is any {@link CharSequence}, read in place as {@link HostName} reads it. It must
+ * not change during a call; a {@link HostName} returned may hold it, and nothing else retains it after the call
+ * returns.
  */
 public sealed interface Host permits HostName, Host.Address {
 
@@ -39,59 +37,24 @@ public sealed interface Host permits HostName, Host.Address {
      * @throws NullPointerException if {@code text} is null
      */
     static Host parse(CharSequence text) {
-        return HostGrammar.read(text, 0, AddressGrammar.length(text), HostValues.HOST, HostRefusal.throwing());
+        return HostParser.ANY.parse(text);
     }
 
     static Optional<Host> tryParse(CharSequence text) {
-        return HostGrammar.read(text, 0, AddressGrammar.length(text), HostValues.PRESENT, Answer.empty());
+        return HostParser.ANY.tryParse(text);
     }
 
     /** Whether {@code text} is a host; allocates nothing for an address or a name of letters, digits and hyphens. */
     static boolean isValid(CharSequence text) {
-        return HostGrammar.read(text, 0, AddressGrammar.length(text), HostValues.ADMITTED, Answer.REFUSED);
+        return HostParser.ANY.isValid(text);
     }
 
     /**
-     * What {@code value} makes of the host {@code text} names, and otherwise what {@code refusal} answers:
-     * {@link #parse(CharSequence)} with the caller deciding what is built. Whatever either function returns or throws
-     * is the parse's.
-     *
-     * @throws NullPointerException if an argument is null
+     * A builder of a parser of hosts: a parser built from it makes a {@code Host} and throws a refusal, as
+     * {@link #parse} does, until {@link HostParser.Builder#reading} is given other functions.
      */
-    static <T> T parse(CharSequence text, HostValue<T> value, HostRefusal<T> refusal) {
-        return parse(text, 0, AddressGrammar.length(text), value, refusal);
-    }
-
-    /**
-     * {@link #parse(CharSequence, HostValue, HostRefusal)} of the text {@code text} holds over {@code [from, to)}.
-     *
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if an argument is null
-     */
-    static <T> T parse(CharSequence text, int from, int to, HostValue<T> value, HostRefusal<T> refusal) {
-        return HostGrammar.read(text, from, to, Objects.requireNonNull(value, "value"),
-                Objects.requireNonNull(refusal, "refusal"));
-    }
-
-    /**
-     * {@link #parse(CharSequence, HostValue, HostRefusal)} of the octets of {@code text} over {@code [from, to)}, read
-     * as {@link HostNameParser#parse(byte[], int, int, HostNameValue, HostNameRefusal)} reads them.
-     *
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if an argument is null
-     */
-    static <T> T parse(byte[] text, int from, int to, HostValue<T> value, HostRefusal<T> refusal) {
-        return HostGrammar.read(text, from, to, Objects.requireNonNull(value, "value"),
-                Objects.requireNonNull(refusal, "refusal"));
-    }
-
-    /**
-     * {@code value} and {@code refusal} bound once, for a caller that reads many hosts with the same two functions.
-     *
-     * @throws NullPointerException if an argument is null
-     */
-    static <T> HostReader<T> reader(HostValue<T> value, HostRefusal<T> refusal) {
-        return new HostReader<>(value, refusal);
+    static HostParser.Builder<Host> parser() {
+        return new HostParser.Builder<>(HostValues.HOST, HostRefusal.throwing());
     }
 
     /** An IPv4 or IPv6 address as a host, compared by its family and octets. */

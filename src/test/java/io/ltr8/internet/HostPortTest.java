@@ -152,21 +152,21 @@ class HostPortTest {
 
     @Test
     void anOptionRefusesAsAConstraintInTheOrderDeclared() {
-        HostPortParser ascii = HostPort.parser().allowIdn(false).build();
+        HostPortParser<HostPort> ascii = HostPort.parser().allowIdn(false).build();
         assertEquals(Constraint.ALLOW_IDN, assertThrows(HostPortConstraintException.class,
                 () -> ascii.parse("b\u00FCcher.example:80")).constraint());
         assertEquals(Constraint.ALLOW_IDN, assertThrows(HostPortConstraintException.class,
                 () -> ascii.parse("xn--bcher-kva.example")).constraint());
         assertEquals(HostPort.parse("example.com:80"), ascii.parse("example.com:80"));
 
-        HostPortParser ported = HostPort.parser().allowNoPort(false).build();
+        HostPortParser<HostPort> ported = HostPort.parser().allowNoPort(false).build();
         for (String text : List.of("example.com", "example.com:", "[::1]", "192.0.2.1:")) {
             HostPortConstraintException e = assertThrows(HostPortConstraintException.class, () -> ported.parse(text));
             assertEquals(Constraint.ALLOW_NO_PORT, e.constraint());
         }
         assertEquals(OptionalInt.of(0), ported.parse("example.com:0").port());
 
-        HostPortParser bounded = HostPort.parser().allowIdn(false).minPort(1024).maxPort(2048).build();
+        HostPortParser<HostPort> bounded = HostPort.parser().allowIdn(false).minPort(1024).maxPort(2048).build();
         assertEquals(Constraint.MIN_PORT, assertThrows(HostPortConstraintException.class,
                 () -> bounded.parse("a.example:80")).constraint());
         assertEquals(Constraint.MAX_PORT, assertThrows(HostPortConstraintException.class,
@@ -223,27 +223,22 @@ class HostPortTest {
             calls.add(text.subSequence(from, to) + " " + reason + " " + index);
             return null;
         });
-        HostPortParser parser = HostPortParser.ANY;
-        assertEquals("name xn--bcher-kva.example true 8080", parser.parse("xn--bcher-kva.example:8080", value,
-                refusal));
-        assertEquals("name a.example false -1", parser.parse("a.example:", value, refusal));
-        assertEquals("ipv4 c0000201 -1", parser.parse("192.0.2.1", value, refusal));
-        assertEquals("ipv6 20010db800000000 1 443", parser.parse("[2001:db8::1]:443", value, refusal));
-        assertEquals("name a.example false 9", parser.parse("<a.example:9>", 1, 12, value, refusal));
-        assertNull(parser.parse("<a.example:9x>", 1, 13, value, refusal));
+        HostPortParser<String> parser = HostPort.parser().reading(value, refusal).build();
+        assertEquals("name xn--bcher-kva.example true 8080", parser.parse("xn--bcher-kva.example:8080"));
+        assertEquals("name a.example false -1", parser.parse("a.example:"));
+        assertEquals("ipv4 c0000201 -1", parser.parse("192.0.2.1"));
+        assertEquals("ipv6 20010db800000000 1 443", parser.parse("[2001:db8::1]:443"));
+        assertEquals("name a.example false 9", parser.parse("<a.example:9>", 1, 12));
+        assertNull(parser.parse("<a.example:9x>", 1, 13));
         assertEquals(List.of("a.example:9x PORT 12"), calls);
 
         byte[] octets = "[b\u00FCcher.example:8x]".getBytes(StandardCharsets.UTF_8);
-        assertNull(parser.parse(octets, 1, octets.length - 1, value, refusal));
+        assertNull(parser.parse(octets, 1, octets.length - 1));
         assertEquals("b\u00C3\u00BCcher.example:8x PORT 18", calls.get(1));
         byte[] good = "b\u00FCcher.example:80".getBytes(StandardCharsets.UTF_8);
-        HostPortReader<String> reader = parser.reader(value, refusal);
-        assertEquals(parser, reader.parser());
-        assertEquals("name b\u00C3\u00BCcher.example true 80", reader.read(good, 0, good.length));
-        assertEquals(HostPort.parse("b\u00FCcher.example:80"), parser.parse(good, 0, good.length, HostPort.value(),
-                HostPortRefusal.throwing()));
+        assertEquals("name b\u00C3\u00BCcher.example true 80", parser.parse(good, 0, good.length));
+        assertEquals(HostPort.parse("b\u00FCcher.example:80"), HostPortParser.ANY.parse(good, 0, good.length));
 
-        HostPortParser bounded = HostPort.parser().minPort(100).build();
         HostPortRefusal<String> constraint = new HostPortRefusal<>() {
             @Override
             public String syntax(CharSequence text, int from, int to, Reason reason, int index) {
@@ -255,7 +250,8 @@ class HostPortTest {
                 return "constraint " + constraint + " " + text.subSequence(from, to);
             }
         };
-        assertEquals("constraint MIN_PORT [::1]:99", bounded.parse("[::1]:99", value, constraint));
+        assertEquals("constraint MIN_PORT [::1]:99", HostPort.parser().minPort(100).reading(value, constraint).build()
+                .parse("[::1]:99"));
     }
 
     @Test
@@ -296,7 +292,7 @@ class HostPortTest {
             }
         };
         reads[0] = 0;
-        assertEquals(hostPort, HostPortParser.ANY.parse(counted, equal, HostPortRefusal.throwing()));
+        assertEquals(hostPort, HostPort.parser().reading(equal, HostPortRefusal.throwing()).build().parse(counted));
         assertTrue(reads[0] > once);
     }
 
@@ -338,9 +334,8 @@ class HostPortTest {
         assertThrows(NullPointerException.class, () -> HostPort.parse(null));
         assertThrows(NullPointerException.class, () -> HostPort.of(null, 1));
         assertThrows(NullPointerException.class, () -> new HostPort(HostName.parse("a.example"), null));
-        assertThrows(NullPointerException.class, () -> HostPortParser.ANY.parse("a", null,
-                HostPortRefusal.throwing()));
-        assertThrows(NullPointerException.class, () -> HostPortParser.ANY.reader(HostPort.value(), null));
+        assertThrows(NullPointerException.class, () -> HostPortParser.ANY.parse((CharSequence) null));
+        assertThrows(NullPointerException.class, () -> HostPort.parser().reading(HostPort.value(), null));
         assertThrows(NullPointerException.class, () -> HostPortParser.ANY.violation(null));
     }
 
@@ -351,11 +346,11 @@ class HostPortTest {
         assertFalse(HostPort.isValid(text), text);
         assertEquals(Optional.empty(), HostPort.tryParse(text), text);
         List<Object> refused = new ArrayList<>();
-        HostPortParser.ANY.parse(text, HostPortParser.ADMITTED, SyntaxRefusals.hostPort((t, from, to, r, i) -> {
+        HostPort.parser().reading(HostPortParser.ADMITTED, SyntaxRefusals.hostPort((t, from, to, r, i) -> {
             refused.add(r);
             refused.add(i);
             return Boolean.FALSE;
-        }));
+        })).build().parse(text);
         assertEquals(List.of(reason, index), refused, text);
     }
 }

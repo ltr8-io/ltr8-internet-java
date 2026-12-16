@@ -180,10 +180,10 @@ Each is easy to break silently; the test that holds it is named, or it says that
 - The port passes the hub's conformance suite, every case, skipping none: it declares no capability lacking
   (`HubVectorsTest`, through `HubSuite`). A failing case is a defect of the port or of the case, and either is a hub
   issue; neither the reader nor the case is bent to pass. A case is judged through each entry point the port has that
-  reads its format: the static reads and the parser's, of a `String`, another `CharSequence` and a range of one; and
-  the reads that take the caller's functions and the readers bound to them, of each of those and of a `byte[]`, whole
-  and over a range, with functions that build the value or throw and with ones that answer what they are handed. Where an
-  entry point cannot be asked a case, the reader says why beside the format: a text holding a lone surrogate has no
+  reads its format: the static reads and the parser's, of a `String`, another `CharSequence` and a range of one, and
+  the parser's `parse` of a `byte[]`, whole and over a range; and the same of the parser bound by `reading` to
+  functions that build the value or throw and to ones that answer what they are handed. Where an entry point cannot be
+  asked a case, the reader says why beside the format: a text holding a lone surrogate has no
   octets, octets that are no UTF-8 are asked of the reads of a `byte[]` alone, and `expand` into an `Iri` judges what no
   case states. A new entry point joins the reader with its change.
 - `Iri` rewrites nothing: no resolution, normalisation, case folding or percent-decoding; callers compare as written.
@@ -219,6 +219,15 @@ Each is easy to break silently; the test that holds it is named, or it says that
 - Every refusal interface of more than one method has every method abstract and an `of(...)` taking one function per
   method: a throwing default would throw where a caller's lambda meant to answer (`CallerFunctionsTest`,
   `PublicSurfaceTest`).
+- A parser's functions are bound once, by its builder's `reading`, and no public read takes one and no type is a reader
+  (`PublicSurfaceTest.noReadTakesAFunctionAndNoReaderBindsThem`). A parse captures nothing: `tryParse` passes the
+  `Optional`-making function its parser made once, and never calls the bound refusal, and `isValid` calls neither
+  (`CallerFunctionsTest`, the `…ParseAllocationTest` classes). A builder's defaults, the value's factory and
+  `throwing()`, are given by its factory method (`HostName.parser()`), and a parser constant is declared after every
+  static its construction reads: a static is null until its own declaration has run, and a constant built before it
+  holds null functions. `UriTemplateParser` given `UriTemplateRefusal.throwing()` puts one naming its `maxLevel` in its
+  place by identity, since a refusal is not handed the maximum
+  (`CallerFunctionsTest.theThrowingTemplateRefusalNamesItsParsersMaximum`).
 - Every format refuses one way, a `…SyntaxException` with a `reason()` code and an `index()` that every port of the
   library agrees on, and a value outside a parser's options is a `…ConstraintException`, another type. A host's and a
   reference's exception also carry `detail()`, the sentence naming what is wrong, which a caller may show and which is
@@ -267,18 +276,16 @@ Each is easy to break silently; the test that holds it is named, or it says that
   or an out-of-range read. A range may end between a surrogate pair's halves, and the second is not read
   (`CharSequenceInputTest.aRangeThatCutsASurrogatePairIsRefusedAtTheHalfItHolds`).
 - Every format but a URI Template, which is parsed once and expanded many times, also reads a range of a `byte[]` as
-  UTF-8 (`Octets`), through the caller's functions: strict UTF-8, with no overlong form and no encoded surrogate
-  (`OctetsTest`). Octets that are no UTF-8 count as ltr8-unicode-units counts them, each maximal subpart of an
+  UTF-8 (`Octets`), through its parser's `parse(byte[], from, to)`: strict UTF-8, with no overlong form and no encoded
+  surrogate (`OctetsTest`). Octets that are no UTF-8 count as ltr8-unicode-units counts them, each maximal subpart of an
   ill-formed sequence one character no format admits, so a host-name label counts `E2 82` as one of its 59
   (`OctetsTest.theTextOfOctetsAndAnIndexIntoItCountAlike`, `HubVectorsTest`'s `octets.labels`); the JDK's decoder
   decodes only octets that are UTF-8, since it substitutes one U+FFFD for two octets of an encoded surrogate. A
-  refusal's index is then in octets
-  (`CallerFunctionsTest.aHostNamesRefusalOverOctetsIsIndexedInOctets`,
-  `aReferencesRefusalOverOctetsIsIndexedInOctets`, and `HubVectorsTest` over the suite), and over text in `char`s,
-  two of them for a character beyond the BMP
-  (`HostNameTest.aRefusalAfterACharacterBeyondTheBmpIsIndexedInTheTextsOwnUnits`,
-  `MailboxTest.anIndexAfterACharacterBeyondTheBmpIsInTheTextsOwnUnits`). A range that cuts a sequence is refused
-  where the sequence begins, the octets after the range not read
+  refusal's index is then in octets (`CallerFunctionsTest.aHostNamesRefusalOverOctetsIsIndexedInOctets`,
+  `aReferencesRefusalOverOctetsIsIndexedInOctets`, and `HubVectorsTest` over the suite), and over text in `char`s, two
+  of them for a character beyond the BMP (`HostNameTest.aRefusalAfterACharacterBeyondTheBmpIsIndexedInTheTextsOwnUnits`,
+  `MailboxTest.anIndexAfterACharacterBeyondTheBmpIsInTheTextsOwnUnits`). A range that cuts a sequence is refused where
+  the sequence begins, the octets after the range not read
   (`aHostNamesRangeOfOctetsThatCutsASequenceIsRefusedWhereItBegins`,
   `aReferencesRangeOfOctetsThatCutsASequenceIsRefusedWhereItBegins`).
 - A hot read is sized for the JIT, which inlines a hot callee only under 325 bytes of bytecode: `MailboxParser.scan`
@@ -286,7 +293,7 @@ Each is easy to break silently; the test that holds it is named, or it says that
   `indexOf` (`HostName.indexOf`, `plainLdh`). `HotReadSizeTest` holds these methods to the size. That a change to one
   is no slower is held by review: time it with each row in its own JVM against `main`'s classes, a `parse` as well as
   an `isValid`, since the gap between them is the build.
-- A parse given the library's own value function (`HostName.value()`, `HostPort.value()`, `Mailbox.value()`,
+- A parser built with the library's own value function (`HostName.value()`, `HostPort.value()`, `Mailbox.value()`,
   `Iri.NEW`) recognises it by identity and builds the value it has judged. `NameParseAllocationTest` holds a host
   name's parse to one judgement, `HostPortTest.aParseJudgesTheHostOnce` a host and port's, and
   `MailboxCharSequenceTest.aParseJudgesTheMailboxOnce` a mailbox's. The first three called directly judge their range

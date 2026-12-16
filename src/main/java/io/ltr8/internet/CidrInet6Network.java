@@ -112,9 +112,13 @@ public record CidrInet6Network(byte[] prefix, int prefixLength) implements CidrN
         }
     }
 
-    /** A builder of a parser of IPv6 networks, which judges host bits and the options it is given. */
-    public static CidrNetworkParser.Builder<CidrInet6Network> parser() {
-        return new CidrNetworkParser.Builder<>(AddressFamily.IPV6);
+    /**
+     * A builder of a parser of IPv6 networks, which judges host bits and the options it is given: a parser built from
+     * it makes a {@code CidrInet6Network} and throws a refusal, until {@code reading} is given other functions.
+     */
+    public static CidrNetworkParser.Builder<CidrInet6Network, CidrInet6Network> parser() {
+        return new CidrNetworkParser.Builder<>(AddressFamily.IPV6, CidrNetworkParser.NEW_CIDR6,
+                CidrInet6NetworkRefusal.throwing());
     }
 
     @Override

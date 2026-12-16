@@ -188,7 +188,7 @@ Iri iri = users.expand(variables, IriReferenceParser.URI_REFERENCE);   // the ex
 
 The expansion is US-ASCII and is not judged: RFC 6570 does not promise a URI reference (a literal may hold `[`, and
 `{+x}` passes reserved characters), so `expand` returns a `String`, and the overload taking an `IriReferenceParser`
-returns the `Iri` that parser reads, refused as it refuses. A refusal is whole, a `UriTemplateExpansionException`
+returns what that parser reads, refused as it refuses. A refusal is whole, a `UriTemplateExpansionException`
 with a `reason()` and the varspec's `index()` in the template, and §3's partial result is never returned:
 `PREFIX_OF_COMPOSITE` where a prefix modifier names a defined list or map, to which §2.4.1 says a prefix does not
 apply, and `NOT_UNICODE` where the text expanded holds a surrogate standing alone. A syntax refusal's reasons are
@@ -213,9 +213,9 @@ Three formats have a text their standard does not bound. Every read of one holds
 
 | What is read | Default `maxLength` | From, to | By |
 |---|---|---|---|
-| a URI-reference or an IRI-reference | 8,192 | 0 to 65,536 | `Iri`, `IriReferenceParser`, `IriReader` |
+| a URI-reference or an IRI-reference | 8,192 | 0 to 65,536 | `Iri`, `IriReferenceParser` |
 | a URI Template | 8,192 | 0 to 65,536 | `UriTemplate`, `UriTemplateParser` |
-| a mailbox under `allowDotAtomDomain` | 1,024 | 1 to 8,192 | `MailboxParser`, `MailboxReader` |
+| a mailbox under `allowDotAtomDomain` | 1,024 | 1 to 8,192 | `MailboxParser` |
 
 The length is in code points of the text as it is written, or of the range where one is read: `é` is one, and `%C3%A9`
 six. A lone surrogate counts one. Over octets, each character of their UTF-8 counts one, and so does each maximal
@@ -231,16 +231,16 @@ refusal is an `IriConstraintException`, a `UriTemplateConstraintException` or a 
 `minLength`; and its message states the limit, as `the text is longer than maxLength, 8192 code points`.
 
 **To tell a text too long from one that is malformed** where `tryParse` is empty or `isValid` false, `parse` the text
-and catch the one exception or the other, or give a read an `IriRefusal` or a `MailboxRefusal`
-([below](#the-callers-functions)): it is called at `length` for the one and at `syntax` for the other, and nothing is
-thrown.
+and catch the one exception or the other, or build the parser with an `IriRefusal`, a `MailboxRefusal` or a
+`UriTemplateRefusal` ([below](#the-callers-functions)): it is called at `length` for the one and at `syntax` for the
+other, and nothing is thrown.
 
 **To raise it**, a caller makes a parser, up to the greatest limit of the table:
 
 ```java
-IriReferenceParser longer = Iri.uriParser().maxLength(20_000).build();
+IriReferenceParser<Iri> longer = Iri.uriParser().maxLength(20_000).build();
 Iri search = longer.parse("https://example.com/?q=" + "a".repeat(10_000));     // 10,023 code points, which Iri.parse refuses
-MailboxParser any = Mailbox.parser().allowDotAtomDomain(true).maxLength(4_096).build();
+MailboxParser<Mailbox> any = Mailbox.parser().allowDotAtomDomain(true).maxLength(4_096).build();
 ```
 
 `minLength` is 0 unless it is set. Lengths no text could meet, or past the greatest, are refused by `build()` with an
@@ -254,14 +254,15 @@ parser's limit. `violation` judges no length.
 ## Use
 
 Each format reads three ways: a throwing `parse`, a `tryParse` answering an `Optional`, and a test answering a
-`boolean`. Each also reads a range `[from, to)` of a larger `CharSequence`, in place: a host through the caller's
-functions (below), a reference through an `IriReferenceParser`, since `Iri`'s statics read a text whole, and every
-other format by the same three. Each but a URI Template reads a range of a `byte[]` through the caller's functions; a
-template takes neither octets nor functions. Octets are read as UTF-8, and for octet input every index, in a refusal
-or handed to a function, counts octets; for a `CharSequence` it counts UTF-16 units. Octets that are no UTF-8 are read
-as ltr8-unicode-units reads them, each maximal subpart of an ill-formed sequence (Unicode §3.9) one character that no
-format admits, the one U+FFFD a decoder puts in its place: the octet BF alone is one character, and `E2 82`, a
-character cut short, is one. A host name's label counts them so, of the 59 characters a label beyond ASCII may hold.
+`boolean`. Each also reads a range `[from, to)` of a larger `CharSequence`, in place: a host through a `HostParser`
+(`Host.parser()`) and a reference through an `IriReferenceParser`, since `Host`'s and `Iri`'s statics read a text whole,
+and every other format by the same three. Every parser but a URI Template's also parses a range of a `byte[]`, an EUI's
+through a `MacAddressParser` (`MacAddress.eui48Parser()`, `eui64Parser()`); a template takes no octets. Octets are read
+as UTF-8, and for octet input every index, in a refusal or handed to a function, counts octets; for a `CharSequence` it
+counts UTF-16 units. Octets that are no UTF-8 are read as ltr8-unicode-units reads them, each maximal subpart of an
+ill-formed sequence (Unicode §3.9) one character that no format admits, the one U+FFFD a decoder puts in its place: the
+octet BF alone is one character, and `E2 82`, a character cut short, is one. A host name's label counts them so, of the
+59 characters a label beyond ASCII may hold.
 
 A refusal holds nothing of the text, and is safe to log: its message states the reason, the index and a length or a
 limit, and neither it, an accessor nor a cause holds a character of the text or a value read from it, so a password
@@ -313,18 +314,19 @@ percent-encoding (`b%C3%BCcher.example`) is a different `URI`, and its A-label a
 A configured parser narrows a format by its options, and refuses what they exclude with a constraint exception:
 
 ```java
-InternetAddressParser<Inet4Address, CidrInet4Network> internal = InternetAddress.ipv4Parser()
+InternetAddressParser<Inet4Address, CidrInet4Network, Inet4Address> internal = InternetAddress.ipv4Parser()
         .within(List.of(CidrInet4Network.parse("10.0.0.0/8")))
         .excluding(List.of(CidrInet4Network.parse("10.255.0.0/16")))
         .build();
 internal.parse("10.1.2.3");                    // an Inet4Address
 internal.tryParse("192.0.2.1");                // Optional.empty()
 
-IriReferenceParser https = Iri.uriParser().schemes(List.of("https")).allowRelative(false).build();
-CidrNetworkParser<CidrInet6Network> routes = CidrInet6Network.parser().minPrefix(32).maxPrefix(64).build();
-HostNameParser ascii = HostName.parser().allowIdn(false).build();
-HostPortParser listener = HostPort.parser().allowNoPort(false).minPort(1024).build();
-UriTemplateParser simple = UriTemplate.parser().maxLevel(2).build();
+IriReferenceParser<Iri> https = Iri.uriParser().schemes(List.of("https")).allowRelative(false).build();
+CidrNetworkParser<CidrInet6Network, CidrInet6Network> routes = CidrInet6Network.parser().minPrefix(32).maxPrefix(64)
+        .build();
+HostNameParser<HostName> ascii = HostName.parser().allowIdn(false).build();
+HostPortParser<HostPort> listener = HostPort.parser().allowNoPort(false).minPort(1024).build();
+UriTemplateParser<UriTemplate> simple = UriTemplate.parser().maxLevel(2).build();
 ```
 
 `InternetAddressParser.IPV4` and `IPV6`, `CidrNetworkParser.IPV4` and `IPV6`, `HostNameParser.ANY`,
@@ -336,34 +338,45 @@ A list is the set it holds: an unset `within` or `schemes` admits every value, a
 
 ## The caller's functions
 
-The library scans and judges; the caller can decide what is built. An address parser's `parse(text, value, refusal)`
-takes an `Inet4AddressValue<T>`, which makes the result from the address's 32 bits as an `int`, or an
-`Inet6AddressValue<T>`, from its two 64-bit halves, and the family's refusal, which answers text that is not an
-address (with the reason and the index `InternetAddressSyntaxException` would carry) or an address the options refuse
-(with the constraint and the address's numbers). A network's functions receive the address's numbers and the prefix
-length, and an EUI's the address as a `long`, its refusal also the width, 48 or 64. Each receives the text and the
-range given, so a function that captures nothing serves every call. A refusal returns the result or throws; what it
-returns is not judged again. The options are judged on the numbers before the value function is called, so a refused
-address or network is never built. `parse(text)` is this form with the value's factory
-(`InternetAddress::inet4Address`, `CidrInet6Network::of`) and the family's `throwing()`; `tryParse`, `isValid` and
-`violation` take no function and state what the options admit. A function of the other family is refused with an
-`IllegalArgumentException`, by a reader when it is bound.
+The library scans and judges; the caller can decide what is built. Every builder's `reading(value, refusal)` returns a
+builder of the same options whose parser makes its result with `value` and answers a refusal with `refusal`: the
+format's function types, of a result `T` the caller chooses. Bind what the parser does, pass what it is given: the
+functions are bound once, and `parse(text)`, `parse(text, from, to)` and `parse(octets, from, to)` return `T` through
+them, so a parser that captures nothing serves every call and is safe to share where its functions are. `reading`
+refuses a null function, and leaves the builder it is called on as it was, so that no reference to it holds a parser
+of another value than its type says. Without it a parser makes the library's value and refuses with the format's
+`throwing()`.
+
+An address parser's value function is an `Inet4AddressValue<T>`, which makes the result from the address's 32 bits as
+an `int`, or an `Inet6AddressValue<T>`, from its two 64-bit halves, and its refusal the family's, which answers text
+that is not an address (with the reason and the index `InternetAddressSyntaxException` would carry) or an address the
+options refuse (with the constraint and the address's numbers). A network's functions receive the address's numbers
+and the prefix length, and an EUI's the address as a `long`, its refusal also the width, 48 or 64. A refusal is handed
+the text and the range given, and returns the result or throws; what it returns is not judged again. The options are
+judged on the numbers before the value function is called, so a refused address or network is never built. A function
+of the other family is refused by `reading`, with an `IllegalArgumentException`.
+
+`tryParse` makes its value with the bound value function and answers a refusal empty itself, never calling the bound
+refusal; `isValid` calls neither function. A value function that returns null makes `parse` return null and
+`tryParse` empty. `violation` takes no function and states what the options admit.
 
 ```java
 // The caller's own exception: one exception per refusal, not two.
 Inet4AddressRefusal<Integer> mine = Inet4AddressRefusal.of(
         (text, from, to, reason, index) -> { throw new BadRequest("not an IPv4 address at " + index); },
         (text, from, to, constraint, address) -> { throw new BadRequest("not an internal address"); });
-int bits = internal.parse(text, address -> address, mine);
-
-// Bound once, and read from octets in place: an immutable reader, safe to share where its functions are.
-InternetAddressReader<Integer> reader = internal.reader(address -> address, mine);
-int read = reader.read(utf8, from, to);
-MacAddressReader<Long> eui = MacAddress.eui48Reader(address -> address, MacAddressRefusal.throwing());
+InternetAddressParser<Inet4Address, CidrInet4Network, Integer> bits = InternetAddress.ipv4Parser()
+        .within(List.of(CidrInet4Network.parse("10.0.0.0/8")))
+        .reading(address -> address, mine)
+        .build();
+int read = bits.parse(text);
+int inPlace = bits.parse(utf8, from, to);                 // read from octets in place
+MacAddressParser<Long> eui = MacAddress.eui48Parser().reading(address -> address, MacAddressRefusal.throwing())
+        .build();
 ```
 
-A host name, a host, a reference and a mailbox take the same forms, and their value functions receive where the
-value lies in the text, not a built object:
+A host name, a host, a reference, a mailbox, a host and port and a URI Template are built the same way, and their
+value functions receive where the value lies in the text, not a built object:
 
 - `HostNameValue<T>`: the name's range and `idn`, whether a label is internationalized; `HostName.value()` builds the
   library's `HostName`.
@@ -375,32 +388,33 @@ value lies in the text, not a built object:
 - `MailboxValue<T>`: the mailbox's range and the index of its `@`; `Mailbox.value()` builds the library's `Mailbox`.
 - `HostPortValue<T>`: `HostValue<T>`'s three methods, each also handed the port, -1 for none, so the host is judged
   once; `HostPort.value()` builds the library's `HostPort`.
+- `UriTemplateValue<T>`: the template's range and its level.
 
 Their refusals receive the reason and the index the exception would carry, and a constraint refusal the option and,
-for a reference, where its scheme ends. `HostSyntaxException.detail(...)`, `IriSyntaxException.detail(...)` and
-`HostPortSyntaxException.detail(...)` word a refusal as the exception's `detail()` does, reading the text again. An
-`IriRefusal` and a `MailboxRefusal` also answer a text of a length the options refuse, at `length`, with the
-constraint and the limit. No option refuses a mailbox that was read, so a `MailboxRefusal` has no other constraint. A
-host name, a reference and a mailbox are their text, so none has a writer: `append(name.text())` or
-`append(iri.text())` is the text already made.
+for a reference, where its scheme ends, and for a template, its level. `HostSyntaxException.detail(...)`,
+`IriSyntaxException.detail(...)` and `HostPortSyntaxException.detail(...)` word a refusal as the exception's
+`detail()` does, reading the text again. An `IriRefusal`, a `MailboxRefusal` and a `UriTemplateRefusal` also answer a
+text of a length the options refuse, at `length`, with the constraint and the limit. No option refuses a mailbox that
+was read, so a `MailboxRefusal` has no other constraint. A host name, a reference and a mailbox are their text, so
+none has a writer: `append(name.text())` or `append(iri.text())` is the text already made.
 
 ```java
 // Read a reference from a UTF-8 buffer without building one: its scheme, compared in place.
-IriReader<Boolean> secure = IriReferenceParser.URI_REFERENCE.reader(
+IriReferenceParser<Boolean> secure = Iri.uriParser().reading(
         (text, from, to, schemeEnd, userinfoEnd, hostFrom, hostTo, kind, portAt, pathFrom, queryAt, fragmentAt)
                 -> schemeEnd - from == 5 && text.charAt(from + 4) == 's',
         IriRefusal.of((text, from, to, reason, index) -> false, (text, from, to, constraint, limit) -> false,
-                (text, from, to, constraint, schemeEnd) -> false));
-boolean https = secure.read(utf8, from, to);            // false too where it is past 8,192 code points
+                (text, from, to, constraint, schemeEnd) -> false)).build();
+boolean https = secure.parse(utf8, from, to);           // false too where it is past 8,192 code points
 ```
 
 Each `throwing()` throws the format's syntax and constraint exceptions exactly as `parse` does. A refusal of more than
 one method is made by its `of(...)`, one function for each, so that none is left to throw where the caller meant to
-answer: `IriRefusal.of(syntax, length, constraint)`, `MailboxRefusal.of(syntax, length)`,
-`HostNameRefusal.of(syntax, constraint)`, and each address's, network's and host and port's `of(syntax, constraint)`.
-A `HostRefusal` and a `MacAddressRefusal`, of `syntax` alone, are a lambda. Over octets the
-refusal is handed them as a `CharSequence` whose every character is the octet of its value, made only for a refusal
-and only for the caller's own function.
+answer: `IriRefusal.of(syntax, length, constraint)`, `UriTemplateRefusal.of(syntax, length, constraint)`,
+`MailboxRefusal.of(syntax, length)`, `HostNameRefusal.of(syntax, constraint)`, and each address's, network's and host
+and port's `of(syntax, constraint)`. A `HostRefusal` and a `MacAddressRefusal`, of `syntax` alone, are a lambda. Over
+octets the refusal is handed them as a `CharSequence` whose every character is the octet of its value, made only for a
+refusal and only for the caller's own function.
 
 No form here admits an IPv6 address's zone (`fe80::1%eth0`), so the functions carry none.
 
@@ -423,13 +437,13 @@ Apple M3 Max, JIT warmed, with the JDK's own call beside each where it has one:
 | `InternetAddress.parseIpv4` / `parseIpv6` | 16 | 58 | `ofLiteral`: 15 / 69 |
 | `tryParseIpv4` / `tryParseIpv6` | 16 | 61 | |
 | `isIpv4` / `isIpv6` | 17 | 46 | |
-| a reader's `.read`, a `String` / UTF-8 octets | 18 / 25 | 45 / 40 | |
+| a parser built by `reading`, `.parse` of a `String` / UTF-8 octets | 18 / 25 | 45 / 40 | |
 | `writeIpv4` / `writeIpv6` into a `byte[]` | 10 | 30 | |
 | `writeIpv4` into a `StringBuilder` | 16 | | `append(text(address))`: 23 |
 | `text` | 18 | 52 | `getHostAddress`: 11 / 78 |
 | `CidrInet4Network.parse` / `CidrInet6Network.parse` | 21 | 39 | |
 | `isWellFormed` | 21 | 40 | |
-| a network reader's `.read`, a `String` / UTF-8 octets | 23 / 18 | 43 / 37 | |
+| a network parser built by `reading`, `.parse` of a `String` / UTF-8 octets | 23 / 18 | 43 / 37 | |
 | `writeText` into a `byte[]` | 10 | 31 | |
 | `CidrInet4Network.writeText` into a `StringBuilder` | 20 | | `append(network.text())`: 30 / 43 |
 
@@ -437,7 +451,7 @@ Apple M3 Max, JIT warmed, with the JDK's own call beside each where it has one:
 |---|---|---|---|
 | `MacAddress.parseEui48` / `parseEui64` | 11 | 14 | `HexFormat.ofDelimiter` the text's separator, `parseHex`: 23 |
 | `isEui48` / `isEui64` | 11 | 15 | |
-| a reader's `.read`, a `String` / UTF-8 octets | 12 / 10 | 14 | |
+| a parser built by `reading`, `.parse` of a `String` / UTF-8 octets | 12 / 10 | 14 | |
 | `writeEui48` into a `byte[]` | 7.8 | | `HexFormat.formatHex` into a `StringBuilder`: 10 |
 
 `getHostAddress` writes an IPv6 address's eight groups uncompressed, not RFC 5952's form. An IPv6 address or network
@@ -456,13 +470,13 @@ once against its component's set, and a mailbox's domain is judged as a host nam
 | `HostName.parse` | 37 | 522 | `IDN.toASCII`: 200 / 683 |
 | `HostName.isValid` | 30 | 465 | |
 | `Host.parse` / `Host.isValid` | 25 / 31 | | |
-| a name reader's `.read`, a `String` / UTF-8 octets | 26 / 54 | — / 529 | |
+| a name parser built by `reading`, `.parse` of a `String` / UTF-8 octets | 26 / 54 | — / 529 | |
 | `Iri.parse` | 112 | 86 | `new URI`: 246 / 176 |
 | `Iri.isValid` | 56 | 43 | |
-| a reference reader's `.read`, a `String` / UTF-8 octets | 58 / 70 | 44 / 80 | |
+| a reference parser built by `reading`, `.parse` of a `String` / UTF-8 octets | 58 / 70 | 44 / 80 | |
 | `Mailbox.parse` / `Mailbox.isValid` | 36 / 37 | | |
 | an `allowDotAtomDomain` parser's `.parse` / `.isValid` | 22 / 21 | | |
-| a mailbox reader's `.read`, a `String` / UTF-8 octets | 39 / 45 | | |
+| a mailbox parser built by `reading`, `.parse` of a `String` / UTF-8 octets | 39 / 45 | | |
 
 The limit on a length costs a reference or a template of up to 8,192 `char`s nothing, since a code point is one or two,
 and a mailbox of up to 1,024; nor one of more than twice that. Between, a `String` is counted by `codePointCount` and
@@ -496,13 +510,17 @@ hosts and references, each asserting every figure exactly. `./gradlew parseAlloc
 `MailboxParseAllocationTest`, `HostPortParseAllocationTest` and `UriTemplateParseAllocationTest` hold the mailbox,
 the host and port and the template on the same terms, and `LengthParseAllocationTest` a text refused for its length.
 
-**A text refused for its length** allocates nothing by `tryParse`, `isValid` or a caller's refusal, but for the octets'
-view where it is octets, and 2,888 bytes by `parse`, whatever its length: the exception holds none of the text.
+**A text refused for its length** allocates nothing by `tryParse`, `isValid` or a refusal bound by `reading`, but for
+the octets' view where it is octets, and 2,888 bytes by `parse`, whatever its length: the exception holds none of the text.
 
 **Every format reads the text by index, in place**, and copies it only into a value or a refusal: a whole `String`
 is the value's own text, and a range or another `CharSequence` is copied once into the value (56 bytes for
 `www.example.com`). A host-name label beyond ASCII or an A-label is the exception, decoded to a `String` for
 IDNA2008. Read from a `byte[]`, a function is handed the octets as a `CharSequence`, 16 bytes a call.
+
+**A parser built by `reading` captures nothing per call**: a parse through functions that build nothing allocates
+nothing, refused or not, but for that view of octets. A validating parser, whose value function answers `TRUE` and
+whose refusal records the reason and index in fields of the caller's and answers `FALSE`, allocates nothing either.
 
 ### Addresses
 
@@ -519,8 +537,9 @@ IPv4 `192.0.2.1`, refused `192.0.2.256`; IPv6 `2001:db8::1`, refused `2001:db8::
 | a parser with `within` and `excluding` set, `.parse` | the address | 24 / 32: the octet array | 2,792 / 2,824, `198.51.100.1` / `2001:db9::1` outside `within` | |
 | the same parser, `.tryParse` | `Optional` of the address | 40 / 48 | | 0 |
 | the same parser, `.isValid` | `boolean` | 0 | | 0 |
-| the same parser, `.parse(text, value, refusal)` with functions that build nothing | what they return | 0 | | 0, refused as text or by an option |
-| the same, of a `byte[]`, or its bound reader's `.read` | what they return | 0 | | 16 for text refused: the octets' view the refusal is handed |
+| the same options built by `reading` with functions that build nothing, `.parse` | what they return | 0 | | 0, refused as text or by an option |
+| the same, of a `byte[]` | what they return | 0 | | 16 for text refused: the octets' view the refusal is handed |
+| a validating `Boolean` parser, `.parse` | `TRUE` / `FALSE` | 0 | | 0 |
 | `InternetAddress.writeIpv4` / `writeIpv6`, into a `byte[]`; `writeIpv4` into a `StringBuilder` with room | the end / nothing | 0 | | |
 
 ### CIDR networks
@@ -538,8 +557,8 @@ IPv4 `192.0.2.0/24`, refused `192.0.2.0/33`; IPv6 `2001:db8::/32`, refused `2001
 | a parser with `minPrefix`, `maxPrefix`, `within` and `excluding` set, `.parse` of `10.2.0.0/16` / `2001:db8:1::/48` | the network | 24 / 32: the prefix octets | 2,872 / 2,872, `10.1.2.0/24` / `2001:db8:ffff::/56` excluded | |
 | the same parser, `.tryParse` | `Optional` of the network | 40 / 48 | | 0 |
 | the same parser, `.isValid` | `boolean` | 0 | | 0 |
-| the same parser, `.parse(text, value, refusal)` with functions that build nothing | what they return | 0 | | 0, refused as text or by an option |
-| its bound reader's `.read` of a `byte[]` | what they return | 0 | | |
+| the same options built by `reading` with functions that build nothing, `.parse` of text or a `byte[]` | what they return | 0 | | 0, refused as text or by an option |
+| a validating `Boolean` parser, `.parse` | `TRUE` / `FALSE` | 0 | | 0 |
 | `CidrInet4Network.writeText` / `CidrInet6Network.writeText`, into a `byte[]`; IPv4's into a `StringBuilder` with room | the end / nothing | 0 | | |
 
 ### EUI-48 and EUI-64
@@ -552,7 +571,8 @@ EUI-48 `00:00:5e:00:53:01`, refused `00:00:5e:00:53:0g`; EUI-64 `02:00:5e:10:00:
 | `MacAddress.parseEui48` / `parseEui64` | `byte[]` (24 / 24) | 0 | 2,904 / 2,904 | |
 | `MacAddress.tryParseEui48` / `tryParseEui64` | `Optional<byte[]>` | 16: the `Optional` | | 0 |
 | `MacAddress.isEui48` / `isEui64` | `boolean` | 0 | | 0 |
-| `MacAddress.parseEui48(text, value, refusal)` / `parseEui64` with functions that build nothing, of text or a `byte[]`, or a bound reader's `.read` | what they return | 0 | | 0 |
+| `MacAddress.eui48Parser()` / `eui64Parser()` built by `reading` with functions that build nothing, `.parse` of text or a `byte[]` | what they return | 0 | | 0 |
+| a validating `Boolean` EUI-48 parser, `.parse` | `TRUE` / `FALSE` | 0 | | 0 |
 | `MacAddress.writeEui48` / `writeEui64`, into a `byte[]` | the end | 0 | | |
 
 ### Mailbox
@@ -566,7 +586,7 @@ counted in the value.
 | `Mailbox.parse`, `MailboxParser.SMTP.parse`, an `allowDotAtomDomain` parser's | `Mailbox` (24; 88 with the copy) | 0 | 2,944 | |
 | `Mailbox.tryParse` | `Optional<Mailbox>` | 16: the `Optional` | | 0 |
 | `Mailbox.isValid` | `boolean` | 0 | | 0 |
-| a reader's `.read` with functions that build nothing, of text / of a `byte[]` | what they return | 0 / 16: the octets' view | | 0 |
+| a validating `Boolean` parser, `.parse` of text / of a `byte[]` | `TRUE` / `FALSE` | 0 / 16: the octets' view | | 0 |
 
 ### Host names and hosts
 
@@ -582,14 +602,14 @@ per label, and its value holds names the parse builds.
 | `HostName.tryParse` | `Optional<HostName>` | 16: the `Optional` | | 0 |
 | `HostName.isValid` | `boolean` | 0 | | 0 |
 | `HostNameParser.ANY` `.parse`, `.tryParse`, `.isValid` | as `HostName`'s | 0, 16, 0 | 3,056 | 0 |
-| its reader's `.read` with functions that build nothing, of text / of a `byte[]` | what they return | 0 / 16: the octets' view | | 0 |
+| a validating `Boolean` parser, `.parse` of text / of a `byte[]` | `TRUE` / `FALSE` | 0 / 16: the octets' view | | 0 |
 | `allowIdn(false)` parser, `.parse` | `HostName` (24) | 0 | 4,392, `bücher.example`: judged whole, then refused | |
 | the same parser, `.tryParse`, `.isValid` | as `HostName`'s | 16, 0 | | 1,600: judged whole, then refused |
 | `Host.parse` | `HostName` (24) | 0 | 3,056 | |
 | `Host.parse` of `192.0.2.1` / `[2001:db8::1]` | `Host.Address` (72 / 136) | 24 / 32: the octet array | 3,048, `192.0.2.256` | |
 | `Host.tryParse` of the three | `Optional<Host>` | 16, 40, 48 | | 0 |
 | `Host.isValid` of the three | `boolean` | 0 | | 0 |
-| a `Host.reader`'s `.read` with functions that build nothing | what they return | 0 | | 0 |
+| a validating `Boolean` `Host.parser()`, `.parse` | `TRUE` / `FALSE` | 0 | | 0 |
 
 ### Hosts and ports
 
@@ -602,7 +622,7 @@ an `OptionalInt`, with the host name copied out of the text or the address built
 | `HostPort.parse` | `HostPort` (128 / 216) | 0 | 3,016 / 6,488 | |
 | `HostPort.tryParse` | `Optional<HostPort>` | 16: the `Optional` | | 0 |
 | `HostPort.isValid` | `boolean` | 0 | | 0, `[v1.x]:80` included |
-| a reader of a parser with `allowIdn`, `allowNoPort` and `minPort` set, `.read` with functions that build nothing, of text / of a `byte[]` | what they return | 0 / 16: the octets' view | | 0, refused as text or by an option |
+| a validating `Boolean` parser with `allowIdn`, `allowNoPort` and `minPort` set, `.parse` of text / of a `byte[]` | `TRUE` / `FALSE` | 0 / 16: the octets' view | | 0, refused as text or by an option |
 
 ### URI Templates
 
@@ -614,6 +634,7 @@ expansion is.
 |---|---|---|---|---|
 | `UriTemplate.parse` | `UriTemplate` | 1,672: the value, its text, its literal runs and its expressions | 2,936 | |
 | `UriTemplate.tryParse`, `UriTemplate.isValid` | `Optional<UriTemplate>`, `boolean` | as `parse`, plus the `Optional` / 0 | | 0 |
+| a validating `Boolean` parser, `.parse` | `TRUE` / `FALSE` | 0 | | 0 |
 | `expand(variables, builder)` of strings, into a builder with room | nothing | 0 | | |
 | the same of a list and a map | nothing | 88: the walk of the map's entries through its unmodifiable view | | |
 | `expand(variables)` / `expand(map)` of strings | `String` | 200 / 216: the builder, the `String`, and for a map the lookup | | |
@@ -631,7 +652,7 @@ refused `https://例え.jp/パ ス`. Figures are URI / IRI.
 | `IriReferenceParser.URI_REFERENCE` / `IRI_REFERENCE` `.parse` | `Iri` | 0 | 3,040 (URI) | |
 | `IriReferenceParser.URI_REFERENCE` / `IRI_REFERENCE` `.tryParse` | `Optional<Iri>` | 16 | | 0 (URI) |
 | `IriReferenceParser.URI_REFERENCE` / `IRI_REFERENCE` `.isValid` | `boolean` | 0 | | 0 (URI) |
-| its reader's `.read` with functions that build nothing, of text / of a `byte[]` | what they return | 0 / 16: the octets' view | | 0 |
+| a validating `Boolean` parser, `.parse` of text / of a `byte[]` | `TRUE` / `FALSE` | 0 / 16: the octets' view | | 0 |
 | `schemes(https)`, `allowRelative(false)`, `allowFragment(false)`, `.parse` of `https://example.com/a?q=1` | `Iri` (336) | 0 | 2,888, `http://example.com/a?q=1` | |
 | the same parser, `.tryParse` | `Optional<Iri>` | 16 | | 0: the options are judged on the boundaries |
 | the same parser, `.isValid` | `boolean` | 0 | | 0 |

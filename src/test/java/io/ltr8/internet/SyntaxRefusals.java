@@ -62,4 +62,12 @@ final class SyntaxRefusals {
             throw unexpected(constraint);
         });
     }
+
+    static <T> UriTemplateRefusal<T> template(UriTemplateRefusal.SyntaxFunction<T> syntax) {
+        return UriTemplateRefusal.of(syntax, (text, from, to, constraint, limit) -> {
+            throw unexpected(constraint);
+        }, (text, from, to, constraint, level) -> {
+            throw unexpected(constraint);
+        });
+    }
 }

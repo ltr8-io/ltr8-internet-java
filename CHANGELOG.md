@@ -1,9 +1,37 @@
 # Changelog
 
-What each version of `ltr8-internet` changed. The versions are the project's, the same in every
-port.
+What each version of `ltr8-internet` changed. Its `MAJOR.MINOR` is the project's, the same in every port; its patch
+is this port's own.
 
 ## Unreleased
+
+**Breaking: a parser's builder binds the value function and the refusal, and a parser takes them nowhere else**
+(ltr8-io/ltr8-internet#57). Every parser is generic in what it returns, and every builder's `reading(value, refusal)`
+makes it a builder of that result. A caller that passed the two functions to a parse, or bound them in a reader,
+builds a parser with them once and parses with it:
+
+```java
+T t = parser.parse(text, value, refusal);       // or: parser.reader(value, refusal).read(text)
+T t = HostName.parser()/* options */.reading(value, refusal).build().parse(text);
+```
+
+- Removed: every `parse` and `parseEui48`/`parseEui64` that takes a value function and a refusal, `Host.parse` of a
+  range or of octets with them among them; every `reader(...)`, `Host.reader`, `MacAddress.eui48Reader` and
+  `eui64Reader`; and the reader types `HostNameReader`, `HostReader`, `IriReader`, `MailboxReader`, `HostPortReader`,
+  `InternetAddressReader`, `CidrNetworkReader` and `MacAddressReader`.
+- Added: `reading(value, refusal)` on every builder, which leaves the builder it is called on as it was; `parse` of a
+  range and of a `byte[]` on every parser but a URI Template's; `HostParser<T>` (`Host.parser()`) and
+  `MacAddressParser<T>` (`MacAddress.eui48Parser()`, `eui64Parser()`), the parsers of the two formats that had none;
+  and `UriTemplateValue<T>` and `UriTemplateRefusal<T>`, so that a template parser binds functions as every other
+  does.
+- Changed: `HostNameParser<T>`, `HostPortParser<T>`, `IriReferenceParser<T>`, `MailboxParser<T>` and
+  `UriTemplateParser<T>` take the result as their parameter, and `InternetAddressParser<A, N, T>` and
+  `CidrNetworkParser<N, T>` add it after the family's. Their constants (`HostNameParser.ANY`,
+  `InternetAddressParser.IPV4`, …) are parsers of the library's value. `parse` returns `T`, and `tryParse` an
+  `Optional<T>`: it makes its value with the bound value function, and answers a refusal empty without calling the
+  bound refusal; `isValid` calls neither. A value function that returns null makes `parse` return null and `tryParse`
+  empty. An address's or network's function of the other family is refused by `reading`, no longer at the parse.
+  `UriTemplate.expand(…, IriReferenceParser<T>)` returns that parser's `T`. The value types' statics are unchanged.
 
 **Breaking: a refusal holds nothing of the input, and every refusal method is required**
 (ltr8-io/ltr8-internet#49). Compile again. Where a lambda of `syntax` alone served as a refusal of

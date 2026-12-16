@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Test;
  */
 class MailboxEquivalenceTest {
 
-    private static final MailboxParser DOT_ATOM =
+    private static final MailboxParser<Mailbox> DOT_ATOM =
             Mailbox.parser().allowDotAtomDomain(true).maxLength(8_192).build();
 
     private static final String ATEXT = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"

@@ -53,18 +53,18 @@ class LengthLimitTest {
                 case URI -> reference(Iri.uriParser(), min, max);
                 case IRI -> reference(Iri.iriParser(), min, max);
                 case TEMPLATE -> {
-                    UriTemplateParser.Builder builder = UriTemplate.parser();
+                    UriTemplateParser.Builder<UriTemplate> builder = UriTemplate.parser();
                     if (min != null) {
                         builder.minLength(min);
                     }
                     if (max != null) {
                         builder.maxLength(max);
                     }
-                    UriTemplateParser built = builder.build();
+                    UriTemplateParser<UriTemplate> built = builder.build();
                     yield new Parser(built::parse, built::tryParse, built::isValid, null);
                 }
                 case MAILBOX -> {
-                    MailboxParser.Builder builder = Mailbox.parser().allowDotAtomDomain(true)
+                    MailboxParser.Builder<Mailbox> builder = Mailbox.parser().allowDotAtomDomain(true)
                             .allowInternationalized(true);
                     if (min != null) {
                         builder.minLength(min);
@@ -72,23 +72,21 @@ class LengthLimitTest {
                     if (max != null) {
                         builder.maxLength(max);
                     }
-                    MailboxParser built = builder.build();
-                    yield new Parser(built::parse, built::tryParse, built::isValid, (octets, from, to) ->
-                            built.parse(octets, from, to, Mailbox.value(), MailboxRefusal.throwing()));
+                    MailboxParser<Mailbox> built = builder.build();
+                    yield new Parser(built::parse, built::tryParse, built::isValid, built::parse);
                 }
             };
         }
 
-        private static Parser reference(IriReferenceParser.Builder builder, Integer min, Integer max) {
+        private static Parser reference(IriReferenceParser.Builder<Iri> builder, Integer min, Integer max) {
             if (min != null) {
                 builder.minLength(min);
             }
             if (max != null) {
                 builder.maxLength(max);
             }
-            IriReferenceParser built = builder.build();
-            return new Parser(built::parse, built::tryParse, built::isValid, (octets, from, to) ->
-                    built.parse(octets, from, to, Iri::of, IriRefusal.throwing(built.grammar())));
+            IriReferenceParser<Iri> built = builder.build();
+            return new Parser(built::parse, built::tryParse, built::isValid, built::parse);
         }
     }
 
@@ -303,7 +301,7 @@ class LengthLimitTest {
     @Test
     void aMailboxOfAHostNameHasNoLengthOption() {
         for (boolean internationalized : new boolean[] {false, true}) {
-            for (MailboxParser.Builder builder : List.of(Mailbox.parser().minLength(0),
+            for (MailboxParser.Builder<Mailbox> builder : List.of(Mailbox.parser().minLength(0),
                     Mailbox.parser().minLength(0).maxLength(1_024))) {
                 builder.allowInternationalized(internationalized);
                 String message = "minLength is set without allowDotAtomDomain, where each side of the '@' has its own "
@@ -326,19 +324,19 @@ class LengthLimitTest {
 
     @Test
     void aParserGivesTheLengthsItHolds() {
-        MailboxParser any = Mailbox.parser().allowDotAtomDomain(true).build();
+        MailboxParser<Mailbox> any = Mailbox.parser().allowDotAtomDomain(true).build();
         assertEquals(List.of(0, 1_024), List.of(any.minLength().orElseThrow(), any.maxLength().orElseThrow()));
-        MailboxParser set = Mailbox.parser().maxLength(20).allowDotAtomDomain(true).minLength(6).build();
+        MailboxParser<Mailbox> set = Mailbox.parser().maxLength(20).allowDotAtomDomain(true).minLength(6).build();
         assertEquals(List.of(6, 20), List.of(set.minLength().orElseThrow(), set.maxLength().orElseThrow()));
-        for (IriReferenceParser unset : List.of(IriReferenceParser.URI_REFERENCE, IriReferenceParser.IRI_REFERENCE)) {
+        for (IriReferenceParser<Iri> unset : List.of(IriReferenceParser.URI_REFERENCE, IriReferenceParser.IRI_REFERENCE)) {
             assertEquals(List.of(0, 8_192), List.of(unset.minLength(), unset.maxLength()));
         }
-        IriReferenceParser.Builder builder = Iri.uriParser().minLength(6).maxLength(20);
-        IriReferenceParser reference = builder.build();
+        IriReferenceParser.Builder<Iri> builder = Iri.uriParser().minLength(6).maxLength(20);
+        IriReferenceParser<Iri> reference = builder.build();
         builder.minLength(7).maxLength(21).build();
         assertEquals(List.of(6, 20), List.of(reference.minLength(), reference.maxLength()));
         assertEquals(List.of(0, 8_192), List.of(UriTemplateParser.ANY.minLength(), UriTemplateParser.ANY.maxLength()));
-        UriTemplateParser template = UriTemplate.parser().minLength(6).maxLength(20).build();
+        UriTemplateParser<UriTemplate> template = UriTemplate.parser().minLength(6).maxLength(20).build();
         assertEquals(List.of(6, 20), List.of(template.minLength(), template.maxLength()));
     }
 
@@ -366,23 +364,27 @@ class LengthLimitTest {
         byte[] octets = text.getBytes(StandardCharsets.US_ASCII);
         String tooLong = text + " 1 9 MAX_LENGTH 7";
         String tooShort = text + " 1 4 MIN_LENGTH 5";
-        IriReferenceParser references = Iri.iriParser().minLength(5).maxLength(7).build();
-        assertEquals(tooLong, references.parse(text, 1, 9, read, reference));
-        assertEquals(tooShort, references.parse(text, 1, 4, read, reference));
-        assertEquals(tooLong, references.parse(octets, 1, 9, read, reference));
-        assertEquals(tooShort, references.parse(octets, 1, 4, read, reference));
-        IriReader<String> reader = references.reader(read, reference);
-        assertEquals(tooLong, reader.read(text, 1, 9));
-        assertEquals(tooShort, reader.read(octets, 1, 4));
-        assertEquals("read", reader.read(text, 1, 8));
-        MailboxParser mailboxes = Mailbox.parser().allowDotAtomDomain(true).minLength(5).maxLength(7).build();
-        MailboxValue<String> mail = (t, from, to, at) -> "read";
-        assertEquals(tooLong, mailboxes.parse(text, 1, 9, mail, mailbox));
-        assertEquals(tooShort, mailboxes.parse(text, 1, 4, mail, mailbox));
-        assertEquals(tooLong, mailboxes.parse(octets, 1, 9, mail, mailbox));
-        assertEquals(tooShort, mailboxes.parse(octets, 1, 4, mail, mailbox));
-        assertEquals(tooShort, mailboxes.reader(mail, mailbox).read(text, 1, 4));
-        assertEquals("read", mailboxes.reader(mail, mailbox).read(octets, 1, 8));
+        IriReferenceParser<String> references = Iri.iriParser().minLength(5).maxLength(7).reading(read, reference)
+                .build();
+        assertEquals(tooLong, references.parse(text, 1, 9));
+        assertEquals(tooShort, references.parse(text, 1, 4));
+        assertEquals(tooLong, references.parse(octets, 1, 9));
+        assertEquals(tooShort, references.parse(octets, 1, 4));
+        assertEquals("read", references.parse(text, 1, 8));
+        MailboxParser<String> mailboxes = Mailbox.parser().allowDotAtomDomain(true).minLength(5).maxLength(7)
+                .reading((t, from, to, at) -> "read", mailbox).build();
+        assertEquals(tooLong, mailboxes.parse(text, 1, 9));
+        assertEquals(tooShort, mailboxes.parse(text, 1, 4));
+        assertEquals(tooLong, mailboxes.parse(octets, 1, 9));
+        assertEquals(tooShort, mailboxes.parse(octets, 1, 4));
+        assertEquals("read", mailboxes.parse(octets, 1, 8));
+        UriTemplateParser<String> templates = UriTemplate.parser().minLength(5).maxLength(7).reading(
+                (t, from, to, level) -> "read", UriTemplateRefusal.of((t, from, to, reason, index) -> reason + " " + index,
+                        (t, from, to, constraint, limit) -> t + " " + from + " " + to + " " + constraint + " " + limit,
+                        (t, from, to, constraint, level) -> constraint.name())).build();
+        assertEquals(tooLong, templates.parse(text, 1, 9));
+        assertEquals(tooShort, templates.parse(text, 1, 4));
+        assertEquals("read", templates.parse("<abc@def>", 1, 8));
     }
 
     /**
@@ -396,14 +398,14 @@ class LengthLimitTest {
         String expanded = template.expand(variables);
         assertEquals(40_021, expanded.length());
         assertEquals("MAX_LENGTH", answer(() -> template.expand(variables, IriReferenceParser.URI_REFERENCE)));
-        IriReferenceParser longer = Iri.uriParser().maxLength(65_536).build();
+        IriReferenceParser<Iri> longer = Iri.uriParser().maxLength(65_536).build();
         Iri iri = template.expand(variables, longer);
         assertEquals(expanded, iri.text());
         URI uri = iri.toJavaUri();
         assertEquals(iri, Iri.fromJavaUri(uri, Iri.Grammar.URI));
         assertEquals(Optional.of(iri), Iri.tryFromJavaUri(uri, Iri.Grammar.IRI));
 
-        IriReferenceParser whole = Iri.uriParser().maxLength(65_536).allowFragment(false).build();
+        IriReferenceParser<Iri> whole = Iri.uriParser().maxLength(65_536).allowFragment(false).build();
         IriConstraintException refused = assertThrows(IriConstraintException.class, () -> whole.parse(expanded));
         assertEquals(IriConstraintException.Constraint.ALLOW_FRAGMENT, refused.constraint());
         assertEquals("CHARACTER 40021", answer(() -> longer.parse(expanded + "^")));
@@ -450,7 +452,7 @@ class LengthLimitTest {
     @Test
     void theReadmesExampleDoesWhatItSays() throws IOException {
         String readme = Files.readString(Path.of("README.md"));
-        assertTrue(readme.contains("IriReferenceParser longer = Iri.uriParser().maxLength(20_000).build();"));
+        assertTrue(readme.contains("IriReferenceParser<Iri> longer = Iri.uriParser().maxLength(20_000).build();"));
         assertTrue(readme.contains("Iri search = longer.parse(\"https://example.com/?q=\" + \"a\".repeat(10_000)); "));
         assertTrue(readme.contains("// 10,023 code points, which Iri.parse refuses"));
         String text = "https://example.com/?q=" + "a".repeat(10_000);

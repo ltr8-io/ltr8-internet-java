@@ -11,13 +11,14 @@
  *       admits only the addresses within or outside the networks it is given.</li>
  *   <li>{@link io.ltr8.internet.CidrNetwork} -- CIDR networks, one type per family, with containment and the host-bits
  *       rule, and {@link io.ltr8.internet.CidrNetworkParser}, which adds prefix-length bounds and networks.</li>
- *   <li>{@link io.ltr8.internet.MacAddress} -- RFC 9542's EUI-48 and EUI-64 text forms.</li>
+ *   <li>{@link io.ltr8.internet.MacAddress} -- RFC 9542's EUI-48 and EUI-64 text forms, and
+ *       {@link io.ltr8.internet.MacAddressParser}, which answers with the caller's functions.</li>
  *   <li>{@link io.ltr8.internet.HostName} -- a domain name in either label form, judged by IDNA2008, and
  *       {@link io.ltr8.internet.HostNameParser}, which may refuse an internationalized one.</li>
  *   <li>{@link io.ltr8.internet.Idna} -- IDNA2008 over a label of a domain name: RFC 5892's derived property and
  *       contextual rules, RFC 5893's Bidi rule and RFC 3492's Punycode.</li>
  *   <li>{@link io.ltr8.internet.Host} -- a host name or an IPv4 or IPv6 address, RFC 3987's {@code ihost} with a DNS
- *       name.</li>
+ *       name, and {@link io.ltr8.internet.HostParser}, which answers with the caller's functions.</li>
  *   <li>{@link io.ltr8.internet.HostPort} -- a host and an optional port, RFC 3986's {@code host [":" port]} with
  *       the host a {@link io.ltr8.internet.Host}, and {@link io.ltr8.internet.HostPortParser}, which may require a
  *       port or bound it.</li>
@@ -39,6 +40,10 @@
  * {@code index()}, the same in every port of this library; a value of the format that lies outside a parser's
  * options by a constraint exception, another type, naming the option. Each throwing parse has forms that do not
  * throw, which build no exception to answer.
+ *
+ * <p>A parser answers with the two functions its builder binds, {@code reading(value, refusal)}: one makes what a
+ * parse returns from the text's range or numbers, and the other answers a refusal from its reason and index. A parser
+ * built without them makes the library's value and throws.
  *
  * <p>A refusal holds nothing of the text, and is safe to log: its message states the reason, the index and a length
  * or limit, and neither it, an accessor nor a cause holds a character of the text or a value read from it. A caller

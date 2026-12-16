@@ -93,26 +93,28 @@ class CharSequenceInputTest {
     private static final List<String[]> PADDING = List.of(new String[] {"", ""}, new String[] {"1", "1"},
             new String[] {"ab:/", "/:5f"}, new String[] {"\u00E9.", "0-"}, new String[] {"[", "]"});
 
-    private static final InternetAddressParser<Inet4Address, CidrInet4Network> V4_WITHIN = InternetAddress.ipv4Parser()
-            .within(List.of(CidrInet4Network.parse("192.0.2.0/24"), CidrInet4Network.parse("10.0.0.0/8")))
-            .excluding(List.of(CidrInet4Network.parse("192.0.2.128/25"))).build();
+    private static final InternetAddressParser<Inet4Address, CidrInet4Network, Inet4Address> V4_WITHIN =
+            InternetAddress.ipv4Parser()
+                    .within(List.of(CidrInet4Network.parse("192.0.2.0/24"), CidrInet4Network.parse("10.0.0.0/8")))
+                    .excluding(List.of(CidrInet4Network.parse("192.0.2.128/25"))).build();
 
-    private static final InternetAddressParser<Inet6Address, CidrInet6Network> V6_WITHIN = InternetAddress.ipv6Parser()
+    private static final InternetAddressParser<Inet6Address, CidrInet6Network, Inet6Address> V6_WITHIN =
+            InternetAddress.ipv6Parser().within(List.of(CidrInet6Network.parse("2001:db8::/32"))).build();
+
+    private static final CidrNetworkParser<CidrInet4Network, CidrInet4Network> NET4_BOUNDED =
+            CidrInet4Network.parser().minPrefix(8).maxPrefix(24).within(List.of(CidrInet4Network.parse("10.0.0.0/8")))
+                    .build();
+
+    private static final CidrNetworkParser<CidrInet6Network, CidrInet6Network> NET6_WITHIN = CidrInet6Network.parser()
             .within(List.of(CidrInet6Network.parse("2001:db8::/32"))).build();
 
-    private static final CidrNetworkParser<CidrInet4Network> NET4_BOUNDED = CidrInet4Network.parser().minPrefix(8)
-            .maxPrefix(24).within(List.of(CidrInet4Network.parse("10.0.0.0/8"))).build();
-
-    private static final CidrNetworkParser<CidrInet6Network> NET6_WITHIN = CidrInet6Network.parser()
-            .within(List.of(CidrInet6Network.parse("2001:db8::/32"))).build();
-
-    private static final IriReferenceParser WEB = Iri.uriParser().schemes(List.of("http")).allowFragment(false)
+    private static final IriReferenceParser<Iri> WEB = Iri.uriParser().schemes(List.of("http")).allowFragment(false)
             .build();
 
-    private static final HostNameParser ASCII_NAMES = HostName.parser().allowIdn(false).build();
+    private static final HostNameParser<HostName> ASCII_NAMES = HostName.parser().allowIdn(false).build();
 
-    private static final MailboxParser WIDEST = Mailbox.parser().allowDotAtomDomain(true).allowInternationalized(true)
-            .build();
+    private static final MailboxParser<Mailbox> WIDEST = Mailbox.parser().allowDotAtomDomain(true)
+            .allowInternationalized(true).build();
 
     /** The entry points of the formats whose value is octets, each with its ranged form. */
     static List<Entry> octetEntries() {
@@ -194,7 +196,7 @@ class CharSequenceInputTest {
         entries.add(new Entry("Host.parse", Kind.PARSE, HOSTS, Host::parse, null));
         entries.add(new Entry("Host.tryParse", Kind.TRY, HOSTS, Host::tryParse, null));
         entries.add(new Entry("Host.isValid", Kind.TEST, HOSTS, Host::isValid, null));
-        for (HostNameParser parser : List.of(HostNameParser.ANY, ASCII_NAMES)) {
+        for (HostNameParser<HostName> parser : List.of(HostNameParser.ANY, ASCII_NAMES)) {
             addParser(entries, parser == HostNameParser.ANY ? "HostNameParser.ANY" : "HostNameParser(ascii)", HOSTS,
                     parser::parse, parser::parse, parser::tryParse, parser::tryParse, parser::isValid,
                     parser::isValid);
@@ -206,7 +208,7 @@ class CharSequenceInputTest {
             entries.add(new Entry("Iri.isValid " + grammar, Kind.TEST, REFERENCES, t -> Iri.isValid(t, grammar),
                     null));
         }
-        for (IriReferenceParser parser : List.of(IriReferenceParser.URI_REFERENCE, IriReferenceParser.IRI_REFERENCE,
+        for (IriReferenceParser<Iri> parser : List.of(IriReferenceParser.URI_REFERENCE, IriReferenceParser.IRI_REFERENCE,
                 WEB)) {
             addParser(entries, "IriReferenceParser(" + parser.grammar() + ", " + parser.schemes() + ")", REFERENCES,
                     parser::parse, parser::parse, parser::tryParse, parser::tryParse, parser::isValid,
@@ -313,19 +315,22 @@ class CharSequenceInputTest {
     void aRangeThatCutsASurrogatePairIsRefusedAtTheHalfItHolds() {
         String text = "_a\uD842\uDFB7";
         Guarded guarded = new Guarded(text, 1, 3, true);
-        assertEquals(List.of(HostSyntaxException.Reason.CHARACTER_NOT_PERMITTED, 2), HostNameParser.ANY.parse(guarded,
-                1, 3, (t, from, to, idn) -> List.of(),
-                SyntaxRefusals.hostName((t, from, to, reason, index) -> List.of(reason, index))));
+        assertEquals(List.of(HostSyntaxException.Reason.CHARACTER_NOT_PERMITTED, 2), HostName.parser()
+                .reading((t, from, to, idn) -> List.of(),
+                        SyntaxRefusals.hostName((t, from, to, reason, index) -> List.of(reason, index))).build()
+                .parse(guarded, 1, 3));
         HostPortSyntaxException hostPort = assertThrows(HostPortSyntaxException.class,
                 () -> HostPort.parse(guarded, 1, 3));
         assertEquals(List.of(HostPortSyntaxException.Reason.HOST, 2), List.of(hostPort.reason(), hostPort.index()));
-        assertEquals(List.of(IriSyntaxException.Reason.NOT_UCSCHAR, 2), IriReferenceParser.IRI_REFERENCE.parse(guarded,
-                1, 3, (t, from, to, schemeEnd, userinfoEnd, hostFrom, hostTo, kind, portAt, pathFrom, queryAt,
+        assertEquals(List.of(IriSyntaxException.Reason.NOT_UCSCHAR, 2), Iri.iriParser()
+                .reading((t, from, to, schemeEnd, userinfoEnd, hostFrom, hostTo, kind, portAt, pathFrom, queryAt,
                         fragmentAt) -> List.of(),
-                SyntaxRefusals.iri((t, from, to, reason, index) -> List.of(reason, index))));
+                        SyntaxRefusals.iri((t, from, to, reason, index) -> List.of(reason, index))).build()
+                .parse(guarded, 1, 3));
         assertEquals(List.of(MailboxSyntaxException.Reason.CHARACTER, 2), Mailbox.parser().allowInternationalized(true)
-                .build().parse(guarded, 1, 3, (t, from, to, at) -> List.of(),
-                        SyntaxRefusals.mailbox((t, from, to, reason, index) -> List.of(reason, index))));
+                .reading((t, from, to, at) -> List.of(),
+                        SyntaxRefusals.mailbox((t, from, to, reason, index) -> List.of(reason, index))).build()
+                .parse(guarded, 1, 3));
         UriTemplateSyntaxException template = assertThrows(UriTemplateSyntaxException.class,
                 () -> UriTemplate.parse(guarded, 1, 3));
         assertEquals(List.of(UriTemplateSyntaxException.Reason.NOT_UCSCHAR, 2),
