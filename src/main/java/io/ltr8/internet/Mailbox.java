@@ -81,9 +81,13 @@ public final class Mailbox {
         return MailboxParser.SMTP.isValid(text, from, to);
     }
 
-    /** A builder of a parser whose options widen what a mailbox may be. */
-    public static MailboxParser.Builder parser() {
-        return new MailboxParser.Builder();
+    /**
+     * A builder of a parser whose options widen what a mailbox may be: a parser built from it makes a {@code Mailbox}
+     * with {@link #value()} and throws a refusal, until {@link MailboxParser.Builder#reading} is given other
+     * functions.
+     */
+    public static MailboxParser.Builder<Mailbox> parser() {
+        return new MailboxParser.Builder<>(NEW, MailboxRefusal.throwing());
     }
 
     /**

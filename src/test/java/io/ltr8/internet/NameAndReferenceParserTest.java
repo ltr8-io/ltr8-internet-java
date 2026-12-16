@@ -29,18 +29,18 @@ class NameAndReferenceParserTest {
             "http://h/?\uE000", "urn:isbn:0451450523", "00-1B-63-84-45-E6", "00:1B:63:84:45:E6", "00-1B:63-84:45-E6",
             "AA:BB:CC:DD:EE", "02-00-5E-10-00-00-00-01", "02:00:5e:10:00:00:00:01", "02-00-5E:10-00-00-00-01");
 
-    private static final HostNameParser ASCII_NAMES = HostName.parser().allowIdn(false).build();
+    private static final HostNameParser<HostName> ASCII_NAMES = HostName.parser().allowIdn(false).build();
 
-    private static final IriReferenceParser WEB = Iri.uriParser().schemes(List.of("http", "HTTPS"))
+    private static final IriReferenceParser<Iri> WEB = Iri.uriParser().schemes(List.of("http", "HTTPS"))
             .allowRelative(false).allowFragment(false).build();
 
-    private static final IriReferenceParser WEB_REFERENCE = Iri.iriParser().schemes(List.of("https")).build();
+    private static final IriReferenceParser<Iri> WEB_REFERENCE = Iri.iriParser().schemes(List.of("https")).build();
 
-    private static HostNameConstraintException.Constraint nameRefused(HostNameParser parser, String text) {
+    private static HostNameConstraintException.Constraint nameRefused(HostNameParser<?> parser, String text) {
         return assertThrows(HostNameConstraintException.class, () -> parser.parse(text)).constraint();
     }
 
-    private static IriConstraintException.Constraint refRefused(IriReferenceParser parser, String text) {
+    private static IriConstraintException.Constraint refRefused(IriReferenceParser<?> parser, String text) {
         return assertThrows(IriConstraintException.class, () -> parser.parse(text)).constraint();
     }
 
@@ -57,7 +57,7 @@ class NameAndReferenceParserTest {
     /** Whatever the options, and not only where the one that asks of the name is set. */
     @Test
     void theViolationOfNoNameIsRefused() {
-        for (HostNameParser parser : List.of(HostNameParser.ANY, ASCII_NAMES)) {
+        for (HostNameParser<HostName> parser : List.of(HostNameParser.ANY, ASCII_NAMES)) {
             assertEquals("name", assertThrows(NullPointerException.class, () -> parser.violation(null)).getMessage());
         }
     }
@@ -123,7 +123,7 @@ class NameAndReferenceParserTest {
 
     @Test
     void theReadyMadeReferenceParsersSetNoOption() {
-        for (IriReferenceParser parser : List.of(IriReferenceParser.URI_REFERENCE, IriReferenceParser.IRI_REFERENCE)) {
+        for (IriReferenceParser<Iri> parser : List.of(IriReferenceParser.URI_REFERENCE, IriReferenceParser.IRI_REFERENCE)) {
             assertEquals(List.of(), parser.schemes());
             assertTrue(parser.allowRelative() && parser.allowFragment());
             assertTrue(parser.isValid("foo/bar#x"));
@@ -135,7 +135,7 @@ class NameAndReferenceParserTest {
 
     @Test
     void anOptionGivenTwiceIsTheSecondAndAnEmptyListAdmitsNoSchemeAndBuildsNoParser() {
-        IriReferenceParser parser = Iri.uriParser().schemes(List.of("ftp")).schemes(List.of("gopher"))
+        IriReferenceParser<Iri> parser = Iri.uriParser().schemes(List.of("ftp")).schemes(List.of("gopher"))
                 .allowRelative(false).allowRelative(true).build();
         assertEquals(List.of("gopher"), parser.schemes());
         assertTrue(parser.isValid("gopher://h/") && !parser.isValid("ftp://h/"));
@@ -165,7 +165,7 @@ class NameAndReferenceParserTest {
             points.add(new EntryPoint("Iri " + grammar, text -> Iri.parse(text, grammar),
                     text -> Iri.tryParse(text, grammar), text -> Iri.isValid(text, grammar)));
         }
-        for (IriReferenceParser parser : List.of(IriReferenceParser.URI_REFERENCE, IriReferenceParser.IRI_REFERENCE,
+        for (IriReferenceParser<Iri> parser : List.of(IriReferenceParser.URI_REFERENCE, IriReferenceParser.IRI_REFERENCE,
                 WEB, WEB_REFERENCE)) {
             points.add(new EntryPoint("IriReferenceParser " + parser.grammar() + " " + parser.schemes(),
                     parser::parse, parser::tryParse, parser::isValid));

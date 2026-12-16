@@ -1,7 +1,8 @@
 package io.ltr8.internet;
 
 /**
- * Makes the value of an IPv4 network a parse admits, from its address and prefix length: given to a parse in place of
+ * Makes the value of an IPv4 network a parse admits, from its address and prefix length: bound to a parser by
+ * {@link CidrNetworkParser.Builder#reading(CidrInet4NetworkValue, CidrInet4NetworkRefusal)} in place of
  * {@link CidrInet4Network}'s constructor, so that the caller decides what is built. A parse calls it once for a text
  * it admits, after the options are judged, and never for one it refuses.
  *

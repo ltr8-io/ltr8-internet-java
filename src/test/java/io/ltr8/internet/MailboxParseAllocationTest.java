@@ -41,9 +41,10 @@ class MailboxParseAllocationTest {
     private static final String REFUSED = "ada..lovelace@example.com";
     private static final StringBuilder REFUSED_BUILDER = new StringBuilder(REFUSED);
     private static final byte[] BYTES = TEXT.getBytes(java.nio.charset.StandardCharsets.US_ASCII);
-    private static final MailboxParser DOT_ATOM = Mailbox.parser().allowDotAtomDomain(true).build();
-    private static final MailboxReader<Object> READER = MailboxParser.SMTP.reader((text, from, to, at) -> Boolean.TRUE,
-            SyntaxRefusals.mailbox((text, from, to, reason, index) -> Boolean.FALSE));
+    private static final MailboxParser<Mailbox> DOT_ATOM = Mailbox.parser().allowDotAtomDomain(true).build();
+    private static final MailboxParser<Boolean> VALID = Mailbox.parser().reading((text, from, to, at) -> Boolean.TRUE,
+            MailboxRefusal.of((text, from, to, reason, index) -> AllocationProbe.refused(reason, index),
+                    (text, from, to, constraint, limit) -> AllocationProbe.refused(constraint, limit))).build();
 
     @BeforeAll
     static void measurable() {
@@ -89,8 +90,8 @@ class MailboxParseAllocationTest {
         ledger.none("Mailbox.isValid refused StringBuilder", () -> sink = Mailbox.isValid(REFUSED_BUILDER));
         ledger.noneBeyond("allowDotAtomDomain parser .parse", () -> sink = DOT_ATOM.parse(TEXT), value);
         ledger.none("allowDotAtomDomain parser .isValid", () -> sink = DOT_ATOM.isValid(TEXT));
-        ledger.none("its reader, .read", () -> sink = READER.read(TEXT));
-        ledger.none("its reader, .read refused", () -> sink = READER.read(REFUSED));
-        ledger.exactly("its reader, .read of octets", () -> sink = READER.read(BYTES, 0, BYTES.length), 16);
+        ledger.none("a validating Boolean parser, .parse", () -> sink = VALID.parse(TEXT));
+        ledger.none("the same, refused", () -> sink = VALID.parse(REFUSED));
+        ledger.exactly("the same, of octets", () -> sink = VALID.parse(BYTES, 0, BYTES.length), 16);
     }
 }

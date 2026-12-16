@@ -1,8 +1,9 @@
 package io.ltr8.internet;
 
 /**
- * Makes the value of an IPv6 address a parse admits, from its two 64-bit halves: given to a parse in place of the
- * JDK's factory, so that the caller decides what is built.
+ * Makes the value of an IPv6 address a parse admits, from its two 64-bit halves: bound to a parser by
+ * {@link InternetAddressParser.Builder#reading(Inet6AddressValue, Inet6AddressRefusal)} in place of the JDK's factory,
+ * so that the caller decides what is built.
  *
  * <p>A parse calls it once for a text it admits, after the text is read and the parser's options are judged, and
  * never for a text it refuses. A function that captures nothing and builds nothing makes a parse that allocates

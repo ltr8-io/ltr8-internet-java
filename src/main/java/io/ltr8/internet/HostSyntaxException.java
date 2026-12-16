@@ -133,7 +133,7 @@ public final class HostSyntaxException extends IllegalArgumentException {
     /**
      * What is wrong with {@code text} over {@code [from, to)}, which a parse refused with {@code reason} at
      * {@code index}, as {@link #detail()} words it: for a refusal function, which is handed the reason and the index
-     * alone. A sequence a reader of octets handed it is read as those octets.
+     * alone. A sequence a parse of octets handed it is read as those octets.
      *
      * @throws IllegalArgumentException if a host or host name parse does not refuse the text so
      * @throws IndexOutOfBoundsException if the range is not within {@code text}

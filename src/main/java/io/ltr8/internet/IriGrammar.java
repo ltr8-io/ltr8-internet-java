@@ -90,7 +90,7 @@ final class IriGrammar {
      * the range to be within the text, and the length where it judges one: this limits none.
      */
     @SuppressWarnings("unchecked")
-    static <T> T read(Object text, int from, int to, IriReferenceParser parser, Object value, Object refusal) {
+    static <T> T read(Object text, int from, int to, IriReferenceParser<?> parser, Object value, Object refusal) {
         boolean iri = parser.grammar() == Iri.Grammar.IRI;
         int fragmentAt = HostName.indexOf(text, '#', from, to);
         int afterQuery = fragmentAt < 0 ? to : fragmentAt;

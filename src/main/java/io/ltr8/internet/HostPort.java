@@ -121,9 +121,13 @@ public record HostPort(Host host, OptionalInt port) {
         return HostPortParser.ANY.isValid(text, from, to);
     }
 
-    /** A builder of a parser that may refuse an internationalized host name, a missing port, or a port's value. */
-    public static HostPortParser.Builder parser() {
-        return new HostPortParser.Builder();
+    /**
+     * A builder of a parser that may refuse an internationalized host name, a missing port, or a port's value: a parser
+     * built from it makes a {@code HostPort} with {@link #value()} and throws a refusal, until
+     * {@link HostPortParser.Builder#reading} is given other functions.
+     */
+    public static HostPortParser.Builder<HostPort> parser() {
+        return new HostPortParser.Builder<>(NEW, HostPortRefusal.throwing());
     }
 
     /**

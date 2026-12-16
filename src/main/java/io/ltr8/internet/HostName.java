@@ -49,7 +49,7 @@ public final class HostName implements Host {
     /** Read once: {@code values()} copies the array on every call. */
     static final Reason[] REASONS = Reason.values();
 
-    /** The value function of {@link #parse}: a reader given it builds the name itself, and judges it once. */
+    /** The value function of {@link #parse}: a parser given it builds the name itself, and judges it once. */
     static final HostNameValue<HostName> NEW = HostName::of;
 
     private final String unicode;
@@ -100,16 +100,20 @@ public final class HostName implements Host {
         return HostNameParser.ANY.isValid(text, from, to);
     }
 
-    /** A builder of a parser of host names that may refuse an internationalized one. */
-    public static HostNameParser.Builder parser() {
-        return new HostNameParser.Builder();
+    /**
+     * A builder of a parser of host names that may refuse an internationalized one: a parser built from it makes a
+     * {@code HostName} with {@link #value()} and throws a refusal, until {@link HostNameParser.Builder#reading} is
+     * given other functions.
+     */
+    public static HostNameParser.Builder<HostName> parser() {
+        return new HostNameParser.Builder<>(NEW, HostNameRefusal.throwing());
     }
 
     /**
-     * The value function {@link #parse} makes its value with, for a reader of {@code HostName} values: a reader given
-     * it builds the name it has judged. Called directly, it judges the text over {@code [from, to)} as {@code parse}
-     * does, a sequence a reader of octets hands it read as UTF-8, and throws an {@link IllegalArgumentException} where
-     * that is not a host name whose {@link #isIdn()} is {@code idn}.
+     * The value function {@link #parse} makes its value with, for a parser that reads {@code HostName} values with a
+     * refusal of its own: a parser given it builds the name it has judged. Called directly, it judges the text over
+     * {@code [from, to)} as {@code parse} does, a sequence a parse of octets hands it read as UTF-8, and throws an
+     * {@link IllegalArgumentException} where that is not a host name whose {@link #isIdn()} is {@code idn}.
      */
     public static HostNameValue<HostName> value() {
         return NEW;

@@ -31,10 +31,21 @@ final class AllocationProbe {
     /** Keeps each call's result reachable to the end of the loop, so nothing measured is optimised away. */
     static volatile Object sink;
 
+    /** What a validating parser's refusal keeps of why it refused, as a caller would, allocating nothing. */
+    static Object reason;
+    static int index;
+
     private static final int WARM_UP = 200;
     private static final int ITERATIONS = 1_000;
 
     private AllocationProbe() {
+    }
+
+    /** A validating parser's refusal: records why, and answers that the text is not valid. */
+    static Boolean refused(Object why, int at) {
+        reason = why;
+        index = at;
+        return Boolean.FALSE;
     }
 
     static boolean supported() {

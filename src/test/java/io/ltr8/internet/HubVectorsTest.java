@@ -34,10 +34,10 @@ import org.junit.jupiter.api.TestFactory;
  * <ul>
  *   <li>the static reads and the parser's, of the case's options and, where it sets none, of the constant parser:
  *       {@code parse}, {@code tryParse} and {@code isValid}, of a {@code String}, of another {@link CharSequence} and
- *       of a range of a larger text;</li>
- *   <li>the {@code parse} that takes the caller's functions, and the reader they are bound to, each of those and of a
- *       {@code byte[]}, whole and over a range: once with functions that build the value and the format's
- *       {@code throwing()}, and once with functions that answer what they are handed and throw nothing.</li>
+ *       of a range of a larger text, and the parser's {@code parse} of a {@code byte[]}, whole and over a range;</li>
+ *   <li>the same of the parser of the case's options bound by {@code reading} to the caller's functions: once to
+ *       functions that build the value and the format's {@code throwing()}, and once to functions that answer what
+ *       they are handed and throw nothing.</li>
  * </ul>
  *
  * <p>What an entry point cannot be asked is said where its format is read: {@link Reads} for octets, and
@@ -244,10 +244,11 @@ class HubVectorsTest {
             characters(tests, name + " isValid", isValid, isValidRange);
         }
 
-        /** The {@code parse} that takes two functions, or a reader's {@code read} with the two bound to it. */
-        void functions(String name, Whole read, Ranged range, RangedOctets octetRange) {
-            characters(parses, name, read, range);
-            if (octets != null) {
+        /** The three reads of a parser, and its {@code parse} of octets where it has one. */
+        void parser(String name, Whole parse, Ranged parseRange, RangedOctets octetRange, Whole tryParse,
+                Ranged tryRange, Whole isValid, Ranged isValidRange) {
+            three(name, parse, parseRange, tryParse, tryRange, isValid, isValidRange);
+            if (octetRange != null && octets != null) {
                 parses.add(new Read(name + " of octets", () -> octetRange.read(octets, 0, octets.length),
                         ofOctet));
                 parses.add(new Read(name + " of octets, ranged",
@@ -324,9 +325,11 @@ class HubVectorsTest {
             Optional<?> answered = (Optional<?>) quiet.call().get();
             if (answered.isPresent() != accepts) {
                 differences.add(quiet.name() + (accepts ? " refused" : " accepted") + ", expected " + answer(c));
-            } else if (accepts && !Objects.equals(reader.value().apply(answered.get()), c.accepted())) {
-                differences.add(HubSuite.differs(quiet.name() + " read", c.accepted(),
-                        reader.value().apply(answered.get())));
+            } else if (accepts) {
+                Object value = answered.get() instanceof Seen(Object seen) ? seen : reader.value().apply(answered.get());
+                if (!Objects.equals(value, c.accepted())) {
+                    differences.add(HubSuite.differs(quiet.name() + " read", c.accepted(), value));
+                }
             }
         }
         for (Read test : reader.reads().tests) {
@@ -473,20 +476,21 @@ class HubVectorsTest {
         if (c.option("excluding") != null) {
             builder.excluding(networks(c.option("excluding")));
         }
-        InternetAddressParser<InetAddress, ?> built = builder.build();
-        parsers(c, built, four ? "IPV4" : "IPV6", four ? InternetAddressParser.IPV4 : InternetAddressParser.IPV6)
-                .forEach((name, parser) -> {
-                    reads.three(name, parser::parse, parser::parse, parser::tryParse, parser::tryParse,
-                            parser::isValid, parser::isValid);
-                    if (four) {
-                        functions(reads, name, parser, InternetAddress::inet4Address, Inet4AddressRefusal.throwing());
-                        functions(reads, name + " own", parser, address -> new Seen(hex(address, 4)), OWN_IPV4);
-                    } else {
-                        functions(reads, name, parser, InternetAddress::inet6Address, Inet6AddressRefusal.throwing());
-                        functions(reads, name + " own", parser,
-                                (high, low) -> new Seen(hex(high, 8) + hex(low, 8)), OWN_IPV6);
-                    }
-                });
+        InternetAddressParser built = builder.build();
+        Map<String, InternetAddressParser> parsers = parsers(c, built, four ? "IPV4" : "IPV6",
+                four ? InternetAddressParser.IPV4 : InternetAddressParser.IPV6);
+        if (four) {
+            parsers.put("reading", builder.reading(InternetAddress::inet4Address, Inet4AddressRefusal.throwing())
+                    .build());
+            parsers.put("reading own", builder.reading(address -> new Seen(hex(address, 4)), OWN_IPV4).build());
+        } else {
+            parsers.put("reading", builder.reading(InternetAddress::inet6Address, Inet6AddressRefusal.throwing())
+                    .build());
+            parsers.put("reading own", builder.reading((high, low) -> new Seen(hex(high, 8) + hex(low, 8)),
+                    OWN_IPV6).build());
+        }
+        parsers.forEach((name, parser) -> reads.parser(name, parser::parse, parser::parse, parser::parse,
+                parser::tryParse, parser::tryParse, parser::isValid, parser::isValid));
         if (c.options() == null && four) {
             reads.three("InternetAddress IPv4", InternetAddress::parseIpv4, InternetAddress::parseIpv4,
                     InternetAddress::tryParseIpv4, InternetAddress::tryParseIpv4, InternetAddress::isIpv4,
@@ -528,23 +532,7 @@ class HubVectorsTest {
         }
     };
 
-    private static <T> void functions(Reads reads, String name, InternetAddressParser<?, ?> parser,
-            Inet4AddressValue<T> value, Inet4AddressRefusal<T> refusal) {
-        reads.functions(name + " parse(value, refusal)", t -> parser.parse(t, value, refusal),
-                (t, from, to) -> parser.parse(t, from, to, value, refusal),
-                (t, from, to) -> parser.parse(t, from, to, value, refusal));
-        InternetAddressReader<T> reader = parser.reader(value, refusal);
-        reads.functions(name + " reader", reader::read, reader::read, reader::read);
-    }
 
-    private static <T> void functions(Reads reads, String name, InternetAddressParser<?, ?> parser,
-            Inet6AddressValue<T> value, Inet6AddressRefusal<T> refusal) {
-        reads.functions(name + " parse(value, refusal)", t -> parser.parse(t, value, refusal),
-                (t, from, to) -> parser.parse(t, from, to, value, refusal),
-                (t, from, to) -> parser.parse(t, from, to, value, refusal));
-        InternetAddressReader<T> reader = parser.reader(value, refusal);
-        reads.functions(name + " reader", reader::read, reader::read, reader::read);
-    }
 
     private static Object networkValue(Object network) {
         CidrNetwork n = (CidrNetwork) network;
@@ -593,21 +581,20 @@ class HubVectorsTest {
         if (c.option("excluding") != null) {
             builder.excluding(networks(c.option("excluding")));
         }
-        CidrNetworkParser<CidrNetwork> built = builder.build();
-        parsers(c, built, four ? "IPV4" : "IPV6", four ? CidrNetworkParser.IPV4 : CidrNetworkParser.IPV6)
-                .forEach((name, parser) -> {
-                    reads.three(name, parser::parse, parser::parse, parser::tryParse, parser::tryParse,
-                            parser::isValid, parser::isValid);
-                    if (four) {
-                        functions(reads, name, parser, CidrInet4Network::of, CidrInet4NetworkRefusal.throwing());
-                        functions(reads, name + " own", parser, (address, prefixLength) ->
-                                new Seen(networkValue(hex(address, 4), prefixLength)), OWN_CIDR4);
-                    } else {
-                        functions(reads, name, parser, CidrInet6Network::of, CidrInet6NetworkRefusal.throwing());
-                        functions(reads, name + " own", parser, (high, low, prefixLength) ->
-                                new Seen(networkValue(hex(high, 8) + hex(low, 8), prefixLength)), OWN_CIDR6);
-                    }
-                });
+        CidrNetworkParser built = builder.build();
+        Map<String, CidrNetworkParser> parsers = parsers(c, built, four ? "IPV4" : "IPV6",
+                four ? CidrNetworkParser.IPV4 : CidrNetworkParser.IPV6);
+        if (four) {
+            parsers.put("reading", builder.reading(CidrInet4Network::of, CidrInet4NetworkRefusal.throwing()).build());
+            parsers.put("reading own", builder.reading((address, prefixLength) ->
+                    new Seen(networkValue(hex(address, 4), prefixLength)), OWN_CIDR4).build());
+        } else {
+            parsers.put("reading", builder.reading(CidrInet6Network::of, CidrInet6NetworkRefusal.throwing()).build());
+            parsers.put("reading own", builder.reading((high, low, prefixLength) ->
+                    new Seen(networkValue(hex(high, 8) + hex(low, 8), prefixLength)), OWN_CIDR6).build());
+        }
+        parsers.forEach((name, parser) -> reads.parser(name, parser::parse, parser::parse, parser::parse,
+                parser::tryParse, parser::tryParse, parser::isValid, parser::isValid));
         return new Reader(reads, HubVectorsTest::networkValue, v -> ((CidrNetwork) v).text(),
                 v -> built.violation((CidrNetwork) v));
     }
@@ -638,23 +625,7 @@ class HubVectorsTest {
         }
     };
 
-    private static <T> void functions(Reads reads, String name, CidrNetworkParser<?> parser,
-            CidrInet4NetworkValue<T> value, CidrInet4NetworkRefusal<T> refusal) {
-        reads.functions(name + " parse(value, refusal)", t -> parser.parse(t, value, refusal),
-                (t, from, to) -> parser.parse(t, from, to, value, refusal),
-                (t, from, to) -> parser.parse(t, from, to, value, refusal));
-        CidrNetworkReader<T> reader = parser.reader(value, refusal);
-        reads.functions(name + " reader", reader::read, reader::read, reader::read);
-    }
 
-    private static <T> void functions(Reads reads, String name, CidrNetworkParser<?> parser,
-            CidrInet6NetworkValue<T> value, CidrInet6NetworkRefusal<T> refusal) {
-        reads.functions(name + " parse(value, refusal)", t -> parser.parse(t, value, refusal),
-                (t, from, to) -> parser.parse(t, from, to, value, refusal),
-                (t, from, to) -> parser.parse(t, from, to, value, refusal));
-        CidrNetworkReader<T> reader = parser.reader(value, refusal);
-        reads.functions(name + " reader", reader::read, reader::read, reader::read);
-    }
 
     /** A bound the suite gives may be beyond an {@code int}; any such is outside the range every option admits. */
     private static int bound(Object bound) {
@@ -674,35 +645,27 @@ class HubVectorsTest {
 
     private static Reader eui(Case c, Reads reads) {
         MacAddressRefusal<Object> own = (text, from, to, bits, reason, index) -> new Refused(reason.name(), index);
-        if (c.format().equals("eui48")) {
+        boolean eui48 = c.format().equals("eui48");
+        int octets = eui48 ? 6 : 8;
+        if (eui48) {
             reads.three("EUI-48", MacAddress::parseEui48, MacAddress::parseEui48, MacAddress::tryParseEui48,
                     MacAddress::tryParseEui48, MacAddress::isEui48, MacAddress::isEui48);
-            eui48(reads, "EUI-48", address -> octets(hex(address, 6)), MacAddressRefusal.throwing());
-            eui48(reads, "EUI-48 own", address -> new Seen(hex(address, 6)), own);
         } else {
             reads.three("EUI-64", MacAddress::parseEui64, MacAddress::parseEui64, MacAddress::tryParseEui64,
                     MacAddress::tryParseEui64, MacAddress::isEui64, MacAddress::isEui64);
-            eui64(reads, "EUI-64", address -> octets(hex(address, 8)), MacAddressRefusal.throwing());
-            eui64(reads, "EUI-64 own", address -> new Seen(hex(address, 8)), own);
         }
+        MacAddressParser.Builder<byte[]> builder = eui48 ? MacAddress.eui48Parser() : MacAddress.eui64Parser();
+        Map<String, MacAddressParser<?>> parsers = new LinkedHashMap<>();
+        parsers.put("parser", builder.build());
+        parsers.put("reading", builder.reading(address -> octets(hex(address, octets)), MacAddressRefusal.throwing())
+                .build());
+        parsers.put("reading own", builder.reading(address -> new Seen(hex(address, octets)), own).build());
+        parsers.forEach((name, parser) -> reads.parser(name, parser::parse, parser::parse, parser::parse,
+                parser::tryParse, parser::tryParse, parser::isValid, parser::isValid));
         return new Reader(reads, v -> hex((byte[]) v), v -> eui((byte[]) v), null);
     }
 
-    private static <T> void eui48(Reads reads, String name, MacAddressValue<T> value, MacAddressRefusal<T> refusal) {
-        reads.functions(name + " parse(value, refusal)", t -> MacAddress.parseEui48(t, value, refusal),
-                (t, from, to) -> MacAddress.parseEui48(t, from, to, value, refusal),
-                (t, from, to) -> MacAddress.parseEui48(t, from, to, value, refusal));
-        MacAddressReader<T> reader = MacAddress.eui48Reader(value, refusal);
-        reads.functions(name + " reader", reader::read, reader::read, reader::read);
-    }
 
-    private static <T> void eui64(Reads reads, String name, MacAddressValue<T> value, MacAddressRefusal<T> refusal) {
-        reads.functions(name + " parse(value, refusal)", t -> MacAddress.parseEui64(t, value, refusal),
-                (t, from, to) -> MacAddress.parseEui64(t, from, to, value, refusal),
-                (t, from, to) -> MacAddress.parseEui64(t, from, to, value, refusal));
-        MacAddressReader<T> reader = MacAddress.eui64Reader(value, refusal);
-        reads.functions(name + " reader", reader::read, reader::read, reader::read);
-    }
 
     /** An EUI as {@code writeEui48} or {@code writeEui64} writes it, by its length; the octets are the address's. */
     private static String eui(byte[] octets) {
@@ -745,18 +708,17 @@ class HubVectorsTest {
     }
 
     private static Reader hostName(Case c, Reads reads) {
-        HostNameParser.Builder builder = HostName.parser();
+        HostNameParser.Builder<HostName> builder = HostName.parser();
         if (c.option("allow_idn") != null) {
             builder.allowIdn((Boolean) c.option("allow_idn"));
         }
-        HostNameParser built = builder.build();
-        parsers(c, built, "ANY", HostNameParser.ANY).forEach((name, parser) -> {
-            reads.three(name, parser::parse, parser::parse, parser::tryParse, parser::tryParse, parser::isValid,
-                    parser::isValid);
-            functions(reads, name, parser, HostName.value(), HostNameRefusal.throwing());
-            functions(reads, name + " own", parser, (text, from, to, idn) ->
-                    new Seen(nameValue(HostName.value().of(text, from, to, idn), false)), OWN_NAME);
-        });
+        HostNameParser<HostName> built = builder.build();
+        Map<String, HostNameParser<?>> parsers = parsers(c, built, "ANY", HostNameParser.ANY);
+        parsers.put("reading", builder.reading(HostName.value(), HostNameRefusal.throwing()).build());
+        parsers.put("reading own", builder.reading((text, from, to, idn) ->
+                new Seen(nameValue(HostName.value().of(text, from, to, idn), false)), OWN_NAME).build());
+        parsers.forEach((name, parser) -> reads.parser(name, parser::parse, parser::parse, parser::parse,
+                parser::tryParse, parser::tryParse, parser::isValid, parser::isValid));
         if (c.options() == null) {
             reads.three("HostName", HostName::parse, HostName::parse, HostName::tryParse, HostName::tryParse,
                     HostName::isValid, HostName::isValid);
@@ -778,39 +740,30 @@ class HubVectorsTest {
         }
     };
 
-    private static <T> void functions(Reads reads, String name, HostNameParser parser, HostNameValue<T> value,
-            HostNameRefusal<T> refusal) {
-        reads.functions(name + " parse(value, refusal)", t -> parser.parse(t, value, refusal),
-                (t, from, to) -> parser.parse(t, from, to, value, refusal),
-                (t, from, to) -> parser.parse(t, from, to, value, refusal));
-        HostNameReader<T> reader = parser.reader(value, refusal);
-        reads.functions(name + " reader", reader::read, reader::read, reader::read);
-    }
 
-    /** {@link Host}'s three reads take a text whole: a range of one is read through the caller's functions alone. */
+    /** {@link Host}'s three reads take a text whole: a range of one is read through a {@link HostParser}. */
     private static Reader host(Reads reads) {
         reads.three("Host", Host::parse, null, Host::tryParse, null, Host::isValid, null);
-        functions(reads, "Host", HostValue.<Host>of(HostName.value(),
+        HostParser.Builder<Host> builder = Host.parser();
+        Map<String, HostParser<?>> parsers = new LinkedHashMap<>();
+        parsers.put("parser", builder.build());
+        parsers.put("reading", builder.reading(HostValue.<Host>of(HostName.value(),
                 address -> new Host.Address(InternetAddress.inet4Address(address)),
-                (high, low) -> new Host.Address(InternetAddress.inet6Address(high, low))), HostRefusal.throwing());
-        functions(reads, "Host own", HostValue.<Object>of(
+                (high, low) -> new Host.Address(InternetAddress.inet6Address(high, low))), HostRefusal.throwing())
+                .build());
+        parsers.put("reading own", builder.reading(HostValue.<Object>of(
                 (text, from, to, idn) -> new Seen(nameValue(HostName.value().of(text, from, to, idn), true)),
                 address -> new Seen(addressValue("ipv4", hex(address, 4))),
                 (high, low) -> new Seen(addressValue("ipv6", hex(high, 8) + hex(low, 8)))),
-                (text, from, to, reason, index) -> new Refused(reason.name(), index));
+                (text, from, to, reason, index) -> new Refused(reason.name(), index)).build());
+        parsers.forEach((name, parser) -> reads.parser(name, parser::parse, parser::parse, parser::parse,
+                parser::tryParse, parser::tryParse, parser::isValid, parser::isValid));
         return new Reader(reads, HubVectorsTest::hostValue, v -> ((Host) v).text(), null);
     }
 
-    private static <T> void functions(Reads reads, String name, HostValue<T> value, HostRefusal<T> refusal) {
-        reads.functions(name + " parse(value, refusal)", t -> Host.parse(t, value, refusal),
-                (t, from, to) -> Host.parse(t, from, to, value, refusal),
-                (t, from, to) -> Host.parse(t, from, to, value, refusal));
-        HostReader<T> reader = Host.reader(value, refusal);
-        reads.functions(name + " reader", reader::read, reader::read, reader::read);
-    }
 
     private static Reader mailbox(Case c, Reads reads) {
-        MailboxParser.Builder builder = Mailbox.parser()
+        MailboxParser.Builder<Mailbox> builder = Mailbox.parser()
                 .allowDotAtomDomain(Boolean.TRUE.equals(c.option("allow_dot_atom_domain")))
                 .allowInternationalized(Boolean.TRUE.equals(c.option("allow_internationalized")));
         if (c.option("min_length") != null) {
@@ -819,14 +772,12 @@ class HubVectorsTest {
         if (c.option("max_length") != null) {
             builder.maxLength(bound(c.option("max_length")));
         }
-        MailboxParser built = builder.build();
-        parsers(c, built, "SMTP", MailboxParser.SMTP).forEach((name, parser) -> {
-            reads.three(name, parser::parse, parser::parse, parser::tryParse, parser::tryParse, parser::isValid,
-                    parser::isValid);
-            functions(reads, name, parser, Mailbox.value(), MailboxRefusal.throwing());
-            functions(reads, name + " own", parser,
-                    (text, from, to, at) -> new Seen(mailboxValue(Mailbox.value().of(text, from, to, at))), OWN_MAILBOX);
-        });
+        Map<String, MailboxParser<?>> parsers = parsers(c, builder.build(), "SMTP", MailboxParser.SMTP);
+        parsers.put("reading", builder.reading(Mailbox.value(), MailboxRefusal.throwing()).build());
+        parsers.put("reading own", builder.reading((text, from, to, at) ->
+                new Seen(mailboxValue(Mailbox.value().of(text, from, to, at))), OWN_MAILBOX).build());
+        parsers.forEach((name, parser) -> reads.parser(name, parser::parse, parser::parse, parser::parse,
+                parser::tryParse, parser::tryParse, parser::isValid, parser::isValid));
         if (c.options() == null) {
             reads.three("Mailbox", Mailbox::parse, Mailbox::parse, Mailbox::tryParse, Mailbox::tryParse,
                     Mailbox::isValid, Mailbox::isValid);
@@ -851,18 +802,10 @@ class HubVectorsTest {
         return Map.of("domain", mailbox.domain(), "local_part", mailbox.localPart());
     }
 
-    private static <T> void functions(Reads reads, String name, MailboxParser parser, MailboxValue<T> value,
-            MailboxRefusal<T> refusal) {
-        reads.functions(name + " parse(value, refusal)", t -> parser.parse(t, value, refusal),
-                (t, from, to) -> parser.parse(t, from, to, value, refusal),
-                (t, from, to) -> parser.parse(t, from, to, value, refusal));
-        MailboxReader<T> reader = parser.reader(value, refusal);
-        reads.functions(name + " reader", reader::read, reader::read, reader::read);
-    }
 
-    /** A template is parsed once and expanded many times, so it has no read of octets and takes no functions. */
+    /** A template is parsed once and expanded many times, so it has no read of octets. */
     private static Reader template(Case c, Reads reads) {
-        UriTemplateParser.Builder builder = UriTemplate.parser();
+        UriTemplateParser.Builder<UriTemplate> builder = UriTemplate.parser();
         if (c.option("min_length") != null) {
             builder.minLength(bound(c.option("min_length")));
         }
@@ -872,9 +815,14 @@ class HubVectorsTest {
         if (c.option("max_level") != null) {
             builder.maxLevel(bound(c.option("max_level")));
         }
-        UriTemplateParser built = builder.build();
-        parsers(c, built, "ANY", UriTemplateParser.ANY).forEach((name, parser) -> reads.three(name, parser::parse,
-                parser::parse, parser::tryParse, parser::tryParse, parser::isValid, parser::isValid));
+        UriTemplateParser<UriTemplate> built = builder.build();
+        Map<String, UriTemplateParser<?>> parsers = parsers(c, built, "ANY", UriTemplateParser.ANY);
+        parsers.put("reading", builder.reading(UriTemplate.NEW, UriTemplateRefusal.throwing()).build());
+        parsers.put("reading own", builder.reading((text, from, to, level) -> new Seen(Map.of("level",
+                BigInteger.valueOf(level), "variables", UriTemplate.NEW.of(text, from, to, level).variables())),
+                OWN_TEMPLATE).build());
+        parsers.forEach((name, parser) -> reads.parser(name, parser::parse, parser::parse, null, parser::tryParse,
+                parser::tryParse, parser::isValid, parser::isValid));
         if (c.options() == null) {
             reads.three("UriTemplate", UriTemplate::parse, UriTemplate::parse, UriTemplate::tryParse,
                     UriTemplate::tryParse, UriTemplate::isValid, UriTemplate::isValid);
@@ -882,6 +830,11 @@ class HubVectorsTest {
         return new Reader(reads, v -> Map.of("level", BigInteger.valueOf(((UriTemplate) v).level()), "variables",
                 ((UriTemplate) v).variables()), null, v -> built.violation((UriTemplate) v));
     }
+
+    private static final UriTemplateRefusal<Object> OWN_TEMPLATE = UriTemplateRefusal.of(
+            (text, from, to, reason, index) -> new Refused(reason.name(), index),
+            (text, from, to, constraint, limit) -> new Constrained(constraint.name()),
+            (text, from, to, constraint, level) -> new Constrained(constraint.name()));
 
     /**
      * An expansion case: its template read with no option and expanded through each of the port's three expansions
@@ -952,7 +905,7 @@ class HubVectorsTest {
     }
 
     private static Reader hostPort(Case c, Reads reads) {
-        HostPortParser.Builder builder = HostPort.parser();
+        HostPortParser.Builder<HostPort> builder = HostPort.parser();
         if (c.option("allow_idn") != null) {
             builder.allowIdn((Boolean) c.option("allow_idn"));
         }
@@ -965,13 +918,12 @@ class HubVectorsTest {
         if (c.option("max_port") != null) {
             builder.maxPort(bound(c.option("max_port")));
         }
-        HostPortParser built = builder.build();
-        parsers(c, built, "ANY", HostPortParser.ANY).forEach((name, parser) -> {
-            reads.three(name, parser::parse, parser::parse, parser::tryParse, parser::tryParse, parser::isValid,
-                    parser::isValid);
-            functions(reads, name, parser, HostPort.value(), HostPortRefusal.throwing());
-            functions(reads, name + " own", parser, OWN_HOST_PORT_VALUE, OWN_HOST_PORT);
-        });
+        HostPortParser<HostPort> built = builder.build();
+        Map<String, HostPortParser<?>> parsers = parsers(c, built, "ANY", HostPortParser.ANY);
+        parsers.put("reading", builder.reading(HostPort.value(), HostPortRefusal.throwing()).build());
+        parsers.put("reading own", builder.reading(OWN_HOST_PORT_VALUE, OWN_HOST_PORT).build());
+        parsers.forEach((name, parser) -> reads.parser(name, parser::parse, parser::parse, parser::parse,
+                parser::tryParse, parser::tryParse, parser::isValid, parser::isValid));
         if (c.options() == null) {
             reads.three("HostPort", HostPort::parse, HostPort::parse, HostPort::tryParse, HostPort::tryParse,
                     HostPort::isValid, HostPort::isValid);
@@ -1014,21 +966,13 @@ class HubVectorsTest {
         }
     };
 
-    private static <T> void functions(Reads reads, String name, HostPortParser parser, HostPortValue<T> value,
-            HostPortRefusal<T> refusal) {
-        reads.functions(name + " parse(value, refusal)", t -> parser.parse(t, value, refusal),
-                (t, from, to) -> parser.parse(t, from, to, value, refusal),
-                (t, from, to) -> parser.parse(t, from, to, value, refusal));
-        HostPortReader<T> reader = parser.reader(value, refusal);
-        reads.functions(name + " reader", reader::read, reader::read, reader::read);
-    }
 
     /** {@link Iri}'s three reads take a text whole: a range of one is read through an {@link IriReferenceParser}. */
     @SuppressWarnings("unchecked") // the suite's schemes are an array of strings, which the checker holds it to
     private static Reader reference(Case c, Reads reads) {
         boolean uri = c.format().equals("uri-reference");
         Iri.Grammar grammar = uri ? Iri.Grammar.URI : Iri.Grammar.IRI;
-        IriReferenceParser.Builder builder = uri ? Iri.uriParser() : Iri.iriParser();
+        IriReferenceParser.Builder<Iri> builder = uri ? Iri.uriParser() : Iri.iriParser();
         if (c.option("min_length") != null) {
             builder.minLength(bound(c.option("min_length")));
         }
@@ -1044,17 +988,16 @@ class HubVectorsTest {
         if (c.option("allow_fragment") != null) {
             builder.allowFragment((Boolean) c.option("allow_fragment"));
         }
-        IriReferenceParser built = builder.build();
-        parsers(c, built, uri ? "URI_REFERENCE" : "IRI_REFERENCE",
-                uri ? IriReferenceParser.URI_REFERENCE : IriReferenceParser.IRI_REFERENCE).forEach((name, parser) -> {
-                    reads.three(name, parser::parse, parser::parse, parser::tryParse, parser::tryParse,
-                            parser::isValid, parser::isValid);
-                    functions(reads, name, parser, Iri::of, IriRefusal.throwing(grammar));
-                    functions(reads, name + " own", parser, (text, from, to, schemeEnd, userinfoEnd, hostFrom, hostTo,
-                            kind, portAt, pathFrom, queryAt, fragmentAt) -> new Seen(referenceValue(Iri.of(text, from,
-                                    to, schemeEnd, userinfoEnd, hostFrom, hostTo, kind, portAt, pathFrom, queryAt,
-                                    fragmentAt))), OWN_REFERENCE);
-                });
+        IriReferenceParser<Iri> built = builder.build();
+        Map<String, IriReferenceParser<?>> parsers = parsers(c, built, uri ? "URI_REFERENCE" : "IRI_REFERENCE",
+                uri ? IriReferenceParser.URI_REFERENCE : IriReferenceParser.IRI_REFERENCE);
+        parsers.put("reading", builder.reading(Iri::of, IriRefusal.throwing(grammar)).build());
+        parsers.put("reading own", builder.reading((text, from, to, schemeEnd, userinfoEnd, hostFrom, hostTo, kind,
+                portAt, pathFrom, queryAt, fragmentAt) -> new Seen(referenceValue(Iri.of(text, from, to, schemeEnd,
+                        userinfoEnd, hostFrom, hostTo, kind, portAt, pathFrom, queryAt, fragmentAt))), OWN_REFERENCE)
+                .build());
+        parsers.forEach((name, parser) -> reads.parser(name, parser::parse, parser::parse, parser::parse,
+                parser::tryParse, parser::tryParse, parser::isValid, parser::isValid));
         if (c.options() == null) {
             reads.three("Iri", t -> Iri.parse(t, grammar), null, t -> Iri.tryParse(t, grammar), null,
                     t -> Iri.isValid(t, grammar), null);
@@ -1081,14 +1024,6 @@ class HubVectorsTest {
         }
     };
 
-    private static <T> void functions(Reads reads, String name, IriReferenceParser parser, IriValue<T> value,
-            IriRefusal<T> refusal) {
-        reads.functions(name + " parse(value, refusal)", t -> parser.parse(t, value, refusal),
-                (t, from, to) -> parser.parse(t, from, to, value, refusal),
-                (t, from, to) -> parser.parse(t, from, to, value, refusal));
-        IriReader<T> reader = parser.reader(value, refusal);
-        reads.functions(name + " reader", reader::read, reader::read, reader::read);
-    }
 
     private static Object referenceValue(Iri iri) {
         Map<String, Object> value = new LinkedHashMap<>();

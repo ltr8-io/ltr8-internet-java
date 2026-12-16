@@ -123,9 +123,13 @@ public record CidrInet4Network(byte[] prefix, int prefixLength) implements CidrN
         }
     }
 
-    /** A builder of a parser of IPv4 networks, which judges host bits and the options it is given. */
-    public static CidrNetworkParser.Builder<CidrInet4Network> parser() {
-        return new CidrNetworkParser.Builder<>(AddressFamily.IPV4);
+    /**
+     * A builder of a parser of IPv4 networks, which judges host bits and the options it is given: a parser built from
+     * it makes a {@code CidrInet4Network} and throws a refusal, until {@code reading} is given other functions.
+     */
+    public static CidrNetworkParser.Builder<CidrInet4Network, CidrInet4Network> parser() {
+        return new CidrNetworkParser.Builder<>(AddressFamily.IPV4, CidrNetworkParser.NEW_CIDR4,
+                CidrInet4NetworkRefusal.throwing());
     }
 
     @Override

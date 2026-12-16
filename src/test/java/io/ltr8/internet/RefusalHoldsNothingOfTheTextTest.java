@@ -114,98 +114,88 @@ class RefusalHoldsNothingOfTheTextTest {
 
     @Test
     void noRefusalOfAnAddressOrANetworkHoldsItsText() {
-        InternetAddressParser<?, ?> outside4 = InternetAddress.ipv4Parser()
+        InternetAddressParser<?, ?, ?> outside4 = InternetAddress.ipv4Parser()
                 .excluding(List.of(CidrInet4Network.parse("198.51.100.0/24"))).build();
-        InternetAddressParser<?, ?> outside6 = InternetAddress.ipv6Parser()
+        InternetAddressParser<?, ?, ?> outside6 = InternetAddress.ipv6Parser()
                 .within(List.of(CidrInet6Network.parse("2001:db8::/32"))).build();
         for (String text : List.of("198.51.100.07", "198.51.100.7.9", "198.51.100.256")) {
-            each(text, InternetAddress::parseIpv4, (octets, from, to) -> InternetAddressParser.IPV4.parse(octets,
-                    from, to, (int address) -> address, Inet4AddressRefusal.throwing()));
+            each(text, InternetAddress::parseIpv4, InternetAddressParser.IPV4::parse);
         }
         each("198.51.100.7", outside4::parse, null);
         for (String text : List.of("FE80:ABCD::QZ", "FE80:ABCD::1::7", "FE80:ABCD:EF01:2345:6789:ABCD:EF01:2345:6789")) {
-            each(text, InternetAddress::parseIpv6, (octets, from, to) -> InternetAddressParser.IPV6.parse(octets,
-                    from, to, (long high, long low) -> high, Inet6AddressRefusal.throwing()));
+            each(text, InternetAddress::parseIpv6, InternetAddressParser.IPV6::parse);
         }
         each("FE80:ABCD::7", outside6::parse, null);
-        CidrNetworkParser<CidrInet4Network> narrow = CidrInet4Network.parser().minPrefix(28).build();
+        CidrNetworkParser<CidrInet4Network, CidrInet4Network> narrow = CidrInet4Network.parser().minPrefix(28).build();
         for (String text : List.of("198.51.100.0/33", "198.51.100.256/24")) {
-            each(text, CidrInet4Network::parse, (octets, from, to) -> CidrNetworkParser.IPV4.parse(octets, from, to,
-                    (int address, int prefix) -> address, CidrInet4NetworkRefusal.throwing()));
+            each(text, CidrInet4Network::parse, CidrNetworkParser.IPV4::parse);
         }
         each("198.51.100.0/24", narrow::parse, null);
         each("198.51.100.7/28", narrow::parse, null);
         for (String text : List.of("FE80:ABCD::/129", "FE80:ABCD::QZ/64")) {
-            each(text, CidrInet6Network::parse, (octets, from, to) -> CidrNetworkParser.IPV6.parse(octets, from, to,
-                    (long high, long low, int prefix) -> high, CidrInet6NetworkRefusal.throwing()));
+            each(text, CidrInet6Network::parse, CidrNetworkParser.IPV6::parse);
         }
-        CidrNetworkParser<CidrInet6Network> narrow6 = CidrInet6Network.parser().maxPrefix(48).build();
+        CidrNetworkParser<CidrInet6Network, CidrInet6Network> narrow6 = CidrInet6Network.parser().maxPrefix(48).build();
         each("FE80:ABCD::7/64", narrow6::parse, null);
         each("FE80:ABCD::/64", narrow6::parse, null);
+        MacAddressParser<Long> eui48 = MacAddress.eui48Parser().reading(address -> address,
+                MacAddressRefusal.throwing()).build();
         for (String text : List.of("0A-1B-2C-3D-4E-5G", "0A-1B-2C-3D-4E-5F-6A-7B")) {
-            each(text, MacAddress::parseEui48, (octets, from, to) -> MacAddress.parseEui48(octets, from, to,
-                    (long address) -> address, MacAddressRefusal.throwing()));
+            each(text, MacAddress::parseEui48, eui48::parse);
         }
         each("0A-1B-2C-3D-4E-5F", MacAddress::parseEui64, null);
     }
 
     @Test
     void noRefusalOfAHostHoldsItsText() {
-        HostNameParser ascii = HostName.parser().allowIdn(false).build();
+        HostNameParser<HostName> ascii = HostName.parser().allowIdn(false).build();
+        HostParser<Object> host = Host.parser().reading(HOST, HostRefusal.throwing()).build();
         for (String text : List.of("QZ_X.QWZ", "XN--A.QWZ", "QZ\u00DCX.QWZ", "\u05D0\u05D1QZ.QWZ", "Q".repeat(64)
                 + ".QWZ", ("Q".repeat(63) + ".").repeat(4) + "QWZ", "QZX.QWZ.", "QZX..QWZ", "Q\uFF3AX.QWZ",
                 "QZ-.QWZ", "QZX.QWZ.789", "QZ%C3%BCX.QWZ", "QZ--X.QWZ")) {
-            each(text, HostName::parse, (octets, from, to) -> HostNameParser.ANY.parse(octets, from, to,
-                    HostName.value(), HostNameRefusal.throwing()));
-            each(text, (t, from, to) -> Host.reader(HOST, HostRefusal.throwing()).read(t, from, to), null);
+            each(text, HostName::parse, HostNameParser.ANY::parse);
+            each(text, host::parse, host::parse);
         }
-        each("q\u00FCzx.qwz", ascii::parse, (octets, from, to) -> ascii.parse(octets, from, to, HostName.value(),
-                HostNameRefusal.throwing()));
+        each("q\u00FCzx.qwz", ascii::parse, ascii::parse);
         for (String text : List.of("198.51.100.256", "[FE80:ABCD::1%25ETH9]", "[FE80:ABCD::QZ]", "FE80:ABCD::1%QZX")) {
-            each(text, (t, from, to) -> Host.reader(HOST, HostRefusal.throwing()).read(t, from, to), null);
+            each(text, host::parse, host::parse);
         }
     }
 
     @Test
     void noRefusalOfAHostAndPortHoldsItsText() {
-        HostPortParser strict = HostPort.parser().allowIdn(false).allowNoPort(false).minPort(1024).build();
+        HostPortParser<HostPort> strict = HostPort.parser().allowIdn(false).allowNoPort(false).minPort(1024).build();
         for (String text : List.of("QZX.QWZ:8A", "QZX.QWZ:99999", "FE80:ABCD::7:9", "[FE80:ABCD::1]X", "[FE80:ABCD::1",
                 "QZ_X.QWZ:80", ("Q".repeat(63) + ".").repeat(4) + "QWZ:80", ":80", "QZX.QWZ.:80")) {
-            each(text, HostPort::parse, (octets, from, to) -> HostPortParser.ANY.parse(octets, from, to,
-                    HostPort.value(), HostPortRefusal.throwing()));
+            each(text, HostPort::parse, HostPortParser.ANY::parse);
         }
         for (String text : List.of("q\u00FCzx.qwz:8080", "QZX.QWZ", "QZX.QWZ:80")) {
-            each(text, strict::parse, (octets, from, to) -> strict.parse(octets, from, to, HostPort.value(),
-                    HostPortRefusal.throwing()));
+            each(text, strict::parse, strict::parse);
         }
     }
 
     @Test
     void noRefusalOfAReferenceHoldsItsText() {
-        IriReferenceParser web = Iri.uriParser().schemes(List.of("HTTPS")).allowRelative(false)
+        IriReferenceParser<Iri> web = Iri.uriParser().schemes(List.of("HTTPS")).allowRelative(false)
                 .allowFragment(false).build();
-        IriReferenceParser shortest = Iri.iriParser().minLength(3).maxLength(5).build();
-        for (IriReferenceParser parser : List.of(IriReferenceParser.URI_REFERENCE, IriReferenceParser.IRI_REFERENCE)) {
+        IriReferenceParser<Iri> shortest = Iri.iriParser().minLength(3).maxLength(5).build();
+        for (IriReferenceParser<Iri> parser : List.of(IriReferenceParser.URI_REFERENCE, IriReferenceParser.IRI_REFERENCE)) {
             for (String text : List.of("HTTPS://QZ:PW9@HOST/Q Z", "H TTPS://QZX/", "HTTPS://QZX/\u00E9\u00E8",
                     "HTTPS://QZX/\uE000\uE001", "HTTPS://QZX/\uFFFE", "HTTPS://[QZX]/", "HTTPS://[FE80::1]QZ/",
                     "HTTPS://[V7.QZ", "HTTPS://QZX:8A/", "HTTPS://QZX/%QZ", "Q:Z/X", "QZ:X/WQ")) {
                 if (!parser.isValid(text)) {
-                    each(text, parser::parse, (octets, from, to) -> parser.parse(octets, from, to, Iri::of,
-                            IriRefusal.throwing(parser.grammar())));
+                    each(text, parser::parse, parser::parse);
                 }
             }
         }
         for (String text : List.of("FTP://QZX/", "//QZX/", "HTTPS://QZX/#QW")) {
-            each(text, web::parse, (octets, from, to) -> web.parse(octets, from, to, Iri::of,
-                    IriRefusal.throwing(web.grammar())));
+            each(text, web::parse, web::parse);
         }
         for (String text : List.of("QZ", "HTTPS://QZX/")) {
-            each(text, shortest::parse, (octets, from, to) -> shortest.parse(octets, from, to, Iri::of,
-                    IriRefusal.throwing(shortest.grammar())));
+            each(text, shortest::parse, shortest::parse);
         }
         String long8 = "HTTPS://" + "QZX".repeat(LengthLimit.REFERENCE);
-        each(long8, IriReferenceParser.URI_REFERENCE::parse, (octets, from, to) -> IriReferenceParser.URI_REFERENCE
-                .parse(octets, from, to, Iri::of, IriRefusal.throwing(Iri.Grammar.URI)));
+        each(long8, IriReferenceParser.URI_REFERENCE::parse, IriReferenceParser.URI_REFERENCE::parse);
     }
 
     @Test
@@ -220,32 +210,33 @@ class RefusalHoldsNothingOfTheTextTest {
 
     @Test
     void noRefusalOfATemplateHoldsItsText() {
-        UriTemplateParser levelOne = UriTemplate.parser().maxLevel(1).minLength(4).maxLength(9).build();
+        UriTemplateParser<UriTemplate> levelOne = UriTemplate.parser().maxLevel(1).minLength(4).maxLength(9).build();
         for (String text : List.of("{QZX", "{QZX}}", "{QZ\u00E9X}", "{QZX:0}", "{QZX:12345}", "QZ%QW", "{=QZX}")) {
             each(text, UriTemplate::parse, null);
         }
+        UriTemplateParser<Integer> bound = UriTemplate.parser().maxLevel(1).minLength(4).maxLength(9)
+                .reading((text, from, to, level) -> level, UriTemplateRefusal.throwing()).build();
         for (String text : List.of("{+QZX}", "QZX", "{QZX}{QWZ}")) {
             each(text, levelOne::parse, null);
+            each(text, bound::parse, null);
         }
         UriTemplate template = UriTemplate.parse("{QZX:3}{QWZ}");
         holdsNothing("QZX-QW", () -> template.expand(Map.of("QZX", UriTemplate.Value.of(List.of("QZX-QW")))));
         holdsNothing("QZX\uD800QW", () -> template.expand(Map.of("QZX", UriTemplate.Value.of("QZ"),
                 "QWZ", UriTemplate.Value.of("QZX\uD800QW"))));
-        IriReferenceParser web = Iri.uriParser().allowFragment(false).build();
+        IriReferenceParser<Iri> web = Iri.uriParser().allowFragment(false).build();
         holdsNothing("HTTPS://QZX/#QWZ", () -> UriTemplate.parse("{+QZX}").expand(
                 Map.of("QZX", UriTemplate.Value.of("HTTPS://QZX/#QWZ")), web));
     }
 
     @Test
     void noRefusalOfAMailboxHoldsItsText() {
-        MailboxParser bounded = Mailbox.parser().allowDotAtomDomain(true).minLength(9).build();
+        MailboxParser<Mailbox> bounded = Mailbox.parser().allowDotAtomDomain(true).minLength(9).build();
         for (String text : List.of("QZX..QW@QZX.QWZ", "QZXQW", "QZXQW@", "QZ X@QZX.QWZ", "QZX@QZ_X.QWZ",
                 "QZX@[198.51.100.256]", "Q".repeat(65) + "@QZX.QWZ", "\u00C9QZX@QZX.QWZ")) {
-            each(text, Mailbox::parse, (octets, from, to) -> MailboxParser.SMTP.parse(octets, from, to,
-                    Mailbox.value(), MailboxRefusal.throwing()));
+            each(text, Mailbox::parse, MailboxParser.SMTP::parse);
         }
-        each("QZX@QW", bounded::parse, (octets, from, to) -> bounded.parse(octets, from, to, Mailbox.value(),
-                MailboxRefusal.throwing()));
+        each("QZX@QW", bounded::parse, bounded::parse);
     }
 
     /** A value already made is refused by its parser's options with the constraint alone. */

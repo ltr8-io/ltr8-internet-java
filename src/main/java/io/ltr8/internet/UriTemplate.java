@@ -62,6 +62,10 @@ public final class UriTemplate {
         this.variables = List.copyOf(names);
     }
 
+    /** The value function of {@link UriTemplateParser#parse(CharSequence)}: it trusts the parse that calls it. */
+    static final UriTemplateValue<UriTemplate> NEW = (text, from, to, level) -> of(Octets.string(text, from, to),
+            level);
+
     /** The template {@code text} read, at the level {@link UriTemplateGrammar#scan} found. */
     static UriTemplate of(String text, int level) {
         return new UriTemplate(text, level);
@@ -105,9 +109,13 @@ public final class UriTemplate {
         return UriTemplateParser.ANY.isValid(text, from, to);
     }
 
-    /** A builder of a parser that may refuse a template above a level. */
-    public static UriTemplateParser.Builder parser() {
-        return new UriTemplateParser.Builder();
+    /**
+     * A builder of a parser that may refuse a template above a level: a parser built from it makes a
+     * {@code UriTemplate} and throws a refusal, until {@link UriTemplateParser.Builder#reading} is given other
+     * functions.
+     */
+    public static UriTemplateParser.Builder<UriTemplate> parser() {
+        return new UriTemplateParser.Builder<>(NEW, UriTemplateRefusal.throwing());
     }
 
     /** The template as written. */
@@ -175,14 +183,16 @@ public final class UriTemplate {
     }
 
     /**
-     * {@link #expand(Function)} read as a reference by {@code parser}, which judges it as it judges any text.
+     * {@link #expand(Function)} read as a reference by {@code parser}, which judges it as it judges any text and
+     * answers with its own value function and refusal.
      *
      * @throws UriTemplateExpansionException if a value cannot be expanded where the template uses it
-     * @throws IriSyntaxException if the expansion is not a reference under the parser's grammar
-     * @throws IriConstraintException if it is one and the parser's options refuse it
+     * @throws IriSyntaxException with the parser's default refusal, if the expansion is not a reference under its
+     *         grammar
+     * @throws IriConstraintException with the parser's default refusal, if it is one and the options refuse it
      * @throws NullPointerException if an argument is null
      */
-    public Iri expand(Function<String, Value> variables, IriReferenceParser parser) {
+    public <T> T expand(Function<String, Value> variables, IriReferenceParser<T> parser) {
         Objects.requireNonNull(parser, "parser");
         return parser.parse(expand(variables));
     }
@@ -191,11 +201,12 @@ public final class UriTemplate {
      * {@link #expand(Map)} read as a reference by {@code parser}, as {@link #expand(Function, IriReferenceParser)}.
      *
      * @throws UriTemplateExpansionException if a value cannot be expanded where the template uses it
-     * @throws IriSyntaxException if the expansion is not a reference under the parser's grammar
-     * @throws IriConstraintException if it is one and the parser's options refuse it
+     * @throws IriSyntaxException with the parser's default refusal, if the expansion is not a reference under its
+     *         grammar
+     * @throws IriConstraintException with the parser's default refusal, if it is one and the options refuse it
      * @throws NullPointerException if an argument is null
      */
-    public Iri expand(Map<String, Value> variables, IriReferenceParser parser) {
+    public <T> T expand(Map<String, Value> variables, IriReferenceParser<T> parser) {
         return expand(lookup(variables), parser);
     }
 

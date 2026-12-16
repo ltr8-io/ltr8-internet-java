@@ -111,10 +111,12 @@ class MailboxCharSequenceTest {
         Mailbox mailbox = Mailbox.parse(counted);
         assertEquals(once, reads[0]);
         reads[0] = 0;
-        assertEquals(mailbox, MailboxParser.SMTP.parse(counted, Mailbox.value(), MailboxRefusal.throwing()));
+        assertEquals(mailbox, Mailbox.parser().reading(Mailbox.value(), MailboxRefusal.throwing()).build()
+                .parse(counted));
         assertEquals(once, reads[0]);
         reads[0] = 0;
-        assertEquals(mailbox, MailboxParser.SMTP.parse(counted, Mailbox.value()::of, MailboxRefusal.throwing()));
+        assertEquals(mailbox, Mailbox.parser().reading(Mailbox.value()::of, MailboxRefusal.throwing()).build()
+                .parse(counted));
         assertTrue(reads[0] > once);
     }
 

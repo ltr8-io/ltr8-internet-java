@@ -38,13 +38,17 @@ class AddressParseAllocationTest {
     private static final String V6_REFUSED = "2001:db8::g";
     private static final byte[] V6_OCTETS = {0x20, 0x01, 0x0d, (byte) 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
 
-    private static final InternetAddressParser<Inet4Address, CidrInet4Network> V4_CONFIGURED =
+    private static final InternetAddressParser.Builder<Inet4Address, CidrInet4Network, Inet4Address> V4_OPTIONS =
             InternetAddress.ipv4Parser().within(List.of(CidrInet4Network.parse("192.0.2.0/24")))
-                    .excluding(List.of(CidrInet4Network.parse("192.0.2.128/25"))).build();
+                    .excluding(List.of(CidrInet4Network.parse("192.0.2.128/25")));
+    private static final InternetAddressParser<Inet4Address, CidrInet4Network, Inet4Address> V4_CONFIGURED =
+            V4_OPTIONS.build();
     private static final String V4_OUTSIDE = "198.51.100.1";
-    private static final InternetAddressParser<Inet6Address, CidrInet6Network> V6_CONFIGURED =
+    private static final InternetAddressParser.Builder<Inet6Address, CidrInet6Network, Inet6Address> V6_OPTIONS =
             InternetAddress.ipv6Parser().within(List.of(CidrInet6Network.parse("2001:db8::/32")))
-                    .excluding(List.of(CidrInet6Network.parse("2001:db8:ffff::/48"))).build();
+                    .excluding(List.of(CidrInet6Network.parse("2001:db8:ffff::/48")));
+    private static final InternetAddressParser<Inet6Address, CidrInet6Network, Inet6Address> V6_CONFIGURED =
+            V6_OPTIONS.build();
     private static final String V6_OUTSIDE = "2001:db9::1";
 
     /** A caller's functions that build nothing: what the library itself allocates around them. */
@@ -80,8 +84,18 @@ class AddressParseAllocationTest {
     private static final byte[] V6_BYTES = V6_IN_BUFFER.getBytes(StandardCharsets.US_ASCII);
     private static final byte[] V4_REFUSED_BYTES = V4_REFUSED.getBytes(StandardCharsets.US_ASCII);
     private static final byte[] V6_REFUSED_BYTES = V6_REFUSED.getBytes(StandardCharsets.US_ASCII);
-    private static final InternetAddressReader<Object> V4_READER = V4_CONFIGURED.reader(V4_VALUE, V4_REFUSAL);
-    private static final InternetAddressReader<Object> V6_READER = V6_CONFIGURED.reader(V6_VALUE, V6_REFUSAL);
+    private static final InternetAddressParser<Inet4Address, CidrInet4Network, Object> V4_BOUND =
+            V4_OPTIONS.reading(V4_VALUE, V4_REFUSAL).build();
+    private static final InternetAddressParser<Inet6Address, CidrInet6Network, Object> V6_BOUND =
+            V6_OPTIONS.reading(V6_VALUE, V6_REFUSAL).build();
+    private static final InternetAddressParser<Inet4Address, CidrInet4Network, Boolean> V4_VALID =
+            InternetAddress.ipv4Parser().reading(address -> Boolean.TRUE, Inet4AddressRefusal.of(
+                    (text, from, to, reason, index) -> AllocationProbe.refused(reason, index),
+                    (text, from, to, constraint, address) -> AllocationProbe.refused(constraint, -1))).build();
+    private static final InternetAddressParser<Inet6Address, CidrInet6Network, Boolean> V6_VALID =
+            InternetAddress.ipv6Parser().reading((high, low) -> Boolean.TRUE, Inet6AddressRefusal.of(
+                    (text, from, to, reason, index) -> AllocationProbe.refused(reason, index),
+                    (text, from, to, constraint, high, low) -> AllocationProbe.refused(constraint, -1))).build();
     private static final byte[] DESTINATION = new byte[64];
     private static final StringBuilder BUILDER = new StringBuilder(64);
     private static final int V4_ADDRESS = 0xC0000201;
@@ -104,15 +118,18 @@ class AddressParseAllocationTest {
     private static final String NET6_REFUSED = "2001:db8::/129";
     private static final byte[] NET6_PREFIX = {0x20, 0x01, 0x0d, (byte) 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
-    private static final CidrNetworkParser<CidrInet4Network> NET4_CONFIGURED = CidrInet4Network.parser()
-            .minPrefix(16).maxPrefix(28).within(List.of(CidrInet4Network.parse("10.0.0.0/8")))
-            .excluding(List.of(CidrInet4Network.parse("10.1.0.0/16"))).build();
+    private static final CidrNetworkParser.Builder<CidrInet4Network, CidrInet4Network> NET4_OPTIONS =
+            CidrInet4Network.parser().minPrefix(16).maxPrefix(28).within(List.of(CidrInet4Network.parse("10.0.0.0/8")))
+                    .excluding(List.of(CidrInet4Network.parse("10.1.0.0/16")));
+    private static final CidrNetworkParser<CidrInet4Network, CidrInet4Network> NET4_CONFIGURED = NET4_OPTIONS.build();
     private static final String NET4_ADMITTED = "10.2.0.0/16";
     private static final byte[] NET4_ADMITTED_PREFIX = {10, 2, 0, 0};
     private static final String NET4_EXCLUDED = "10.1.2.0/24";
-    private static final CidrNetworkParser<CidrInet6Network> NET6_CONFIGURED = CidrInet6Network.parser()
-            .minPrefix(32).maxPrefix(64).within(List.of(CidrInet6Network.parse("2001:db8::/32")))
-            .excluding(List.of(CidrInet6Network.parse("2001:db8:ffff::/48"))).build();
+    private static final CidrNetworkParser.Builder<CidrInet6Network, CidrInet6Network> NET6_OPTIONS =
+            CidrInet6Network.parser().minPrefix(32).maxPrefix(64)
+                    .within(List.of(CidrInet6Network.parse("2001:db8::/32")))
+                    .excluding(List.of(CidrInet6Network.parse("2001:db8:ffff::/48")));
+    private static final CidrNetworkParser<CidrInet6Network, CidrInet6Network> NET6_CONFIGURED = NET6_OPTIONS.build();
     private static final String NET6_ADMITTED = "2001:db8:1::/48";
     private static final byte[] NET6_ADMITTED_PREFIX = {0x20, 0x01, 0x0d, (byte) 0xb8, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
     private static final String NET6_EXCLUDED = "2001:db8:ffff::/56";
@@ -145,8 +162,20 @@ class AddressParseAllocationTest {
     };
     private static final byte[] NET4_BYTES = NET4_ADMITTED.getBytes(StandardCharsets.US_ASCII);
     private static final byte[] NET6_BYTES = NET6_ADMITTED.getBytes(StandardCharsets.US_ASCII);
-    private static final CidrNetworkReader<Object> NET4_READER = NET4_CONFIGURED.reader(NET4_VALUE, NET4_REFUSAL);
-    private static final CidrNetworkReader<Object> NET6_READER = NET6_CONFIGURED.reader(NET6_VALUE, NET6_REFUSAL);
+    private static final CidrNetworkParser<CidrInet4Network, Object> NET4_BOUND =
+            NET4_OPTIONS.reading(NET4_VALUE, NET4_REFUSAL).build();
+    private static final CidrNetworkParser<CidrInet6Network, Object> NET6_BOUND =
+            NET6_OPTIONS.reading(NET6_VALUE, NET6_REFUSAL).build();
+    private static final CidrNetworkParser<CidrInet4Network, Boolean> NET4_VALID = CidrInet4Network.parser()
+            .reading((address, prefixLength) -> Boolean.TRUE, CidrInet4NetworkRefusal.of(
+                    (text, from, to, reason, index) -> AllocationProbe.refused(reason, index),
+                    (text, from, to, constraint, address, prefixLength) -> AllocationProbe.refused(constraint, -1)))
+            .build();
+    private static final CidrNetworkParser<CidrInet6Network, Boolean> NET6_VALID = CidrInet6Network.parser()
+            .reading((high, low, prefixLength) -> Boolean.TRUE, CidrInet6NetworkRefusal.of(
+                    (text, from, to, reason, index) -> AllocationProbe.refused(reason, index),
+                    (text, from, to, constraint, high, low, prefixLength) -> AllocationProbe.refused(constraint, -1)))
+            .build();
 
     private static final String MAC = "00:00:5e:00:53:01";
     private static final String MAC_IN_BUFFER = "ether 00:00:5e:00:53:01 up";
@@ -166,8 +195,12 @@ class AddressParseAllocationTest {
     private static final MacAddressRefusal<Object> MAC_REFUSAL = (text, from, to, bits, reason, index) -> Boolean.FALSE;
     private static final byte[] MAC_BYTES = MAC_IN_BUFFER.getBytes(StandardCharsets.US_ASCII);
     private static final byte[] EUI64_BYTES = EUI64_IN_BUFFER.getBytes(StandardCharsets.US_ASCII);
-    private static final MacAddressReader<Object> MAC_READER = MacAddress.eui48Reader(MAC_VALUE, MAC_REFUSAL);
-    private static final MacAddressReader<Object> EUI64_READER = MacAddress.eui64Reader(MAC_VALUE, MAC_REFUSAL);
+    private static final MacAddressParser<Object> MAC_BOUND = MacAddress.eui48Parser().reading(MAC_VALUE, MAC_REFUSAL)
+            .build();
+    private static final MacAddressParser<Object> EUI64_BOUND = MacAddress.eui64Parser().reading(MAC_VALUE,
+            MAC_REFUSAL).build();
+    private static final MacAddressParser<Boolean> MAC_VALID = MacAddress.eui48Parser().reading(address -> Boolean.TRUE,
+            (text, from, to, bits, reason, index) -> AllocationProbe.refused(reason, index)).build();
 
     @BeforeAll
     static void measurable() {
@@ -233,17 +266,15 @@ class AddressParseAllocationTest {
         ledger.none("within+excluding parser .tryParse refused", () -> sink = V4_CONFIGURED.tryParse(V4_OUTSIDE));
         ledger.none("within+excluding parser .isValid refused", () -> sink = V4_CONFIGURED.isValid(V4_OUTSIDE));
 
-        ledger.none("the same parser, .parse with functions that build nothing", () -> sink = V4_CONFIGURED.parse(
-                V4, V4_VALUE, V4_REFUSAL));
-        ledger.none("the same, refused by an option", () -> sink = V4_CONFIGURED.parse(V4_OUTSIDE, V4_VALUE,
-                V4_REFUSAL));
-        ledger.none("the same, refused as text", () -> sink = V4_CONFIGURED.parse(V4_REFUSED, V4_VALUE, V4_REFUSAL));
-        ledger.none("the same, of octets", () -> sink = V4_CONFIGURED.parse(V4_BYTES, V4_FROM, V4_TO, V4_VALUE,
-                V4_REFUSAL));
+        ledger.none("the same options read with functions that build nothing, .parse", () -> sink = V4_BOUND.parse(
+                V4));
+        ledger.none("the same, refused by an option", () -> sink = V4_BOUND.parse(V4_OUTSIDE));
+        ledger.none("the same, refused as text", () -> sink = V4_BOUND.parse(V4_REFUSED));
+        ledger.none("the same, of octets", () -> sink = V4_BOUND.parse(V4_BYTES, V4_FROM, V4_TO));
         ledger.exactly("the same, of octets refused as text: the view the refusal is handed", () -> sink =
-                V4_CONFIGURED.parse(V4_REFUSED_BYTES, 0, V4_REFUSED_BYTES.length, V4_VALUE, V4_REFUSAL), 16);
-        ledger.none("its reader, .read", () -> sink = V4_READER.read(V4));
-        ledger.none("its reader, .read of octets", () -> sink = V4_READER.read(V4_BYTES, V4_FROM, V4_TO));
+                V4_BOUND.parse(V4_REFUSED_BYTES, 0, V4_REFUSED_BYTES.length), 16);
+        ledger.none("a validating Boolean parser, .parse", () -> sink = V4_VALID.parse(V4));
+        ledger.none("the same, refused", () -> sink = V4_VALID.parse(V4_REFUSED));
         ledger.none("InternetAddress.writeIpv4 to octets", () -> sink = InternetAddress.writeIpv4(V4_ADDRESS,
                 DESTINATION, 0));
         ledger.none("InternetAddress.writeIpv4 to a StringBuilder", () -> {
@@ -295,17 +326,15 @@ class AddressParseAllocationTest {
         ledger.none("within+excluding parser .tryParse refused", () -> sink = V6_CONFIGURED.tryParse(V6_OUTSIDE));
         ledger.none("within+excluding parser .isValid refused", () -> sink = V6_CONFIGURED.isValid(V6_OUTSIDE));
 
-        ledger.none("the same parser, .parse with functions that build nothing", () -> sink = V6_CONFIGURED.parse(
-                V6, V6_VALUE, V6_REFUSAL));
-        ledger.none("the same, refused by an option", () -> sink = V6_CONFIGURED.parse(V6_OUTSIDE, V6_VALUE,
-                V6_REFUSAL));
-        ledger.none("the same, refused as text", () -> sink = V6_CONFIGURED.parse(V6_REFUSED, V6_VALUE, V6_REFUSAL));
-        ledger.none("the same, of octets", () -> sink = V6_CONFIGURED.parse(V6_BYTES, V6_FROM, V6_TO, V6_VALUE,
-                V6_REFUSAL));
+        ledger.none("the same options read with functions that build nothing, .parse", () -> sink = V6_BOUND.parse(
+                V6));
+        ledger.none("the same, refused by an option", () -> sink = V6_BOUND.parse(V6_OUTSIDE));
+        ledger.none("the same, refused as text", () -> sink = V6_BOUND.parse(V6_REFUSED));
+        ledger.none("the same, of octets", () -> sink = V6_BOUND.parse(V6_BYTES, V6_FROM, V6_TO));
         ledger.exactly("the same, of octets refused as text: the view the refusal is handed", () -> sink =
-                V6_CONFIGURED.parse(V6_REFUSED_BYTES, 0, V6_REFUSED_BYTES.length, V6_VALUE, V6_REFUSAL), 16);
-        ledger.none("its reader, .read", () -> sink = V6_READER.read(V6));
-        ledger.none("its reader, .read of octets", () -> sink = V6_READER.read(V6_BYTES, V6_FROM, V6_TO));
+                V6_BOUND.parse(V6_REFUSED_BYTES, 0, V6_REFUSED_BYTES.length), 16);
+        ledger.none("a validating Boolean parser, .parse", () -> sink = V6_VALID.parse(V6));
+        ledger.none("the same, refused", () -> sink = V6_VALID.parse(V6_REFUSED));
         ledger.none("InternetAddress.writeIpv6 to octets", () -> sink = InternetAddress.writeIpv6(V6_HIGH, V6_LOW,
                 DESTINATION, 0));
     }
@@ -359,13 +388,13 @@ class AddressParseAllocationTest {
         ledger.none("prefix+within+excluding parser .isValid refused", () -> sink = NET4_CONFIGURED.isValid(
                 NET4_EXCLUDED));
 
-        ledger.none("the same parser, .parse with functions that build nothing", () -> sink = NET4_CONFIGURED.parse(
-                NET4_ADMITTED, NET4_VALUE, NET4_REFUSAL));
-        ledger.none("the same, refused by an option", () -> sink = NET4_CONFIGURED.parse(NET4_EXCLUDED, NET4_VALUE,
-                NET4_REFUSAL));
-        ledger.none("the same, refused as text", () -> sink = NET4_CONFIGURED.parse(NET4_REFUSED, NET4_VALUE,
-                NET4_REFUSAL));
-        ledger.none("its reader, .read of octets", () -> sink = NET4_READER.read(NET4_BYTES, 0, NET4_BYTES.length));
+        ledger.none("the same options read with functions that build nothing, .parse", () -> sink = NET4_BOUND.parse(
+                NET4_ADMITTED));
+        ledger.none("the same, refused by an option", () -> sink = NET4_BOUND.parse(NET4_EXCLUDED));
+        ledger.none("the same, refused as text", () -> sink = NET4_BOUND.parse(NET4_REFUSED));
+        ledger.none("the same, of octets", () -> sink = NET4_BOUND.parse(NET4_BYTES, 0, NET4_BYTES.length));
+        ledger.none("a validating Boolean parser, .parse", () -> sink = NET4_VALID.parse(NET4));
+        ledger.none("the same, refused", () -> sink = NET4_VALID.parse(NET4_REFUSED));
         ledger.none("CidrInet4Network.writeText to octets", () -> sink = CidrInet4Network.writeText(0xC0000200, 24,
                 DESTINATION, 0));
         ledger.none("CidrInet4Network.writeText to a StringBuilder", () -> {
@@ -421,13 +450,13 @@ class AddressParseAllocationTest {
         ledger.none("prefix+within+excluding parser .isValid refused", () -> sink = NET6_CONFIGURED.isValid(
                 NET6_EXCLUDED));
 
-        ledger.none("the same parser, .parse with functions that build nothing", () -> sink = NET6_CONFIGURED.parse(
-                NET6_ADMITTED, NET6_VALUE, NET6_REFUSAL));
-        ledger.none("the same, refused by an option", () -> sink = NET6_CONFIGURED.parse(NET6_EXCLUDED, NET6_VALUE,
-                NET6_REFUSAL));
-        ledger.none("the same, refused as text", () -> sink = NET6_CONFIGURED.parse(NET6_REFUSED, NET6_VALUE,
-                NET6_REFUSAL));
-        ledger.none("its reader, .read of octets", () -> sink = NET6_READER.read(NET6_BYTES, 0, NET6_BYTES.length));
+        ledger.none("the same options read with functions that build nothing, .parse", () -> sink = NET6_BOUND.parse(
+                NET6_ADMITTED));
+        ledger.none("the same, refused by an option", () -> sink = NET6_BOUND.parse(NET6_EXCLUDED));
+        ledger.none("the same, refused as text", () -> sink = NET6_BOUND.parse(NET6_REFUSED));
+        ledger.none("the same, of octets", () -> sink = NET6_BOUND.parse(NET6_BYTES, 0, NET6_BYTES.length));
+        ledger.none("a validating Boolean parser, .parse", () -> sink = NET6_VALID.parse(NET6));
+        ledger.none("the same, refused", () -> sink = NET6_VALID.parse(NET6_REFUSED));
         ledger.none("CidrInet6Network.writeText to octets", () -> sink = CidrInet6Network.writeText(
                 0x20010DB800000000L, 0, 32, DESTINATION, 0));
     }
@@ -451,13 +480,12 @@ class AddressParseAllocationTest {
         ledger.none("MacAddress.tryParseEui48 refused", () -> sink = MacAddress.tryParseEui48(MAC_REFUSED));
         ledger.none("MacAddress.isEui48 refused", () -> sink = MacAddress.isEui48(MAC_REFUSED));
 
-        ledger.none("MacAddress.parseEui48 with functions that build nothing", () -> sink = MacAddress.parseEui48(
-                MAC, MAC_VALUE, MAC_REFUSAL));
-        ledger.none("the same, refused", () -> sink = MacAddress.parseEui48(MAC_REFUSED, MAC_VALUE, MAC_REFUSAL));
-        ledger.none("the same, of octets", () -> sink = MacAddress.parseEui48(MAC_BYTES, MAC_FROM, MAC_TO, MAC_VALUE,
-                MAC_REFUSAL));
-        ledger.none("its reader, .read", () -> sink = MAC_READER.read(MAC));
-        ledger.none("its reader, .read of octets", () -> sink = MAC_READER.read(MAC_BYTES, MAC_FROM, MAC_TO));
+        ledger.none("an EUI-48 parser read with functions that build nothing, .parse", () -> sink = MAC_BOUND.parse(
+                MAC));
+        ledger.none("the same, refused", () -> sink = MAC_BOUND.parse(MAC_REFUSED));
+        ledger.none("the same, of octets", () -> sink = MAC_BOUND.parse(MAC_BYTES, MAC_FROM, MAC_TO));
+        ledger.none("a validating Boolean parser, .parse", () -> sink = MAC_VALID.parse(MAC));
+        ledger.none("the same, refused", () -> sink = MAC_VALID.parse(MAC_REFUSED));
         ledger.none("MacAddress.writeEui48 to octets", () -> sink = MacAddress.writeEui48(0x00005E005301L,
                 DESTINATION, 0));
     }
@@ -483,11 +511,9 @@ class AddressParseAllocationTest {
         ledger.none("MacAddress.tryParseEui64 refused", () -> sink = MacAddress.tryParseEui64(EUI64_REFUSED));
         ledger.none("MacAddress.isEui64 refused", () -> sink = MacAddress.isEui64(EUI64_REFUSED));
 
-        ledger.none("MacAddress.parseEui64 with functions that build nothing", () -> sink = MacAddress.parseEui64(
-                EUI64, MAC_VALUE, MAC_REFUSAL));
-        ledger.none("its reader, .read", () -> sink = EUI64_READER.read(EUI64));
-        ledger.none("its reader, .read of octets", () -> sink = EUI64_READER.read(EUI64_BYTES, EUI64_FROM,
-                EUI64_TO));
+        ledger.none("an EUI-64 parser read with functions that build nothing, .parse", () -> sink = EUI64_BOUND
+                .parse(EUI64));
+        ledger.none("the same, of octets", () -> sink = EUI64_BOUND.parse(EUI64_BYTES, EUI64_FROM, EUI64_TO));
         ledger.none("MacAddress.writeEui64 to octets", () -> sink = MacAddress.writeEui64(0x02005E1000000001L,
                 DESTINATION, 0));
     }

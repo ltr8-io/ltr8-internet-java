@@ -1,8 +1,9 @@
 package io.ltr8.internet;
 
 /**
- * Makes the value of a reference a parse admits, from the text and the boundaries of its components: given to a parse
- * in place of {@link Iri#of}, so that the caller decides what is built. {@code Iri::of} is one.
+ * Makes the value of a reference a parse admits, from the text and the boundaries of its components: bound to a parser
+ * by {@link IriReferenceParser.Builder#reading} in place of {@link Iri#of}, so that the caller decides what is built.
+ * {@code Iri::of} is one.
  *
  * <p>A parse calls it once for a text it admits, after the text is read and the parser's options are judged, and
  * never for a text it refuses. A function that captures nothing and builds nothing makes a parse that allocates

@@ -24,7 +24,8 @@ class LabelLengthTest {
             byte[] octets = text.getBytes(StandardCharsets.UTF_8);
             HostNameRefusal<String> own = SyntaxRefusals.hostName((of, from, to, reason, index) -> reason + " "
                     + new String(octets, 0, index, StandardCharsets.UTF_8).length());
-            assertEquals(refused, HostNameParser.ANY.parse(octets, 0, octets.length, (of, from, to, idn) -> "read", own));
+            assertEquals(refused, HostName.parser().reading((of, from, to, idn) -> "read", own).build()
+                    .parse(octets, 0, octets.length));
         }
         return refused;
     }

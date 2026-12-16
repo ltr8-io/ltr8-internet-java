@@ -1,8 +1,9 @@
 package io.ltr8.internet;
 
 /**
- * Makes the value of an EUI-48 or EUI-64 address a parse admits, from its octets as a number: given to a parse in place
- * of the array {@link MacAddress} returns, so that the caller decides what is built. A parse calls it once for a text
+ * Makes the value of an EUI-48 or EUI-64 address a parse admits, from its octets as a number: bound to a parser by
+ * {@link MacAddressParser.Builder#reading} in place of the array {@link MacAddress} returns, so that the caller decides
+ * what is built. A parse calls it once for a text
  * it admits and never for one it refuses.
  *
  * @param <T> the value the parse returns

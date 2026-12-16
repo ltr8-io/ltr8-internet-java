@@ -63,10 +63,10 @@ class HostPortAndUriTemplateInputTest {
     private static final List<String[]> PADDING = List.of(new String[] {"", ""}, new String[] {"1", "1"},
             new String[] {"[", "]"}, new String[] {":", ":"}, new String[] {"{", "}"}, new String[] {"\u00E9.", "0-"});
 
-    private static final HostPortParser BOUNDED = HostPort.parser().allowIdn(false).allowNoPort(false).minPort(80)
+    private static final HostPortParser<HostPort> BOUNDED = HostPort.parser().allowIdn(false).allowNoPort(false).minPort(80)
             .maxPort(8080).build();
 
-    private static final UriTemplateParser LEVEL_TWO = UriTemplate.parser().maxLevel(2).build();
+    private static final UriTemplateParser<UriTemplate> LEVEL_TWO = UriTemplate.parser().maxLevel(2).build();
 
     static List<Entry> entries() {
         List<Entry> entries = new ArrayList<>();

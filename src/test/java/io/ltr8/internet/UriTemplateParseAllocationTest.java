@@ -28,6 +28,11 @@ class UriTemplateParseAllocationTest {
     private static final Function<String, Value> LOOKUP = VALUES::get;
     private static final Function<String, Value> COMPOSITE_LOOKUP = composite()::get;
     private static final StringBuilder ROOM = new StringBuilder(256);
+    private static final UriTemplateParser<Boolean> VALID = UriTemplate.parser().reading(
+            (text, from, to, level) -> Boolean.TRUE, UriTemplateRefusal.of(
+                    (text, from, to, reason, index) -> AllocationProbe.refused(reason, index),
+                    (text, from, to, constraint, limit) -> AllocationProbe.refused(constraint, limit),
+                    (text, from, to, constraint, level) -> AllocationProbe.refused(constraint, level))).build();
 
     private static Map<String, Value> composite() {
         LinkedHashMap<String, String> filter = new LinkedHashMap<>();
@@ -56,6 +61,8 @@ class UriTemplateParseAllocationTest {
         ledger.none("UriTemplate.tryParse refused", () -> sink = UriTemplate.tryParse(REFUSED));
         ledger.throwsExactly("UriTemplate.parse refused \"" + REFUSED + "\"", UriTemplateSyntaxException.class,
                 () -> sink = UriTemplate.parse(REFUSED), 2936);
+        ledger.none("a validating Boolean parser, .parse", () -> sink = VALID.parse(TEXT));
+        ledger.none("the same, refused", () -> sink = VALID.parse(REFUSED));
         ledger.none("expand(variables, builder) of strings, into a builder with room", () -> {
             ROOM.setLength(0);
             TEMPLATE.expand(LOOKUP, ROOM);

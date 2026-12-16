@@ -3,6 +3,8 @@ package io.ltr8.internet;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.fail;
 
+import java.net.Inet4Address;
+import java.net.Inet6Address;
 import java.nio.CharBuffer;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
@@ -33,22 +35,54 @@ class AdmitOracleTest {
     private static final List<List<String>> PADDING = List.of(List.of("", ""), List.of("1", "1"),
             List.of("a:", ":f"), List.of("\u00E9", "\u00E9"), List.of("[", "/8]"), List.of("-", "-0"));
 
-    private static final List<InternetAddressParser<?, ?>> V4_PARSERS = List.of(InternetAddressParser.IPV4,
-            InternetAddress.ipv4Parser().within(List.of(CidrInet4Network.parse("192.0.2.0/24"),
-                    CidrInet4Network.parse("10.0.0.0/8"))).excluding(List.of(CidrInet4Network.parse("10.128.0.0/9"),
-                    CidrInet4Network.parse("192.0.2.7/32"))).build());
-    private static final List<InternetAddressParser<?, ?>> V6_PARSERS = List.of(InternetAddressParser.IPV6,
-            InternetAddress.ipv6Parser().within(List.of(CidrInet6Network.parse("2001:db8::/32"),
-                    CidrInet6Network.parse("::/96"))).excluding(List.of(CidrInet6Network.parse("2001:db8:8000::/33"),
-                    CidrInet6Network.parse("::1/128"))).build());
-    private static final List<CidrNetworkParser<?>> NET4_PARSERS = List.of(CidrNetworkParser.IPV4,
-            CidrNetworkParser.WELL_FORMED_IPV4, CidrInet4Network.parser().minPrefix(4).maxPrefix(28)
+    private static final List<InternetAddressParser.Builder<Inet4Address, CidrInet4Network, Inet4Address>> V4_PARSERS =
+            List.of(InternetAddress.ipv4Parser(), InternetAddress.ipv4Parser().within(List.of(
+                    CidrInet4Network.parse("192.0.2.0/24"), CidrInet4Network.parse("10.0.0.0/8"))).excluding(List.of(
+                    CidrInet4Network.parse("10.128.0.0/9"), CidrInet4Network.parse("192.0.2.7/32"))));
+    private static final List<InternetAddressParser.Builder<Inet6Address, CidrInet6Network, Inet6Address>> V6_PARSERS =
+            List.of(InternetAddress.ipv6Parser(), InternetAddress.ipv6Parser().within(List.of(
+                    CidrInet6Network.parse("2001:db8::/32"), CidrInet6Network.parse("::/96"))).excluding(List.of(
+                    CidrInet6Network.parse("2001:db8:8000::/33"), CidrInet6Network.parse("::1/128"))));
+    private static final CidrNetworkParser.Builder<CidrInet4Network, CidrInet4Network> NET4_OPTIONS =
+            CidrInet4Network.parser().minPrefix(4).maxPrefix(28)
                     .within(List.of(CidrInet4Network.parse("10.0.0.0/8"), CidrInet4Network.parse("128.0.0.0/1")))
-                    .excluding(List.of(CidrInet4Network.parse("10.16.0.0/12"))).build());
-    private static final List<CidrNetworkParser<?>> NET6_PARSERS = List.of(CidrNetworkParser.IPV6,
-            CidrNetworkParser.WELL_FORMED_IPV6, CidrInet6Network.parser().minPrefix(16).maxPrefix(120)
+                    .excluding(List.of(CidrInet4Network.parse("10.16.0.0/12")));
+    private static final CidrNetworkParser.Builder<CidrInet6Network, CidrInet6Network> NET6_OPTIONS =
+            CidrInet6Network.parser().minPrefix(16).maxPrefix(120)
                     .within(List.of(CidrInet6Network.parse("2001:db8::/32"), CidrInet6Network.parse("8000::/1")))
-                    .excluding(List.of(CidrInet6Network.parse("2001:db8:ff00::/40"))).build());
+                    .excluding(List.of(CidrInet6Network.parse("2001:db8:ff00::/40")));
+    /**
+     * Each network parser and its read with the caller's functions. The networks' own statics' reading has no builder,
+     * so its functions are handed to the read itself.
+     */
+    private static final List<Network> NET4_PARSERS = List.of(
+            Network.of(CidrInet4Network.parser()), Network.of(NET4_OPTIONS),
+            new Network(CidrNetworkParser.WELL_FORMED_IPV4, (input, from, to, recording) ->
+                    CidrNetworkParser.WELL_FORMED_IPV4.read(input, from, to, recording, recording)));
+    private static final List<Network> NET6_PARSERS = List.of(
+            Network.of6(CidrInet6Network.parser()), Network.of6(NET6_OPTIONS),
+            new Network(CidrNetworkParser.WELL_FORMED_IPV6, (input, from, to, recording) ->
+                    CidrNetworkParser.WELL_FORMED_IPV6.read(input, from, to, recording, recording)));
+
+    private record Network(CidrNetworkParser<?, ? extends CidrNetwork> parser, Read read) {
+
+        static Network of(CidrNetworkParser.Builder<CidrInet4Network, CidrInet4Network> builder) {
+            return new Network(builder.build(), (input, from, to, recording) -> parse(builder.reading(
+                    (CidrInet4NetworkValue<String>) recording, (CidrInet4NetworkRefusal<String>) recording).build(),
+                    input, from, to));
+        }
+
+        static Network of6(CidrNetworkParser.Builder<CidrInet6Network, CidrInet6Network> builder) {
+            return new Network(builder.build(), (input, from, to, recording) -> parse(builder.reading(
+                    (CidrInet6NetworkValue<String>) recording, (CidrInet6NetworkRefusal<String>) recording).build(),
+                    input, from, to));
+        }
+
+        private static String parse(CidrNetworkParser<?, String> parser, Object input, int from, int to) {
+            return input instanceof byte[] octets ? parser.parse(octets, from, to)
+                    : parser.parse((CharSequence) input, from, to);
+        }
+    }
 
     @Test
     void ipv4() {
@@ -60,13 +94,13 @@ class AdmitOracleTest {
                     + random.nextInt(256));
         }
         every(valid, random, "0123456789.:/ a", text -> {
-            for (InternetAddressParser<?, ?> parser : V4_PARSERS) {
+            for (InternetAddressParser.Builder<Inet4Address, CidrInet4Network, Inet4Address> builder : V4_PARSERS) {
+                InternetAddressParser<?, ?, Inet4Address> parser = builder.build();
                 for (List<String> padding : PADDING) {
                     agree(text, padding, sequence -> ipv4Judge(parser, sequence),
-                            (input, from, to, recording) -> input instanceof byte[] octets
-                                    ? parser.parse(octets, from, to, (Inet4AddressValue<String>) recording, recording)
-                                    : parser.parse((CharSequence) input, from, to,
-                                            (Inet4AddressValue<String>) recording, recording),
+                            (input, from, to, recording) -> address(builder.reading(
+                                    (Inet4AddressValue<String>) recording, (Inet4AddressRefusal<String>) recording)
+                                    .build(), input, from, to),
                             whole -> outcome(() -> {
                                 byte[] octets = parser.parse(whole).getAddress();
                                 return "value " + (int) Networks.low(octets);
@@ -92,13 +126,13 @@ class AdmitOracleTest {
             valid.add(InternetAddress.ipv6Text(octets));
         }
         every(valid, random, "0123456789abcdefABCDEF:.:/ g", text -> {
-            for (InternetAddressParser<?, ?> parser : V6_PARSERS) {
+            for (InternetAddressParser.Builder<Inet6Address, CidrInet6Network, Inet6Address> builder : V6_PARSERS) {
+                InternetAddressParser<?, ?, Inet6Address> parser = builder.build();
                 for (List<String> padding : PADDING) {
                     agree(text, padding, sequence -> ipv6Judge(parser, sequence),
-                            (input, from, to, recording) -> input instanceof byte[] octets
-                                    ? parser.parse(octets, from, to, (Inet6AddressValue<String>) recording, recording)
-                                    : parser.parse((CharSequence) input, from, to,
-                                            (Inet6AddressValue<String>) recording, recording),
+                            (input, from, to, recording) -> address(builder.reading(
+                                    (Inet6AddressValue<String>) recording, (Inet6AddressRefusal<String>) recording)
+                                    .build(), input, from, to),
                             whole -> outcome(() -> {
                                 byte[] octets = parser.parse(whole).getAddress();
                                 return "value " + Networks.high(octets) + " " + Networks.low(octets);
@@ -122,14 +156,10 @@ class AdmitOracleTest {
             valid6.add(InternetAddress.ipv6Text(octets) + "/" + random.nextInt(129));
         }
         every(valid4, random, "0123456789./:a ", text -> {
-            for (CidrNetworkParser<?> parser : NET4_PARSERS) {
+            for (Network entry : NET4_PARSERS) {
+                CidrNetworkParser<?, ? extends CidrNetwork> parser = entry.parser();
                 for (List<String> padding : PADDING) {
-                    agree(text, padding, sequence -> cidrJudge(parser, AddressFamily.IPV4, sequence),
-                            (input, from, to, recording) -> input instanceof byte[] octets
-                                    ? parser.parse(octets, from, to, (CidrInet4NetworkValue<String>) recording,
-                                            recording)
-                                    : parser.parse((CharSequence) input, from, to,
-                                            (CidrInet4NetworkValue<String>) recording, recording),
+                    agree(text, padding, sequence -> cidrJudge(parser, AddressFamily.IPV4, sequence), entry.read(),
                             whole -> outcome(() -> {
                                 CidrNetwork network = parser.parse(whole);
                                 return "value " + (int) Networks.low(network.prefix()) + " " + network.prefixLength();
@@ -138,14 +168,10 @@ class AdmitOracleTest {
             }
         });
         every(valid6, random, "0123456789abcdef:./ g", text -> {
-            for (CidrNetworkParser<?> parser : NET6_PARSERS) {
+            for (Network entry : NET6_PARSERS) {
+                CidrNetworkParser<?, ? extends CidrNetwork> parser = entry.parser();
                 for (List<String> padding : PADDING) {
-                    agree(text, padding, sequence -> cidrJudge(parser, AddressFamily.IPV6, sequence),
-                            (input, from, to, recording) -> input instanceof byte[] octets
-                                    ? parser.parse(octets, from, to, (CidrInet6NetworkValue<String>) recording,
-                                            recording)
-                                    : parser.parse((CharSequence) input, from, to,
-                                            (CidrInet6NetworkValue<String>) recording, recording),
+                    agree(text, padding, sequence -> cidrJudge(parser, AddressFamily.IPV6, sequence), entry.read(),
                             whole -> outcome(() -> {
                                 CidrNetwork network = parser.parse(whole);
                                 return "value " + Networks.high(network.prefix()) + " "
@@ -171,13 +197,12 @@ class AdmitOracleTest {
             every(valid, random, "0123456789abcdefABCDEF:-- g", text -> {
                 for (List<String> padding : PADDING) {
                     agree(text, padding, sequence -> macJudge(octets, sequence),
-                            (input, from, to, recording) -> input instanceof byte[] bytes
-                                    ? octets == 6 ? MacAddress.parseEui48(bytes, from, to, recording, recording)
-                                            : MacAddress.parseEui64(bytes, from, to, recording, recording)
-                                    : octets == 6 ? MacAddress.parseEui48((CharSequence) input, from, to, recording,
-                                            recording)
-                                            : MacAddress.parseEui64((CharSequence) input, from, to, recording,
-                                                    recording),
+                            (input, from, to, recording) -> {
+                                MacAddressParser<String> bound = (octets == 6 ? MacAddress.eui48Parser()
+                                        : MacAddress.eui64Parser()).reading(recording, recording).build();
+                                return input instanceof byte[] bytes ? bound.parse(bytes, from, to)
+                                        : bound.parse((CharSequence) input, from, to);
+                            },
                             whole -> outcome(() -> "value " + number(octets == 6
                                     ? MacAddress.parseEui48(whole) : MacAddress.parseEui64(whole)))
                                     .replace("syntax ", "syntax " + octets * 8 + " "),
@@ -225,6 +250,11 @@ class AdmitOracleTest {
             }
             check.accept(text.toString());
         }
+    }
+
+    private static String address(InternetAddressParser<?, ?, String> parser, Object input, int from, int to) {
+        return input instanceof byte[] octets ? parser.parse(octets, from, to)
+                : parser.parse((CharSequence) input, from, to);
     }
 
     interface Read {
@@ -311,7 +341,7 @@ class AdmitOracleTest {
     }
 
     /** The scan's verdict, and for an address it accepts, the constraint the networks' own containment gives. */
-    private static String ipv4Judge(InternetAddressParser<?, ?> parser, Ranged ranged) {
+    private static String ipv4Judge(InternetAddressParser<?, ?, ?> parser, Ranged ranged) {
         byte[] octets = new byte[4];
         long scanned = AddressGrammar.ipv4(ranged.text, ranged.from, ranged.to, octets, 0);
         if (scanned != AddressGrammar.ACCEPTED) {
@@ -322,7 +352,7 @@ class AdmitOracleTest {
         return (constraint == null ? "value " : "constraint " + constraint + " ") + (int) Networks.low(octets);
     }
 
-    private static String ipv6Judge(InternetAddressParser<?, ?> parser, Ranged ranged) {
+    private static String ipv6Judge(InternetAddressParser<?, ?, ?> parser, Ranged ranged) {
         byte[] octets = new byte[16];
         long scanned = AddressGrammar.ipv6(ranged.text, ranged.from, ranged.to, octets);
         if (scanned != AddressGrammar.ACCEPTED) {
@@ -334,14 +364,14 @@ class AdmitOracleTest {
                 + Networks.low(octets);
     }
 
-    private static String constraint(InternetAddressParser<?, ?> parser, byte[] octets) {
+    private static String constraint(InternetAddressParser<?, ?, ?> parser, byte[] octets) {
         if (!parser.within().isEmpty() && parser.within().stream().noneMatch(n -> n.contains(octets))) {
             return "WITHIN";
         }
         return parser.excluding().stream().anyMatch(n -> n.contains(octets)) ? "EXCLUDING" : null;
     }
 
-    private static String cidrJudge(CidrNetworkParser<?> parser, AddressFamily family, Ranged ranged) {
+    private static String cidrJudge(CidrNetworkParser<?, ?> parser, AddressFamily family, Ranged ranged) {
         long scanned = AddressGrammar.cidr(ranged.text, ranged.from, ranged.to, family);
         if (scanned < 0) {
             return "syntax " + AddressGrammar.cidrReason(scanned) + " at " + AddressGrammar.index(scanned);
@@ -356,7 +386,7 @@ class AdmitOracleTest {
                 + scanned;
     }
 
-    private static String constraint(CidrNetworkParser<?> parser, CidrNetwork network) {
+    private static String constraint(CidrNetworkParser<?, ?> parser, CidrNetwork network) {
         if (!network.hostBitsAreZero()) {
             return "ZERO_HOST_BITS";
         }

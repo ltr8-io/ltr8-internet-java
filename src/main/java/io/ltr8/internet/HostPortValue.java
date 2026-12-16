@@ -2,9 +2,8 @@ package io.ltr8.internet;
 
 /**
  * Makes the value of a host and port a parse admits: {@link HostValue}'s three methods, each also handed the port, or
- * -1 where the text has none. Given to {@link HostPortParser#parse(CharSequence, HostPortValue, HostPortRefusal)} so
- * that the caller decides what is built, from a host judged once; {@link HostPort#value()} builds the library's
- * {@link HostPort}.
+ * -1 where the text has none. Bound to a parser by {@link HostPortParser.Builder#reading} so that the caller decides
+ * what is built, from a host judged once; {@link HostPort#value()} builds the library's {@link HostPort}.
  *
  * <p>A parse calls one of its methods once for a text it admits, after the parser's options are judged, and none for
  * a text it refuses. Methods that capture nothing and build nothing make a parse that allocates nothing. The sequence

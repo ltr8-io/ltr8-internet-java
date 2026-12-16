@@ -13,12 +13,11 @@ import java.util.Optional;
  * separator throughout, the two being alternatives rather than a character class, so a mixed spelling
  * ({@code AA-BB:CC-DD:EE-FF}) is not an address. A text of one width is not an address of the other.
  *
- * <p>The caller decides what a parse builds: {@code parseEui48(text, value, refusal)} takes the function that makes
- * the value from the octets as a number and the one that answers a refusal, and {@link #eui48Reader} binds the two
- * once; {@link #parseEui48(CharSequence)} is that form with an array and {@link MacAddressRefusal#throwing()}. The
- * forms of EUI-64 are the same. An address is also written from its number into a {@code byte[]}, in RFC 9542 §1.1's
- * notation. No writer appends to a {@link StringBuilder}: the JDK's {@code HexFormat} builds the text and appends it
- * faster than a builder takes it one character at a time.
+ * <p>The caller decides what a parse builds with a {@link MacAddressParser}, from {@link #eui48Parser()} or
+ * {@link #eui64Parser()}, which also reads octets: its builder binds the function that makes the value from the octets
+ * as a number and the one that answers a refusal. An address is also written from its number into a {@code byte[]}, in
+ * RFC 9542 §1.1's notation. No writer appends to a {@link StringBuilder}: the JDK's {@code HexFormat} builds the text and
+ * appends it faster than a builder takes it one character at a time.
  *
  * <p>Text is any {@link CharSequence}, read in place as {@link InternetAddress} reads it: copied only to build a
  * refusal, and taken whole or as a range {@code [from, to)}, or a range of octets in a {@code byte[]}. It must not
@@ -31,9 +30,9 @@ public final class MacAddress {
     /** Read once: {@code values()} copies the array on every call. */
     private static final Reason[] REASONS = Reason.values();
 
-    private static final int EUI48_OCTETS = 6;
+    static final int EUI48_OCTETS = 6;
 
-    private static final int EUI64_OCTETS = 8;
+    static final int EUI64_OCTETS = 8;
 
     private static final byte[] HEX = "0123456789ABCDEF".getBytes(StandardCharsets.US_ASCII);
 
@@ -48,11 +47,11 @@ public final class MacAddress {
         }
     }
 
-    private static final MacAddressValue<byte[]> EUI48 = address -> Networks.octets(0, address, EUI48_OCTETS);
-    private static final MacAddressValue<byte[]> EUI64 = address -> Networks.octets(0, address, EUI64_OCTETS);
+    static final MacAddressValue<byte[]> EUI48 = address -> Networks.octets(0, address, EUI48_OCTETS);
+    static final MacAddressValue<byte[]> EUI64 = address -> Networks.octets(0, address, EUI64_OCTETS);
     private static final MacAddressValue<Optional<byte[]>> PRESENT_EUI48 = address -> Optional.of(EUI48.of(address));
     private static final MacAddressValue<Optional<byte[]>> PRESENT_EUI64 = address -> Optional.of(EUI64.of(address));
-    private static final MacAddressValue<Boolean> ADMITTED = address -> Boolean.TRUE;
+    static final MacAddressValue<Boolean> ADMITTED = address -> Boolean.TRUE;
 
     private MacAddress() {
     }
@@ -95,55 +94,6 @@ public final class MacAddress {
     }
 
     /**
-     * What {@code value} makes of the EUI-48 address {@code text} names, and otherwise what {@code refusal} answers:
-     * {@link #parseEui48(CharSequence)} with the caller deciding what is built. Whatever either function returns or
-     * throws is the parse's.
-     *
-     * @throws NullPointerException if an argument is null
-     */
-    public static <T> T parseEui48(CharSequence text, MacAddressValue<T> value, MacAddressRefusal<T> refusal) {
-        return parseEui48(text, 0, AddressGrammar.length(text), value, refusal);
-    }
-
-    /**
-     * {@link #parseEui48(CharSequence, MacAddressValue, MacAddressRefusal)} of the text {@code text} holds over
-     * {@code [from, to)}.
-     *
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if an argument is null
-     */
-    public static <T> T parseEui48(CharSequence text, int from, int to, MacAddressValue<T> value,
-            MacAddressRefusal<T> refusal) {
-        return read(text, from, to, EUI48_OCTETS, Objects.requireNonNull(value, "value"),
-                Objects.requireNonNull(refusal, "refusal"));
-    }
-
-    /**
-     * {@link #parseEui48(CharSequence, MacAddressValue, MacAddressRefusal)} of the octets of {@code text} over
-     * {@code [from, to)}, as ASCII or UTF-8, read in place. A refusal's index counts octets into {@code text}; every
-     * octet before it is an ASCII character, so it counts characters too. A refusal function is handed the octets as
-     * a {@link CharSequence} whose every character is the octet of its value.
-     *
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if an argument is null
-     */
-    public static <T> T parseEui48(byte[] text, int from, int to, MacAddressValue<T> value,
-            MacAddressRefusal<T> refusal) {
-        return read(text, from, to, EUI48_OCTETS, Objects.requireNonNull(value, "value"),
-                Objects.requireNonNull(refusal, "refusal"));
-    }
-
-    /**
-     * A reader of EUI-48 addresses with {@code value} and {@code refusal} bound to it, for a caller that reads many
-     * texts with the same two functions.
-     *
-     * @throws NullPointerException if an argument is null
-     */
-    public static <T> MacAddressReader<T> eui48Reader(MacAddressValue<T> value, MacAddressRefusal<T> refusal) {
-        return new MacAddressReader<>(EUI48_OCTETS, value, refusal);
-    }
-
-    /**
      * The eight octets of {@code text}, the first the first pair of digits.
      *
      * @throws MacAddressSyntaxException if it is not an EUI-64 address
@@ -181,48 +131,16 @@ public final class MacAddress {
     }
 
     /**
-     * What {@code value} makes of the EUI-64 address {@code text} names, and otherwise what {@code refusal} answers,
-     * as {@link #parseEui48(CharSequence, MacAddressValue, MacAddressRefusal)} reads an EUI-48 address.
-     *
-     * @throws NullPointerException if an argument is null
+     * A builder of a parser of EUI-48 addresses: a parser built from it makes the six octets and throws a refusal, as
+     * {@link #parseEui48(CharSequence)} does, until {@link MacAddressParser.Builder#reading} is given other functions.
      */
-    public static <T> T parseEui64(CharSequence text, MacAddressValue<T> value, MacAddressRefusal<T> refusal) {
-        return parseEui64(text, 0, AddressGrammar.length(text), value, refusal);
+    public static MacAddressParser.Builder<byte[]> eui48Parser() {
+        return new MacAddressParser.Builder<>(EUI48_OCTETS, EUI48, MacAddressRefusal.throwing());
     }
 
-    /**
-     * {@link #parseEui64(CharSequence, MacAddressValue, MacAddressRefusal)} of the text {@code text} holds over
-     * {@code [from, to)}.
-     *
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if an argument is null
-     */
-    public static <T> T parseEui64(CharSequence text, int from, int to, MacAddressValue<T> value,
-            MacAddressRefusal<T> refusal) {
-        return read(text, from, to, EUI64_OCTETS, Objects.requireNonNull(value, "value"),
-                Objects.requireNonNull(refusal, "refusal"));
-    }
-
-    /**
-     * {@link #parseEui64(CharSequence, MacAddressValue, MacAddressRefusal)} of the octets of {@code text} over
-     * {@code [from, to)}, read as {@link #parseEui48(byte[], int, int, MacAddressValue, MacAddressRefusal)} reads them.
-     *
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if an argument is null
-     */
-    public static <T> T parseEui64(byte[] text, int from, int to, MacAddressValue<T> value,
-            MacAddressRefusal<T> refusal) {
-        return read(text, from, to, EUI64_OCTETS, Objects.requireNonNull(value, "value"),
-                Objects.requireNonNull(refusal, "refusal"));
-    }
-
-    /**
-     * A reader of EUI-64 addresses with {@code value} and {@code refusal} bound to it.
-     *
-     * @throws NullPointerException if an argument is null
-     */
-    public static <T> MacAddressReader<T> eui64Reader(MacAddressValue<T> value, MacAddressRefusal<T> refusal) {
-        return new MacAddressReader<>(EUI64_OCTETS, value, refusal);
+    /** A builder of a parser of EUI-64 addresses, as {@link #eui48Parser()} makes one of EUI-48 addresses. */
+    public static MacAddressParser.Builder<byte[]> eui64Parser() {
+        return new MacAddressParser.Builder<>(EUI64_OCTETS, EUI64, MacAddressRefusal.throwing());
     }
 
     /**

@@ -79,7 +79,7 @@ public record Iri(String text, Optional<String> scheme, Optional<Authority> auth
 
     /**
      * The reference {@code text} is over {@code [from, to)}, split at the boundaries {@link IriValue#of} receives:
-     * the value function a caller hands a parse to build an {@code Iri}. Like the canonical constructor it trusts
+     * the value function a caller binds to a parser to build an {@code Iri}. Like the canonical constructor it trusts
      * what it is given, so the boundaries must be ones a parse found.
      *
      * @throws IndexOutOfBoundsException if a component's range is not within {@code text}
@@ -112,21 +112,22 @@ public record Iri(String text, Optional<String> scheme, Optional<Authority> auth
 
     /**
      * A builder of a parser of URI-references (RFC 3986) that may refuse a length, a relative one, a scheme or a
-     * fragment.
+     * fragment: a parser built from it makes an {@code Iri} with {@link #of} and throws a refusal, until
+     * {@link IriReferenceParser.Builder#reading} is given other functions.
      */
-    public static IriReferenceParser.Builder uriParser() {
-        return new IriReferenceParser.Builder(Grammar.URI);
+    public static IriReferenceParser.Builder<Iri> uriParser() {
+        return new IriReferenceParser.Builder<>(Grammar.URI, NEW, IriRefusal.throwing(Grammar.URI));
     }
 
     /**
      * A builder of a parser of IRI-references (RFC 3987) that may refuse a length, a relative one, a scheme or a
-     * fragment.
+     * fragment, as {@link #uriParser()} makes one of URI-references.
      */
-    public static IriReferenceParser.Builder iriParser() {
-        return new IriReferenceParser.Builder(Grammar.IRI);
+    public static IriReferenceParser.Builder<Iri> iriParser() {
+        return new IriReferenceParser.Builder<>(Grammar.IRI, NEW, IriRefusal.throwing(Grammar.IRI));
     }
 
-    private static IriReferenceParser parser(Grammar grammar) {
+    private static IriReferenceParser<Iri> parser(Grammar grammar) {
         return Objects.requireNonNull(grammar, "grammar") == Grammar.IRI ? IriReferenceParser.IRI_REFERENCE
                 : IriReferenceParser.URI_REFERENCE;
     }

@@ -165,13 +165,14 @@ class IriTest {
         IriValue<Object> read = (text, from, to, schemeEnd, userinfoEnd, hostFrom, hostTo, kind, portAt, pathFrom,
                 queryAt, fragmentAt) -> "read";
         IriRefusal<Object> refusal = SyntaxRefusals.iri((text, from, to, reason, index) -> List.of(reason, index));
+        IriReferenceParser<Object> parser = Iri.iriParser().reading(read, refusal).build();
         for (int c = 0x80; c <= Character.MAX_CODE_POINT; c++) {
             String path = "a" + Character.toString(c);
             boolean admitted = in(ucschar, c);
             boolean queryAlone = in(iprivate, c);
             Object refused = List.of(queryAlone ? IriSyntaxException.Reason.PRIVATE_USE
                     : IriSyntaxException.Reason.NOT_UCSCHAR, 1);
-            if (!(admitted ? "read" : refused).equals(IriReferenceParser.IRI_REFERENCE.parse(path, read, refusal))
+            if (!(admitted ? "read" : refused).equals(parser.parse(path))
                     || Iri.isValid("?" + path, Grammar.IRI) != (admitted || queryAlone)) {
                 fail("U+%04X".formatted(c));
             }
