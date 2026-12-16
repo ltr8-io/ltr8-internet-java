@@ -117,8 +117,8 @@ class HubVectorsTest {
         for (String reason : reasons) {
             indexed.put(reason, !UNINDEXED.contains(reason));
         }
-        Set<String> limits = options.contains("max_length") ? Set.of("max_length") : Set.of();
-        return new Format(options, indexed, constraints, limits);
+        Set<String> bounds = options.contains("max_length") ? Set.of("max_length") : Set.of();
+        return new Format(options, indexed, constraints, bounds);
     }
 
     /** What the suite holds at {@code SUITE_PIN}: every case, and those of octets that are no UTF-8. */

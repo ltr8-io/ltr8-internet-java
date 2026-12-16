@@ -266,8 +266,9 @@ bound, or four times as many octets, is refused with none read, and a bound of n
 octets, so the cost does not grow with the text. The
 refusal is an `IriConstraintException`, a `UriTemplateConstraintException` or a `MailboxConstraintException`, and no
 `…SyntaxException`. It has no index. Its `constraint()` is `MAX_LENGTH`, or `MIN_LENGTH` where a caller has set a
-`minLength`; its `bound()` is the figure the length was held to, 8,192 by default, and -1 for a constraint judged on
-a reference or a template; and its message states the bound, as `the text is longer than maxLength, 8192 code points`.
+`minLength`; its `bound()` is the figure the length was held to, by default 8,192 for a reference or a template and
+1,024 for a mailbox, and -1 for a constraint judged on a reference or a template; and its message states the bound, as
+`the text is longer than maxLength, 8192 code points`.
 
 **To tell a text too long from one that is malformed** where `tryParse` is empty or `isValid` false, `parse` the text
 and catch the one exception or the other, or build the parser with an `IriRefusal`, a `MailboxRefusal` or a
