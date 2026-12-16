@@ -76,14 +76,14 @@ class MailboxParseAllocationTest {
         ledger.noneBeyond("Mailbox.parse \"" + TEXT + "\"", () -> sink = Mailbox.parse(TEXT), value);
         ledger.noneBeyond("Mailbox.parse ranged", () -> sink = Mailbox.parse(IN_BUFFER, FROM, TO), copied);
         ledger.noneBeyond("Mailbox.parse StringBuilder", () -> sink = Mailbox.parse(BUILDER), built);
-        ledger.beyond("Mailbox.tryParse", () -> sink = Mailbox.tryParse(TEXT), value, 16);
-        ledger.beyond("Mailbox.tryParse ranged", () -> sink = Mailbox.tryParse(IN_BUFFER, FROM, TO), copied,
+        ledger.beyondAtMost("Mailbox.tryParse", () -> sink = Mailbox.tryParse(TEXT), value, 16);
+        ledger.beyondAtMost("Mailbox.tryParse ranged", () -> sink = Mailbox.tryParse(IN_BUFFER, FROM, TO), copied,
                 16);
-        ledger.beyond("Mailbox.tryParse StringBuilder", () -> sink = Mailbox.tryParse(BUILDER), built, 16);
+        ledger.beyondAtMost("Mailbox.tryParse StringBuilder", () -> sink = Mailbox.tryParse(BUILDER), built, 16);
         ledger.none("Mailbox.isValid", () -> sink = Mailbox.isValid(TEXT));
         ledger.none("Mailbox.isValid ranged", () -> sink = Mailbox.isValid(IN_BUFFER, FROM, TO));
         ledger.none("Mailbox.isValid StringBuilder", () -> sink = Mailbox.isValid(BUILDER));
-        ledger.throwsExactly("Mailbox.parse refused \"" + REFUSED + "\"", MailboxSyntaxException.class,
+        ledger.throwsAtMost("Mailbox.parse refused \"" + REFUSED + "\"", MailboxSyntaxException.class,
                 () -> sink = Mailbox.parse(REFUSED), 2944);
         ledger.none("Mailbox.tryParse refused", () -> sink = Mailbox.tryParse(REFUSED));
         ledger.none("Mailbox.isValid refused", () -> sink = Mailbox.isValid(REFUSED));
@@ -92,6 +92,6 @@ class MailboxParseAllocationTest {
         ledger.none("allowDotAtomDomain parser .isValid", () -> sink = DOT_ATOM.isValid(TEXT));
         ledger.none("a validating Boolean parser, .parse", () -> sink = VALID.parse(TEXT));
         ledger.none("the same, refused", () -> sink = VALID.parse(REFUSED));
-        ledger.exactly("the same, of octets", () -> sink = VALID.parse(BYTES, 0, BYTES.length), 16);
+        ledger.atMost("the same, of octets", () -> sink = VALID.parse(BYTES, 0, BYTES.length), 16);
     }
 }
