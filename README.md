@@ -23,7 +23,7 @@ https://ltr8.io.
 - Java 21 or later: the jar is compiled with `--release 21`.
 - JPMS module `io.ltr8.internet`, exporting `io.ltr8.internet`.
 - Two runtime dependencies, and none outside the ltr8 libraries:
-  [ltr8-unicode-identifier](https://github.com/ltr8-io/ltr8-unicode-identifier) 1.0.0
+  [ltr8-unicode-identifier](https://github.com/ltr8-io/ltr8-unicode-identifier) 1.1.0
   (`io.ltr8:ltr8-unicode-identifier`, module `io.ltr8.unicode.identifier`), for NFC, the runtime's Unicode version and
   the Unicode properties IDNA2008 reads that `java.lang.Character` lacks; and
   [ltr8-unicode-units](https://github.com/ltr8-io/ltr8-unicode-units) 1.0.0 (`io.ltr8:ltr8-unicode-units`, module
@@ -654,13 +654,13 @@ per label, and its value holds names the parse builds.
 | Entry point | Returns | Beyond the value, on success | Refusal, throwing | Refusal, not throwing |
 |---|---|---|---|---|
 | `HostName.parse` | `HostName` (24; 80 with the copy) | 0 | 3,056 | |
-| `HostName.parse` of `bücher.example` | `HostName` (144) | 1,984: the IDNA2008 checks of the label and its Punycode encoding, a `String` per label | | |
+| `HostName.parse` of `bücher.example` | `HostName` (144) | 2,752: the IDNA2008 checks of the label and its Punycode encoding, a `String` per label | | |
 | `HostName.tryParse` | `Optional<HostName>` | 16: the `Optional` | | 0 |
 | `HostName.isValid` | `boolean` | 0 | | 0 |
 | `HostNameParser.ANY` `.parse`, `.tryParse`, `.isValid` | as `HostName`'s | 0, 16, 0 | 3,056 | 0 |
 | a validating `Boolean` parser, `.parse` of text / of a `byte[]` | `TRUE` / `FALSE` | 0 / 16: the octets' view | | 0 |
-| `allowIdn(false)` parser, `.parse` | `HostName` (24) | 0 | 4,392, `bücher.example`: judged whole, then refused | |
-| the same parser, `.tryParse`, `.isValid` | as `HostName`'s | 16, 0 | | 1,600: judged whole, then refused |
+| `allowIdn(false)` parser, `.parse` | `HostName` (24) | 0 | 5,160, `bücher.example`: judged whole, then refused | |
+| the same parser, `.tryParse`, `.isValid` | as `HostName`'s | 16, 0 | | 2,368: judged whole, then refused |
 | `Host.parse` | `HostName` (24) | 0 | 3,056 | |
 | `Host.parse` of `192.0.2.1` / `[2001:db8::1]` | `Host.Address` (72 / 136) | 24 / 32: the octet array | 3,048, `192.0.2.256` | |
 | `Host.tryParse` of the three | `Optional<Host>` | 16, 40, 48 | | 0 |
@@ -726,7 +726,7 @@ text a `URI` read from text holds, so it costs what `Iri.parse` costs.
 ```
 scripts/fetch-suite.sh           # fetches the project's conformance suite, which the tests read
 ./gradlew build                  # compiles, generates the Javadoc and runs the tests
-./gradlew publishToMavenLocal    # installs io.ltr8:ltr8-internet:1.0.1-SNAPSHOT in ~/.m2
+./gradlew publishToMavenLocal    # installs io.ltr8:ltr8-internet:1.0.1 in ~/.m2
 ```
 
 The build compiles for Java 21 on whichever JDK runs it, 21 or later, and the tests run on that JDK. To test on
