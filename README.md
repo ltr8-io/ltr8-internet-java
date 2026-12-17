@@ -554,10 +554,10 @@ it the stack trace, which grows with the caller's stack: these were measured wit
 
 Measured on JDK 21.0.12 and 25.0.2 (Oracle HotSpot, 64-bit, arm64), with compressed oops and class pointers and
 without compact object headers, which `parseAllocation` sets since JDK 27's default differs, **in the interpreter**
-(`-Xint`), and alike on both. The interpreter allocates exactly what the bytecode does, the same on every run;
-compiled code only allocates less, because C2 removes some objects at some call sites and not at others. So each
-figure is the most a call allocates. Another object layout moves the figures; compact object headers make every
-object smaller.
+(`-Xint`), and alike on both but in the four rows of `bücher.example`, which 25.0.2 measures 24 bytes lower: the table
+gives 21's. The interpreter allocates exactly what the bytecode does, the same on every run; compiled code only
+allocates less, because C2 removes some objects at some call sites and not at others. So each figure is the most a
+call allocates. Another object layout moves the figures; compact object headers make every object smaller.
 
 `AddressParseAllocationTest` holds the addresses, networks and EUIs, and `NameParseAllocationTest` the host names,
 hosts and references, each asserting every figure as a ceiling and a figure of zero as zero: a call fails them only

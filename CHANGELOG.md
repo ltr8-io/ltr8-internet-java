@@ -8,10 +8,12 @@ is this port's own.
 - **Runs beside ltr8-unicode-identifier 1.1.0.** It depends on 1.1.0 and is compiled against it. 1.0.0 calls the
   `String` forms of `Unicode.nfc` and `Unicode.nfkcCasefold`, which 1.1.0 replaces with `CharSequence` forms, so 1.0.0
   throws `NoSuchMethodError` on reading a host name when a build resolves ltr8-unicode-identifier to 1.1.0, as Gradle
-  does for a build that depends on 1.1.0 itself. 1.0.0 runs with ltr8-unicode-identifier 1.0.x only.
-- **A host name beyond ASCII allocates more**, 768 bytes for `bücher.example`. Its IDNA2008 checks fold each code point by
-  ltr8-unicode-identifier's `NFKC_CASEFOLD`, which from 1.0.1 folds the text in NFD so that two spellings of one text
-  fold to one string. The README's table and the allocation ceilings state the new figures.
+  does for a build that depends on 1.1.0 itself. 1.0.0 runs with ltr8-unicode-identifier 1.0.x only, and 1.0.1 with
+  1.1.0 or later.
+- **A host name beyond ASCII, or with an A-label, allocates more**: 768 bytes for `bücher.example` and for
+  `xn--bcher-kva.example`. Its IDNA2008 checks fold each code point by ltr8-unicode-identifier's `NFKC_CASEFOLD`,
+  which from 1.0.1 folds the text in NFD so that two spellings of one text fold to one string. The README's table and
+  the allocation ceilings state the new figures.
 
 ## 1.0.0 - 2026-12-17
 
