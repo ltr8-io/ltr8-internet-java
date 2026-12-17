@@ -29,17 +29,17 @@ https://ltr8.io.
   [ltr8-unicode-units](https://github.com/ltr8-io/ltr8-unicode-units) 1.0.0 (`io.ltr8:ltr8-unicode-units`, module
   `io.ltr8.unicode.units`), which counts a text's code points and its UTF-8, and judges and steps through it.
 
-The coordinates are `io.ltr8:ltr8-internet:1.0.0`, on Maven Central:
+The coordinates are `io.ltr8:ltr8-internet:1.0.1`, on Maven Central:
 
 ```kotlin
-implementation("io.ltr8:ltr8-internet:1.0.0")
+implementation("io.ltr8:ltr8-internet:1.0.1")
 ```
 
 ```xml
 <dependency>
     <groupId>io.ltr8</groupId>
     <artifactId>ltr8-internet</artifactId>
-    <version>1.0.0</version>
+    <version>1.0.1</version>
 </dependency>
 ```
 
@@ -552,12 +552,12 @@ same strings. A `tryParse`'s `Optional` (16 bytes) is counted beyond the value. 
 the figure is everything it allocates. A thrown refusal is the exception, its message and its stack trace, most of
 it the stack trace, which grows with the caller's stack: these were measured with the parse called from a frame 103 deep.
 
-Measured on JDK 21.0.12 and 25.0.2 (Oracle HotSpot, 64-bit, arm64), with compressed oops and class pointers and
-without compact object headers, which `parseAllocation` sets since JDK 27's default differs, **in the interpreter**
-(`-Xint`), and alike on both but in the four rows of `bücher.example`, which 25.0.2 measures 24 bytes lower: the table
-gives 21's. The interpreter allocates exactly what the bytecode does, the same on every run; compiled code only
-allocates less, because C2 removes some objects at some call sites and not at others. So each figure is the most a
-call allocates. Another object layout moves the figures; compact object headers make every object smaller.
+Measured on JDK 21.0.12 and 25.0.2 (Oracle HotSpot, 64-bit, arm64), with compressed oops and class pointers and without
+compact object headers, which `parseAllocation` sets since JDK 27's default differs, **in the interpreter** (`-Xint`), and
+alike on both but in the three rows of `bücher.example`, whose four figures 25.0.2 measures 24 bytes lower: the table gives
+21's. The interpreter allocates exactly what the bytecode does, the same on every run; compiled code only allocates less,
+because C2 removes some objects at some call sites and not at others. So each figure is the most a call allocates. Another
+object layout moves the figures; compact object headers make every object smaller.
 
 `AddressParseAllocationTest` holds the addresses, networks and EUIs, and `NameParseAllocationTest` the host names,
 hosts and references, each asserting every figure as a ceiling and a figure of zero as zero: a call fails them only
@@ -726,7 +726,7 @@ text a `URI` read from text holds, so it costs what `Iri.parse` costs.
 ```
 scripts/fetch-suite.sh           # fetches the project's conformance suite, which the tests read
 ./gradlew build                  # compiles, generates the Javadoc and runs the tests
-./gradlew publishToMavenLocal    # installs io.ltr8:ltr8-internet:1.0.1 in ~/.m2
+./gradlew publishToMavenLocal    # installs io.ltr8:ltr8-internet:1.0.2-SNAPSHOT in ~/.m2
 ```
 
 The build compiles for Java 21 on whichever JDK runs it, 21 or later, and the tests run on that JDK. To test on
