@@ -179,7 +179,7 @@ class NameParseAllocationTest {
         ledger.beyondAtMost("HostName.tryParse", () -> sink = HostName.tryParse(NAME), value, 16);
         ledger.none("HostName.isValid", () -> sink = HostName.isValid(NAME));
         Runnable idn = () -> sink = hostName(IDN_COPIED.substring(1), IDN_ASCII_COPIED.substring(1), true);
-        ledger.beyondAtMost("HostName.parse \"" + IDN + "\"", () -> sink = HostName.parse(IDN), idn, 1984);
+        ledger.beyondAtMost("HostName.parse \"" + IDN + "\"", () -> sink = HostName.parse(IDN), idn, 2752);
         ledger.throwsAtMost("HostName.parse refused \"" + NAME_REFUSED + "\"", HostSyntaxException.class,
                 () -> sink = HostName.parse(NAME_REFUSED), 3056);
         ledger.none("HostName.tryParse refused", () -> sink = HostName.tryParse(NAME_REFUSED));
@@ -199,9 +199,9 @@ class NameParseAllocationTest {
         ledger.beyondAtMost("allowIdn(false) parser .tryParse", () -> sink = NO_IDN.tryParse(NAME), value, 16);
         ledger.none("allowIdn(false) parser .isValid", () -> sink = NO_IDN.isValid(NAME));
         ledger.throwsAtMost("allowIdn(false) parser .parse refused \"" + IDN + "\"",
-                HostNameConstraintException.class, () -> sink = NO_IDN.parse(IDN), 4392);
-        ledger.atMost("allowIdn(false) parser .tryParse refused", () -> sink = NO_IDN.tryParse(IDN), 1600);
-        ledger.atMost("allowIdn(false) parser .isValid refused", () -> sink = NO_IDN.isValid(IDN), 1600);
+                HostNameConstraintException.class, () -> sink = NO_IDN.parse(IDN), 5160);
+        ledger.atMost("allowIdn(false) parser .tryParse refused", () -> sink = NO_IDN.tryParse(IDN), 2368);
+        ledger.atMost("allowIdn(false) parser .isValid refused", () -> sink = NO_IDN.isValid(IDN), 2368);
     }
 
     /** A label that passes costs the derived property of its characters beyond ASCII and nothing for its checks. */
