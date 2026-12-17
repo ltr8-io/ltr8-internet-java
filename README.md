@@ -16,7 +16,7 @@ A parse returns a value or refuses the text; it never rewrites the text into som
 
 It is the Java port of the ltr8-internet project, one library in several languages, whose hub is
 [ltr8-io/ltr8-internet](https://github.com/ltr8-io/ltr8-internet). The documentation of the ltr8 libraries is published at
-https://ltr8.io. Nothing is released yet.
+https://ltr8.io.
 
 ## Requirements
 
@@ -29,7 +29,19 @@ https://ltr8.io. Nothing is released yet.
   [ltr8-unicode-units](https://github.com/ltr8-io/ltr8-unicode-units) 1.0.0 (`io.ltr8:ltr8-unicode-units`, module
   `io.ltr8.unicode.units`), which counts a text's code points and its UTF-8, and judges and steps through it.
 
-The coordinates are `io.ltr8:ltr8-internet`.
+The coordinates are `io.ltr8:ltr8-internet:1.0.0`, on Maven Central:
+
+```kotlin
+implementation("io.ltr8:ltr8-internet:1.0.0")
+```
+
+```xml
+<dependency>
+    <groupId>io.ltr8</groupId>
+    <artifactId>ltr8-internet</artifactId>
+    <version>1.0.0</version>
+</dependency>
+```
 
 A host name beyond ASCII is judged by the runtime's Unicode version: Java 21 carries Unicode 15.0. Every case of the
 project's conformance suite answers alike in each version from its floor to its ceiling; two runtimes may part on a
@@ -714,7 +726,7 @@ text a `URI` read from text holds, so it costs what `Iri.parse` costs.
 ```
 scripts/fetch-suite.sh           # fetches the project's conformance suite, which the tests read
 ./gradlew build                  # compiles, generates the Javadoc and runs the tests
-./gradlew publishToMavenLocal    # installs io.ltr8:ltr8-internet:1.0.0 in ~/.m2
+./gradlew publishToMavenLocal    # installs io.ltr8:ltr8-internet:1.0.1-SNAPSHOT in ~/.m2
 ```
 
 The build compiles for Java 21 on whichever JDK runs it, 21 or later, and the tests run on that JDK. To test on
