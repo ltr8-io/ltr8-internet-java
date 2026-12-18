@@ -31,7 +31,7 @@ final class IriInputs {
         };
     }
 
-    /** A reference of some 500 characters with a userinfo, a port, a deep path and a query, ending in {@code last}. */
+    /** A reference of 673 characters with a userinfo, a port, a deep path and a query, ending in {@code last}. */
     private static String longReference(char last) {
         StringBuilder text = new StringBuilder("https://user.name:secret@www.example.com:8443");
         for (int i = 0; i < 24; i++) {
