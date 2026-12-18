@@ -39,7 +39,8 @@ public final class IriReferenceParser<T> {
     static final IriValue<Optional<Iri>> PRESENT = (text, from, to, schemeEnd, userinfoEnd, hostFrom,
             hostTo, hostKind, portAt, pathFrom, queryAt, fragmentAt) -> Optional.of(Iri.of(text, from, to, schemeEnd,
             userinfoEnd, hostFrom, hostTo, hostKind, portAt, pathFrom, queryAt, fragmentAt));
-    private static final IriValue<Boolean> ADMITTED = (text, from, to, schemeEnd, userinfoEnd, hostFrom, hostTo,
+    /** {@code isValid}'s value, which a read answers by identity, so that octets need no view to be handed it. */
+    static final IriValue<Boolean> ADMITTED = (text, from, to, schemeEnd, userinfoEnd, hostFrom, hostTo,
             hostKind, portAt, pathFrom, queryAt, fragmentAt) -> Boolean.TRUE;
 
     // After every static their construction reads, which is null until its own declaration has run.
@@ -203,39 +204,25 @@ public final class IriReferenceParser<T> {
         return IriGrammar.read(text, from, to, this, value, refusal);
     }
 
-    /**
-     * {@link #read(Object, int, int, Object, Object)} of a window, over its range, with the copy of the scan that reads
-     * its type, or with {@code perRead} the one that reads every type through the window's interface.
-     */
-    <R> R read(Input input, boolean perRead, Object value, Object refusal) {
+    /** {@link #read(Object, int, int, Object, Object)} of a window, over its range. */
+    <R> R read(Input input, Object value, Object refusal) {
         if (LengthBound.isShorterThan(input, minLength)) {
             return refuseLength(input.text(), input.from(), input.to(), refusal, Constraint.MIN_LENGTH, minLength);
         }
         if (LengthBound.isLongerThan(input, maxLength)) {
             return refuseLength(input.text(), input.from(), input.to(), refusal, Constraint.MAX_LENGTH, maxLength);
         }
-        return perRead ? IriGrammar.readPerRead(input, this, value, refusal)
-                : IriGrammar.read(input, this, value, refusal);
+        return IriGrammar.read(input, this, value, refusal);
     }
 
-    /** {@link #isValid(CharSequence)} of a window. */
+    /** {@link #isValid(CharSequence)} of a window: a window the caller keeps is read with no allocation. */
     boolean isValid(Input input) {
-        return read(input, false, ADMITTED, Answer.REFUSED);
+        return read(input, ADMITTED, Answer.REFUSED);
     }
 
     /** {@link #parse(CharSequence)} of a window. */
     T parse(Input input) {
-        return read(input, false, value, refusal);
-    }
-
-    /** {@link #isValid(Input)}, every unit read through the window's interface. */
-    boolean isValidPerRead(Input input) {
-        return read(input, true, ADMITTED, Answer.REFUSED);
-    }
-
-    /** {@link #parse(Input)}, every unit read through the window's interface. */
-    T parsePerRead(Input input) {
-        return read(input, true, value, refusal);
+        return read(input, value, refusal);
     }
 
     @SuppressWarnings("unchecked")

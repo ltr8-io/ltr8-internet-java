@@ -224,7 +224,7 @@ class InputTest {
                                         "%02X %02X %02X %02X to %d".formatted(lead, second, third, fourth, to));
                             }
                         }
-                        assertEquals(Utf8Array.next(octets, 0, 4), Utf8Buffer.next(buffer, 0, 4));
+                        assertEquals(Input.of(octets, 0, 4).next(0), buffer.window(0, 4).next(0));
                     }
                 }
             }

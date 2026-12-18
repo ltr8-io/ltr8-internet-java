@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Runs the benchmarks of benchmarks/RESULTS.md on Java 27 and writes JMH's text and JSON output to benchmarks/raw/.
 #
-#   benchmarks/run.sh public <label>   the public entry points, which run on any commit from the harness's on
-#   benchmarks/run.sh windows          the windows, both scans, the segments and the polluted profile
+#   benchmarks/run.sh public <label>      the public entry points, which run on any commit from the harness's on
+#   benchmarks/run.sh pollution <label>   the public entry points, clean and polluted; public alone, so the same
+#   benchmarks/run.sh windows             a kept window of each type, and the ladder of receiver types
 #
 # JAVA_HOME may name another JDK to run Gradle; the benchmarks run on the toolchain's Java 27 whichever it is.
 set -euo pipefail
@@ -21,15 +22,17 @@ case "${1:-}" in
     run 'IriParseBenchmark.string' "$label-parse-string"
     run 'IriParseBenchmark.(builder|octets) -p input=short,long,nonAscii' "$label-parse-other"
     ;;
+  pollution)
+    label="${2:?a label for the output, such as before or after}"
+    run 'IriPublicPollutionBenchmark' "$label-pollution"
+    ;;
   windows)
     run 'IriWindowBenchmark.isValid' windows-isvalid
     run 'IriWindowBenchmark.parse -p window=array,directBuffer -p input=nonAscii' windows-parse
-    run 'IriSegmentBenchmark.isValid' segment-isvalid
-    run 'IriSegmentBenchmark.parse -p input=nonAscii' segment-parse
-    run 'IriPollutionBenchmark' pollution
+    run 'IriDispatchBenchmark' dispatch
     ;;
   *)
-    echo "usage: $0 public <label> | windows" >&2
+    echo "usage: $0 public <label> | pollution <label> | windows" >&2
     exit 2
     ;;
 esac

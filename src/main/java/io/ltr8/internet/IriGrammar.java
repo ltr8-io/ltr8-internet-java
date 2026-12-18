@@ -21,9 +21,8 @@ import io.ltr8.internet.IriSyntaxException.Reason;
  * a refusal worded for a person does. The delimiters are ASCII, which no octet of a UTF-8 sequence beyond ASCII is,
  * so octets are read as the text they encode with every index counting octets.
  *
- * <p>The pass is {@link IriScan}, written once. A read chooses the copy of it that reads the text's type, once per
- * reference, so that no loop of it reads more than one type; {@link #readPerRead} reads every type through the one
- * written over the {@link Input} interface, and is kept to be measured against.
+ * <p>The pass is {@link IriScan}, over a window ({@link Input}); a read of a text the port's entry points take makes
+ * the window for it.
  */
 final class IriGrammar {
 
@@ -88,31 +87,15 @@ final class IriGrammar {
     /**
      * The read behind every form: what {@code value} makes of the reference {@code text} is over {@code [from, to)}
      * under {@code parser}'s grammar, if its options admit it, and otherwise what {@code refusal} answers -- an
-     * {@link Answer}'s answer, or a call of an {@link IriRefusal} -- read by the copy of {@link IriScan} for the type
-     * of {@code text}. The caller has judged the range to be within the text, and the length where it judges one: this
-     * bounds none.
+     * {@link Answer}'s answer, or a call of an {@link IriRefusal}. The caller has judged the range to be within the
+     * text, and the length where it judges one: this bounds none.
      */
     static <T> T read(Object text, int from, int to, IriReferenceParser<?> parser, Object value, Object refusal) {
-        if (text instanceof String string) {
-            return IriScanString.read(string, from, to, parser, value, refusal);
-        }
-        return text instanceof byte[] octets ? IriScanOctets.read(octets, from, to, parser, value, refusal)
-                : IriScanSequence.read((CharSequence) text, from, to, parser, value, refusal);
+        return read(Input.of(text, from, to), parser, value, refusal);
     }
 
     /** {@link #read(Object, int, int, IriReferenceParser, Object, Object)} of a window, over its range. */
     static <T> T read(Input input, IriReferenceParser<?> parser, Object value, Object refusal) {
-        int from = input.from();
-        int to = input.to();
-        return switch (input) {
-            case Chars chars -> read(chars.text(), from, to, parser, value, refusal);
-            case Utf8Array octets -> IriScanOctets.read(octets.text(), from, to, parser, value, refusal);
-            case Utf8Buffer buffer -> IriScanBuffer.read(buffer, from, to, parser, value, refusal);
-        };
-    }
-
-    /** {@link #read(Input, IriReferenceParser, Object, Object)}, every unit read through the window's interface. */
-    static <T> T readPerRead(Input input, IriReferenceParser<?> parser, Object value, Object refusal) {
         return IriScan.read(input, input.from(), input.to(), parser, value, refusal);
     }
 
@@ -173,8 +156,7 @@ final class IriGrammar {
         Octets.checkRange(text, from, to);
         IriReferenceParser<?> parser = grammar == Iri.Grammar.IRI ? IriReferenceParser.IRI_REFERENCE
                 : IriReferenceParser.URI_REFERENCE;
-        Object refused = text instanceof Utf8Buffer.View view ? read(view.window(from, to), parser, null, WORDS)
-                : read(text, from, to, parser, null, WORDS);
+        Object refused = read(text, from, to, parser, null, WORDS);
         if (!(refused instanceof Long packed) || REASONS[reason(packed)] != reason || index(packed) != index) {
             throw new IllegalArgumentException("the text is not refused as " + reason + " at index " + index
                     + " under the " + grammar + " grammar");

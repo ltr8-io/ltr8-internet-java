@@ -5,17 +5,12 @@ import java.nio.ByteBuffer;
 /**
  * A window: the range {@code [from, to)} of a text that a reader reads in place, of UTF-16 units ({@link Chars}) or of
  * UTF-8 octets ({@link Utf8Array}, {@link Utf8Buffer}). An index is in the window's own unit and absolute in what it
- * is a window of, so a refusal's index is into the caller's text. A caller keeps a window and re-aims it at each value,
- * so that a read allocates nothing for its input.
+ * is a window of, so a refusal's index is into the caller's text. A caller that keeps a window and re-aims it at each
+ * value reads with no allocation for its input.
  *
  * <p>Every window answers the same reads. {@link #unit} is the raw unit; below 0x80 it is the same ASCII character in
  * either encoding and never part of a longer sequence, so a reader takes ASCII by it with no decoding.
  * {@link #codePointAt} decodes the character at an index, and {@link #next} steps past it.
- *
- * <p>Sealed so that a reader dispatches on the type once per value, to a copy of itself that reads one type: HotSpot
- * inlines a call per unit only while the call has seen one or two receiver types, and a call's profile is its
- * method's, shared by every caller of the method, so one program that reads three types slows a shared loop for all
- * of them. {@link IriScan} reads through this interface at every unit, and is what the copies are measured against.
  */
 sealed interface Input permits Chars, Utf8Array, Utf8Buffer {
 
@@ -73,27 +68,14 @@ sealed interface Input permits Chars, Utf8Array, Utf8Buffer {
                 : new Utf8Buffer(buffer, from, to);
     }
 
-    // The reads as IriScan, the template of the copies that read one type, calls them: in a copy each is the type's
-    // own read of the same name, over its storage, and here it is the window's, one call per read.
-
-    static int unit(Input text, int index) {
-        return text.unit(index);
-    }
-
-    /** The window's {@link #codePointAt}, whose end is {@code to}: a reader reads a window over its whole range. */
-    static int codePointAt(Input text, int index, int to) {
-        return text.codePointAt(index);
-    }
-
-    static int next(Input text, int index, int to) {
-        return text.next(index);
-    }
-
-    static int indexOf(Input text, int c, int from, int to) {
-        return text.indexOf(c, from, to);
-    }
-
-    static Object text(Input text) {
-        return text.text();
+    /**
+     * A window over {@code [from, to)} of text as the port's readers of an {@code Object} take it: a sequence, octets
+     * in an array, or a buffer's {@link Utf8Buffer.View}.
+     */
+    static Input of(Object text, int from, int to) {
+        if (text instanceof byte[] octets) {
+            return of(octets, from, to);
+        }
+        return text instanceof Utf8Buffer.View view ? view.window(from, to) : of((CharSequence) text, from, to);
     }
 }

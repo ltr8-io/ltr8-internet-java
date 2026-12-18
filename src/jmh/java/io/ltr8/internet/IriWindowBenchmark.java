@@ -16,9 +16,8 @@ import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.annotations.Warmup;
 
 /**
- * A reference read through a window of octets the benchmark keeps, so that nothing is allocated for the input: with
- * the copy of the scan that reads the window's type, chosen once per reference ({@code perValue}), and with the scan
- * that reads every unit through the window's interface ({@code perRead}). Each JVM reads one type of window.
+ * A reference read through a window of octets the benchmark keeps, so that nothing is allocated for the input. Each
+ * JVM reads one type of window.
  */
 @State(Scope.Benchmark)
 @BenchmarkMode(Mode.AverageTime)
@@ -49,29 +48,18 @@ public class IriWindowBenchmark {
             case "heapBuffer" -> Input.of(ByteBuffer.wrap(octets), 0, octets.length);
             default -> throw new IllegalArgumentException(window);
         };
-        if (!isValidPerValue() || !isValidPerRead() || !parsePerValue().text().equals(string)
-                || !parsePerRead().text().equals(string)) {
+        if (!isValid() || !parse().text().equals(string)) {
             throw new IllegalStateException(input + " is not read through the " + window);
         }
     }
 
     @Benchmark
-    public boolean isValidPerValue() {
+    public boolean isValid() {
         return IriReferenceParser.IRI_REFERENCE.isValid(text);
     }
 
     @Benchmark
-    public boolean isValidPerRead() {
-        return IriReferenceParser.IRI_REFERENCE.isValidPerRead(text);
-    }
-
-    @Benchmark
-    public Iri parsePerValue() {
+    public Iri parse() {
         return IriReferenceParser.IRI_REFERENCE.parse(text);
-    }
-
-    @Benchmark
-    public Iri parsePerRead() {
-        return IriReferenceParser.IRI_REFERENCE.parsePerRead(text);
     }
 }

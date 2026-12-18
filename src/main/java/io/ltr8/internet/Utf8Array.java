@@ -4,9 +4,7 @@ import java.util.Objects;
 
 /**
  * A window of UTF-8 octets over a {@code byte[]}, or over a buffer's array where that is the buffer from its first
- * element. Its static reads are over the array itself, and are what the copy of a reader for octets calls; its own
- * reads, the ones through {@link Input}, are those. The decoding here is the port's one of octets in an array:
- * {@link Octets#codePoint} is it.
+ * element. The decoding here is the port's one of octets in an array: {@link Octets#codePoint} is it.
  */
 final class Utf8Array implements Input {
 
@@ -43,7 +41,7 @@ final class Utf8Array implements Input {
 
     @Override
     public int unit(int index) {
-        return unit(octets, index);
+        return octets[index] & 0xFF;
     }
 
     @Override
@@ -53,21 +51,22 @@ final class Utf8Array implements Input {
 
     @Override
     public int next(int index) {
-        return next(octets, index, to);
+        return index + 1 + Math.max(0, continuations(octets[index] & 0xFF));
     }
 
     @Override
     public int indexOf(int c, int from, int to) {
-        return indexOf(octets, c, from, to);
+        for (int i = from; i < to; i++) {
+            if (octets[i] == c) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     @Override
     public byte[] text() {
         return octets;
-    }
-
-    static int unit(byte[] octets, int index) {
-        return octets[index] & 0xFF;
     }
 
     /**
@@ -96,23 +95,6 @@ final class Utf8Array implements Input {
             value = value << 6 | octet & 0x3F;
         }
         return value;
-    }
-
-    static int next(byte[] octets, int index, int to) {
-        return index + 1 + Math.max(0, continuations(octets[index] & 0xFF));
-    }
-
-    static int indexOf(byte[] octets, int c, int from, int to) {
-        for (int i = from; i < to; i++) {
-            if (octets[i] == c) {
-                return i;
-            }
-        }
-        return -1;
-    }
-
-    static Object text(byte[] octets) {
-        return octets;
     }
 
     /** The continuation octets {@code lead} begins a sequence of: 0 of ASCII, 1 to 3, or -1 where it leads none. */

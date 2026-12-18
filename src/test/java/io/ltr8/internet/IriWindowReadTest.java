@@ -12,12 +12,11 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 /**
- * A reference read through a window answers what the public reads answer of the same range, with the copy of the scan
- * that reads the window's type and with the scan that reads every type through the window's interface: the same
+ * A reference read through a window of each type answers what the public reads answer of the same range: the same
  * boundaries and text, or the same refusal at the same index. Each range starts inside its text, so an index that
  * forgot where the window starts would differ.
  */
-class IriScanVariantsTest {
+class IriWindowReadTest {
 
     private static final IriReferenceParser<Object> URI = recording(Iri.uriParser());
     private static final IriReferenceParser<Object> IRI = recording(Iri.iriParser());
@@ -96,7 +95,7 @@ class IriScanVariantsTest {
                 }
             }
         }
-        assertTrue(read > 100_000, "read " + read);
+        assertTrue(read > 50_000, "read " + read);
     }
 
     @Test
@@ -139,15 +138,12 @@ class IriScanVariantsTest {
                     IriReferenceParser.IRI_REFERENCE)) {
                 for (Input window : List.of(Input.of(padded, 3, to), Input.of(new StringBuilder(padded), 3, to))) {
                     assertThrowsAlike(() -> parser.parse(padded, 3, to), () -> parser.parse(window), text);
-                    assertThrowsAlike(() -> parser.parse(padded, 3, to), () -> parser.parsePerRead(window), text);
                 }
                 if (StandardCharsets.UTF_8.newEncoder().canEncode(padded)) {
                     byte[] octets = padded.getBytes(StandardCharsets.UTF_8);
                     for (Input window : octetWindows(octets, 3, octets.length - 2)) {
                         assertThrowsAlike(() -> parser.parse(octets, 3, octets.length - 2), () -> parser.parse(window),
                                 text);
-                        assertThrowsAlike(() -> parser.parse(octets, 3, octets.length - 2),
-                                () -> parser.parsePerRead(window), text);
                     }
                 }
             }
@@ -161,7 +157,6 @@ class IriScanVariantsTest {
                     IriReferenceParser.IRI_REFERENCE)) {
                 Input window = Input.of(text);
                 assertEquals(parser.isValid(text), parser.isValid(window), text);
-                assertEquals(parser.isValid(text), parser.isValidPerRead(window), text);
             }
         }
     }
@@ -169,8 +164,7 @@ class IriScanVariantsTest {
     private static int agree(Object expected, IriReferenceParser<Object> parser, Input window, String text) {
         String label = window.getClass().getSimpleName() + " " + text;
         assertEquals(expected, parser.parse(window), label);
-        assertEquals(expected, parser.parsePerRead(window), label);
-        return 2;
+        return 1;
     }
 
     private static void assertThrowsAlike(Supplier<Iri> expected, Supplier<Iri> actual, String label) {
