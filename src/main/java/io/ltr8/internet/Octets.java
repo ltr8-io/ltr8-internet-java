@@ -60,9 +60,9 @@ final class Octets implements CharSequence {
     }
 
     /**
-     * The text over {@code [from, to)}: a sequence's characters, or octets read as UTF-8, each maximal subpart of an
-     * ill-formed sequence read as the one U+FFFD Unicode \u00A73.9 substitutes for it, which no format here admits as
-     * itself.
+     * The text over {@code [from, to)}: a sequence's characters, or octets read as UTF-8, of an array or of a buffer's
+     * {@link Utf8Buffer.View}, each maximal subpart of an ill-formed sequence read as the one U+FFFD Unicode \u00A73.9
+     * substitutes for it, which no format here admits as itself.
      */
     static String string(Object text, int from, int to) {
         // Kept small, every other text apart: a value's components are each one call, which the JIT inlines only so.
@@ -70,6 +70,9 @@ final class Octets implements CharSequence {
     }
 
     private static String notString(Object text, int from, int to) {
+        if (text instanceof Utf8Buffer.View view) {
+            return view.string(from, to);
+        }
         if (!(text instanceof byte[] octets)) {
             CharSequence sequence = (CharSequence) text;
             return from == 0 && to == sequence.length() ? sequence.toString()
@@ -98,41 +101,7 @@ final class Octets implements CharSequence {
      * where the octets there are none: no overlong form, surrogate or value beyond U+10FFFF.
      */
     static int codePoint(byte[] octets, int index, int to) {
-        int lead = octets[index] & 0xFF;
-        if (lead < 0x80) {
-            return lead;
-        }
-        int count;
-        int low = 0x80;
-        int high = 0xBF;
-        int value;
-        if (lead >= 0xC2 && lead <= 0xDF) {
-            count = 1;
-            value = lead & 0x1F;
-        } else if (lead >= 0xE0 && lead <= 0xEF) {
-            count = 2;
-            value = lead & 0x0F;
-            low = lead == 0xE0 ? 0xA0 : 0x80;
-            high = lead == 0xED ? 0x9F : 0xBF;
-        } else if (lead >= 0xF0 && lead <= 0xF4) {
-            count = 3;
-            value = lead & 0x07;
-            low = lead == 0xF0 ? 0x90 : 0x80;
-            high = lead == 0xF4 ? 0x8F : 0xBF;
-        } else {
-            return -1;
-        }
-        if (index + count >= to) {
-            return -1;
-        }
-        for (int k = 1; k <= count; k++) {
-            int next = octets[index + k] & 0xFF;
-            if (next < (k == 1 ? low : 0x80) || next > (k == 1 ? high : 0xBF)) {
-                return -1;
-            }
-            value = value << 6 | next & 0x3F;
-        }
-        return value;
+        return Utf8Array.codePointAt(octets, index, to);
     }
 
     /** The octets of {@code codePoint} in UTF-8. */

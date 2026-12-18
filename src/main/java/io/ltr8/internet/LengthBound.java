@@ -48,6 +48,24 @@ final class LengthBound {
                 : CodePoints.isShorterThan((CharSequence) text, from, to, min);
     }
 
+    /** Whether the range of the window {@code input} is more than {@code max}. */
+    static boolean isLongerThan(Input input, int max) {
+        return switch (input) {
+            case Chars chars -> CodePoints.isLongerThan(chars.text(), chars.from(), chars.to(), max);
+            case Utf8Array octets -> CodePoints.isLongerThan(octets.text(), octets.from(), octets.to(), max);
+            case Utf8Buffer buffer -> CodePoints.isLongerThan(buffer.buffer(), buffer.from(), buffer.to(), max);
+        };
+    }
+
+    /** Whether the range of the window {@code input} is fewer than {@code min}. */
+    static boolean isShorterThan(Input input, int min) {
+        return switch (input) {
+            case Chars chars -> CodePoints.isShorterThan(chars.text(), chars.from(), chars.to(), min);
+            case Utf8Array octets -> CodePoints.isShorterThan(octets.text(), octets.from(), octets.to(), min);
+            case Utf8Buffer buffer -> CodePoints.isShorterThan(buffer.buffer(), buffer.from(), buffer.to(), min);
+        };
+    }
+
     /** The message of a constraint exception for a text's length. */
     static String refusal(boolean tooShort, int bound) {
         return (tooShort ? "the text is shorter than minLength, " : "the text is longer than maxLength, ") + bound

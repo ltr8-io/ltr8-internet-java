@@ -203,6 +203,41 @@ public final class IriReferenceParser<T> {
         return IriGrammar.read(text, from, to, this, value, refusal);
     }
 
+    /**
+     * {@link #read(Object, int, int, Object, Object)} of a window, over its range, with the copy of the scan that reads
+     * its type, or with {@code perRead} the one that reads every type through the window's interface.
+     */
+    <R> R read(Input input, boolean perRead, Object value, Object refusal) {
+        if (LengthBound.isShorterThan(input, minLength)) {
+            return refuseLength(input.text(), input.from(), input.to(), refusal, Constraint.MIN_LENGTH, minLength);
+        }
+        if (LengthBound.isLongerThan(input, maxLength)) {
+            return refuseLength(input.text(), input.from(), input.to(), refusal, Constraint.MAX_LENGTH, maxLength);
+        }
+        return perRead ? IriGrammar.readPerRead(input, this, value, refusal)
+                : IriGrammar.read(input, this, value, refusal);
+    }
+
+    /** {@link #isValid(CharSequence)} of a window. */
+    boolean isValid(Input input) {
+        return read(input, false, ADMITTED, Answer.REFUSED);
+    }
+
+    /** {@link #parse(CharSequence)} of a window. */
+    T parse(Input input) {
+        return read(input, false, value, refusal);
+    }
+
+    /** {@link #isValid(Input)}, every unit read through the window's interface. */
+    boolean isValidPerRead(Input input) {
+        return read(input, true, ADMITTED, Answer.REFUSED);
+    }
+
+    /** {@link #parse(Input)}, every unit read through the window's interface. */
+    T parsePerRead(Input input) {
+        return read(input, true, value, refusal);
+    }
+
     @SuppressWarnings("unchecked")
     private static <T> T refuseLength(Object text, int from, int to, Object refusal, Constraint broken, int bound) {
         return refusal instanceof Answer<?> answer ? (T) answer.answer()
