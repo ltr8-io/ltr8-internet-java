@@ -1,0 +1,791 @@
+# JMH version: 1.37
+# VM version: JDK 27.0.1.1, Java HotSpot(TM) 64-Bit Server VM, 27.0.1.1+4-22
+# VM invoker: /Users/david/.sdkman/candidates/java/27.0.1.1-oracle/bin/java
+# VM options: -Dfile.encoding=UTF-8 -Duser.country=AU -Duser.language=en -Duser.variant -Xms2g -Xmx2g
+# Blackhole mode: compiler (auto-detected, use -Djmh.blackhole.autoDetect=false to disable)
+# Warmup: 5 iterations, 1 s each
+# Measurement: 5 iterations, 1 s each
+# Timeout: 10 min per iteration
+# Threads: 1 thread, will synchronize iterations
+# Benchmark mode: Average time, time/op
+# Benchmark: io.ltr8.internet.IriParseBenchmark.builder
+# Parameters: (input = short)
+
+# Run progress: 0.00% complete, ETA 00:02:00
+# Fork: 1 of 2
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:/Users/david/.gradle/caches/modules-2/files-2.1/org.openjdk.jmh/jmh-core/1.37/896f27e49105b35ea1964319c83d12082e7a79ef/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: 100.478 ns/op
+# Warmup Iteration   2: 86.502 ns/op
+# Warmup Iteration   3: 86.936 ns/op
+# Warmup Iteration   4: 84.926 ns/op
+# Warmup Iteration   5: 84.432 ns/op
+Iteration   1: 85.068 ns/op
+                 gc.alloc.rate:      5021.837 MB/sec
+                 gc.alloc.rate.norm: 448.001 B/op
+                 gc.count:           4.000 counts
+                 gc.time:            4.000 ms
+
+Iteration   2: 83.719 ns/op
+                 gc.alloc.rate:      5102.707 MB/sec
+                 gc.alloc.rate.norm: 448.001 B/op
+                 gc.count:           4.000 counts
+                 gc.time:            4.000 ms
+
+Iteration   3: 84.002 ns/op
+                 gc.alloc.rate:      5085.519 MB/sec
+                 gc.alloc.rate.norm: 448.001 B/op
+                 gc.count:           4.000 counts
+                 gc.time:            4.000 ms
+
+Iteration   4: 87.138 ns/op
+                 gc.alloc.rate:      4902.539 MB/sec
+                 gc.alloc.rate.norm: 448.001 B/op
+                 gc.count:           4.000 counts
+                 gc.time:            4.000 ms
+
+Iteration   5: 85.113 ns/op
+                 gc.alloc.rate:      5018.909 MB/sec
+                 gc.alloc.rate.norm: 448.001 B/op
+                 gc.count:           4.000 counts
+                 gc.time:            4.000 ms
+
+
+# Run progress: 8.33% complete, ETA 00:01:52
+# Fork: 2 of 2
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:/Users/david/.gradle/caches/modules-2/files-2.1/org.openjdk.jmh/jmh-core/1.37/896f27e49105b35ea1964319c83d12082e7a79ef/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: 95.451 ns/op
+# Warmup Iteration   2: 75.188 ns/op
+# Warmup Iteration   3: 75.073 ns/op
+# Warmup Iteration   4: 75.221 ns/op
+# Warmup Iteration   5: 75.251 ns/op
+Iteration   1: 75.321 ns/op
+                 gc.alloc.rate:      5671.643 MB/sec
+                 gc.alloc.rate.norm: 448.000 B/op
+                 gc.count:           5.000 counts
+                 gc.time:            5.000 ms
+
+Iteration   2: 75.344 ns/op
+                 gc.alloc.rate:      5669.934 MB/sec
+                 gc.alloc.rate.norm: 448.000 B/op
+                 gc.count:           5.000 counts
+                 gc.time:            5.000 ms
+
+Iteration   3: 75.134 ns/op
+                 gc.alloc.rate:      5685.809 MB/sec
+                 gc.alloc.rate.norm: 448.000 B/op
+                 gc.count:           4.000 counts
+                 gc.time:            3.000 ms
+
+Iteration   4: 75.271 ns/op
+                 gc.alloc.rate:      5675.467 MB/sec
+                 gc.alloc.rate.norm: 448.000 B/op
+                 gc.count:           5.000 counts
+                 gc.time:            5.000 ms
+
+Iteration   5: 75.229 ns/op
+                 gc.alloc.rate:      5678.478 MB/sec
+                 gc.alloc.rate.norm: 448.000 B/op
+                 gc.count:           5.000 counts
+                 gc.time:            5.000 ms
+
+
+
+Result "io.ltr8.internet.IriParseBenchmark.builder":
+  80.134 ±(99.9%) 7.885 ns/op [Average]
+  (min, avg, max) = (75.134, 80.134, 87.138), stdev = 5.216
+  CI (99.9%): [72.248, 88.019] (assumes normal distribution)
+
+Secondary result "io.ltr8.internet.IriParseBenchmark.builder:gc.alloc.rate":
+  5351.284 ±(99.9%) 523.972 MB/sec [Average]
+  (min, avg, max) = (4902.539, 5351.284, 5685.809), stdev = 346.575
+  CI (99.9%): [4827.312, 5875.256] (assumes normal distribution)
+
+Secondary result "io.ltr8.internet.IriParseBenchmark.builder:gc.alloc.rate.norm":
+  448.001 ±(99.9%) 0.001 B/op [Average]
+  (min, avg, max) = (448.000, 448.001, 448.001), stdev = 0.001
+  CI (99.9%): [448.000, 448.001] (assumes normal distribution)
+
+Secondary result "io.ltr8.internet.IriParseBenchmark.builder:gc.count":
+  44.000 ±(99.9%) 0.001 counts [Sum]
+  (min, avg, max) = (4.000, 4.400, 5.000), stdev = 0.516
+  CI (99.9%): [44.000, 44.000] (assumes normal distribution)
+
+Secondary result "io.ltr8.internet.IriParseBenchmark.builder:gc.time":
+  43.000 ±(99.9%) 0.001 ms [Sum]
+  (min, avg, max) = (3.000, 4.300, 5.000), stdev = 0.675
+  CI (99.9%): [43.000, 43.000] (assumes normal distribution)
+
+
+# JMH version: 1.37
+# VM version: JDK 27.0.1.1, Java HotSpot(TM) 64-Bit Server VM, 27.0.1.1+4-22
+# VM invoker: /Users/david/.sdkman/candidates/java/27.0.1.1-oracle/bin/java
+# VM options: -Dfile.encoding=UTF-8 -Duser.country=AU -Duser.language=en -Duser.variant -Xms2g -Xmx2g
+# Blackhole mode: compiler (auto-detected, use -Djmh.blackhole.autoDetect=false to disable)
+# Warmup: 5 iterations, 1 s each
+# Measurement: 5 iterations, 1 s each
+# Timeout: 10 min per iteration
+# Threads: 1 thread, will synchronize iterations
+# Benchmark mode: Average time, time/op
+# Benchmark: io.ltr8.internet.IriParseBenchmark.builder
+# Parameters: (input = long)
+
+# Run progress: 16.67% complete, ETA 00:01:42
+# Fork: 1 of 2
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:/Users/david/.gradle/caches/modules-2/files-2.1/org.openjdk.jmh/jmh-core/1.37/896f27e49105b35ea1964319c83d12082e7a79ef/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: 978.441 ns/op
+# Warmup Iteration   2: 981.330 ns/op
+# Warmup Iteration   3: 967.262 ns/op
+# Warmup Iteration   4: 972.905 ns/op
+# Warmup Iteration   5: 981.934 ns/op
+Iteration   1: 986.084 ns/op
+                 gc.alloc.rate:      1787.030 MB/sec
+                 gc.alloc.rate.norm: 1848.006 B/op
+                 gc.count:           2.000 counts
+                 gc.time:            3.000 ms
+
+Iteration   2: 969.557 ns/op
+                 gc.alloc.rate:      1817.487 MB/sec
+                 gc.alloc.rate.norm: 1848.006 B/op
+                 gc.count:           1.000 counts
+                 gc.time:            1.000 ms
+
+Iteration   3: 973.784 ns/op
+                 gc.alloc.rate:      1809.591 MB/sec
+                 gc.alloc.rate.norm: 1848.006 B/op
+                 gc.count:           2.000 counts
+                 gc.time:            4.000 ms
+
+Iteration   4: 967.924 ns/op
+                 gc.alloc.rate:      1820.551 MB/sec
+                 gc.alloc.rate.norm: 1848.006 B/op
+                 gc.count:           1.000 counts
+                 gc.time:            1.000 ms
+
+Iteration   5: 972.528 ns/op
+                 gc.alloc.rate:      1811.871 MB/sec
+                 gc.alloc.rate.norm: 1848.006 B/op
+                 gc.count:           2.000 counts
+                 gc.time:            4.000 ms
+
+
+# Run progress: 25.00% complete, ETA 00:01:31
+# Fork: 2 of 2
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:/Users/david/.gradle/caches/modules-2/files-2.1/org.openjdk.jmh/jmh-core/1.37/896f27e49105b35ea1964319c83d12082e7a79ef/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: 982.222 ns/op
+# Warmup Iteration   2: 997.879 ns/op
+# Warmup Iteration   3: 972.434 ns/op
+# Warmup Iteration   4: 970.382 ns/op
+# Warmup Iteration   5: 972.938 ns/op
+Iteration   1: 971.005 ns/op
+                 gc.alloc.rate:      1814.779 MB/sec
+                 gc.alloc.rate.norm: 1848.006 B/op
+                 gc.count:           2.000 counts
+                 gc.time:            3.000 ms
+
+Iteration   2: 967.831 ns/op
+                 gc.alloc.rate:      1820.737 MB/sec
+                 gc.alloc.rate.norm: 1848.006 B/op
+                 gc.count:           1.000 counts
+                 gc.time:            1.000 ms
+
+Iteration   3: 968.347 ns/op
+                 gc.alloc.rate:      1819.806 MB/sec
+                 gc.alloc.rate.norm: 1848.006 B/op
+                 gc.count:           2.000 counts
+                 gc.time:            3.000 ms
+
+Iteration   4: 966.843 ns/op
+                 gc.alloc.rate:      1822.620 MB/sec
+                 gc.alloc.rate.norm: 1848.006 B/op
+                 gc.count:           1.000 counts
+                 gc.time:            2.000 ms
+
+Iteration   5: 969.160 ns/op
+                 gc.alloc.rate:      1818.176 MB/sec
+                 gc.alloc.rate.norm: 1848.006 B/op
+                 gc.count:           2.000 counts
+                 gc.time:            3.000 ms
+
+
+
+Result "io.ltr8.internet.IriParseBenchmark.builder":
+  971.306 ±(99.9%) 8.522 ns/op [Average]
+  (min, avg, max) = (966.843, 971.306, 986.084), stdev = 5.637
+  CI (99.9%): [962.784, 979.828] (assumes normal distribution)
+
+Secondary result "io.ltr8.internet.IriParseBenchmark.builder:gc.alloc.rate":
+  1814.265 ±(99.9%) 15.753 MB/sec [Average]
+  (min, avg, max) = (1787.030, 1814.265, 1822.620), stdev = 10.420
+  CI (99.9%): [1798.512, 1830.018] (assumes normal distribution)
+
+Secondary result "io.ltr8.internet.IriParseBenchmark.builder:gc.alloc.rate.norm":
+  1848.006 ±(99.9%) 0.001 B/op [Average]
+  (min, avg, max) = (1848.006, 1848.006, 1848.006), stdev = 0.001
+  CI (99.9%): [1848.006, 1848.006] (assumes normal distribution)
+
+Secondary result "io.ltr8.internet.IriParseBenchmark.builder:gc.count":
+  16.000 ±(99.9%) 0.001 counts [Sum]
+  (min, avg, max) = (1.000, 1.600, 2.000), stdev = 0.516
+  CI (99.9%): [16.000, 16.000] (assumes normal distribution)
+
+Secondary result "io.ltr8.internet.IriParseBenchmark.builder:gc.time":
+  25.000 ±(99.9%) 0.001 ms [Sum]
+  (min, avg, max) = (1.000, 2.500, 4.000), stdev = 1.179
+  CI (99.9%): [25.000, 25.000] (assumes normal distribution)
+
+
+# JMH version: 1.37
+# VM version: JDK 27.0.1.1, Java HotSpot(TM) 64-Bit Server VM, 27.0.1.1+4-22
+# VM invoker: /Users/david/.sdkman/candidates/java/27.0.1.1-oracle/bin/java
+# VM options: -Dfile.encoding=UTF-8 -Duser.country=AU -Duser.language=en -Duser.variant -Xms2g -Xmx2g
+# Blackhole mode: compiler (auto-detected, use -Djmh.blackhole.autoDetect=false to disable)
+# Warmup: 5 iterations, 1 s each
+# Measurement: 5 iterations, 1 s each
+# Timeout: 10 min per iteration
+# Threads: 1 thread, will synchronize iterations
+# Benchmark mode: Average time, time/op
+# Benchmark: io.ltr8.internet.IriParseBenchmark.builder
+# Parameters: (input = nonAscii)
+
+# Run progress: 33.33% complete, ETA 00:01:21
+# Fork: 1 of 2
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:/Users/david/.gradle/caches/modules-2/files-2.1/org.openjdk.jmh/jmh-core/1.37/896f27e49105b35ea1964319c83d12082e7a79ef/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: 443.224 ns/op
+# Warmup Iteration   2: 424.426 ns/op
+# Warmup Iteration   3: 417.729 ns/op
+# Warmup Iteration   4: 405.841 ns/op
+# Warmup Iteration   5: 403.723 ns/op
+Iteration   1: 404.575 ns/op
+                 gc.alloc.rate:      1602.722 MB/sec
+                 gc.alloc.rate.norm: 680.003 B/op
+                 gc.count:           2.000 counts
+                 gc.time:            4.000 ms
+
+Iteration   2: 406.565 ns/op
+                 gc.alloc.rate:      1594.862 MB/sec
+                 gc.alloc.rate.norm: 680.003 B/op
+                 gc.count:           1.000 counts
+                 gc.time:            1.000 ms
+
+Iteration   3: 400.792 ns/op
+                 gc.alloc.rate:      1617.796 MB/sec
+                 gc.alloc.rate.norm: 680.003 B/op
+                 gc.count:           1.000 counts
+                 gc.time:            2.000 ms
+
+Iteration   4: 407.125 ns/op
+                 gc.alloc.rate:      1592.699 MB/sec
+                 gc.alloc.rate.norm: 680.003 B/op
+                 gc.count:           2.000 counts
+                 gc.time:            3.000 ms
+
+Iteration   5: 406.370 ns/op
+                 gc.alloc.rate:      1595.546 MB/sec
+                 gc.alloc.rate.norm: 680.003 B/op
+                 gc.count:           1.000 counts
+                 gc.time:            2.000 ms
+
+
+# Run progress: 41.67% complete, ETA 00:01:11
+# Fork: 2 of 2
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:/Users/david/.gradle/caches/modules-2/files-2.1/org.openjdk.jmh/jmh-core/1.37/896f27e49105b35ea1964319c83d12082e7a79ef/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: 447.371 ns/op
+# Warmup Iteration   2: 429.292 ns/op
+# Warmup Iteration   3: 416.399 ns/op
+# Warmup Iteration   4: 406.863 ns/op
+# Warmup Iteration   5: 410.453 ns/op
+Iteration   1: 410.799 ns/op
+                 gc.alloc.rate:      1578.450 MB/sec
+                 gc.alloc.rate.norm: 680.003 B/op
+                 gc.count:           2.000 counts
+                 gc.time:            3.000 ms
+
+Iteration   2: 407.710 ns/op
+                 gc.alloc.rate:      1590.385 MB/sec
+                 gc.alloc.rate.norm: 680.003 B/op
+                 gc.count:           1.000 counts
+                 gc.time:            2.000 ms
+
+Iteration   3: 406.798 ns/op
+                 gc.alloc.rate:      1593.941 MB/sec
+                 gc.alloc.rate.norm: 680.003 B/op
+                 gc.count:           1.000 counts
+                 gc.time:            2.000 ms
+
+Iteration   4: 409.247 ns/op
+                 gc.alloc.rate:      1584.414 MB/sec
+                 gc.alloc.rate.norm: 680.003 B/op
+                 gc.count:           1.000 counts
+                 gc.time:            1.000 ms
+
+Iteration   5: 408.568 ns/op
+                 gc.alloc.rate:      1586.932 MB/sec
+                 gc.alloc.rate.norm: 680.003 B/op
+                 gc.count:           2.000 counts
+                 gc.time:            3.000 ms
+
+
+
+Result "io.ltr8.internet.IriParseBenchmark.builder":
+  406.855 ±(99.9%) 4.134 ns/op [Average]
+  (min, avg, max) = (400.792, 406.855, 410.799), stdev = 2.735
+  CI (99.9%): [402.721, 410.989] (assumes normal distribution)
+
+Secondary result "io.ltr8.internet.IriParseBenchmark.builder:gc.alloc.rate":
+  1593.775 ±(99.9%) 16.278 MB/sec [Average]
+  (min, avg, max) = (1578.450, 1593.775, 1617.796), stdev = 10.767
+  CI (99.9%): [1577.496, 1610.053] (assumes normal distribution)
+
+Secondary result "io.ltr8.internet.IriParseBenchmark.builder:gc.alloc.rate.norm":
+  680.003 ±(99.9%) 0.001 B/op [Average]
+  (min, avg, max) = (680.003, 680.003, 680.003), stdev = 0.001
+  CI (99.9%): [680.003, 680.003] (assumes normal distribution)
+
+Secondary result "io.ltr8.internet.IriParseBenchmark.builder:gc.count":
+  14.000 ±(99.9%) 0.001 counts [Sum]
+  (min, avg, max) = (1.000, 1.400, 2.000), stdev = 0.516
+  CI (99.9%): [14.000, 14.000] (assumes normal distribution)
+
+Secondary result "io.ltr8.internet.IriParseBenchmark.builder:gc.time":
+  23.000 ±(99.9%) 0.001 ms [Sum]
+  (min, avg, max) = (1.000, 2.300, 4.000), stdev = 0.949
+  CI (99.9%): [23.000, 23.000] (assumes normal distribution)
+
+
+# JMH version: 1.37
+# VM version: JDK 27.0.1.1, Java HotSpot(TM) 64-Bit Server VM, 27.0.1.1+4-22
+# VM invoker: /Users/david/.sdkman/candidates/java/27.0.1.1-oracle/bin/java
+# VM options: -Dfile.encoding=UTF-8 -Duser.country=AU -Duser.language=en -Duser.variant -Xms2g -Xmx2g
+# Blackhole mode: compiler (auto-detected, use -Djmh.blackhole.autoDetect=false to disable)
+# Warmup: 5 iterations, 1 s each
+# Measurement: 5 iterations, 1 s each
+# Timeout: 10 min per iteration
+# Threads: 1 thread, will synchronize iterations
+# Benchmark mode: Average time, time/op
+# Benchmark: io.ltr8.internet.IriParseBenchmark.octets
+# Parameters: (input = short)
+
+# Run progress: 50.00% complete, ETA 00:01:01
+# Fork: 1 of 2
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:/Users/david/.gradle/caches/modules-2/files-2.1/org.openjdk.jmh/jmh-core/1.37/896f27e49105b35ea1964319c83d12082e7a79ef/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: 113.927 ns/op
+# Warmup Iteration   2: 97.839 ns/op
+# Warmup Iteration   3: 104.589 ns/op
+# Warmup Iteration   4: 104.823 ns/op
+# Warmup Iteration   5: 102.468 ns/op
+Iteration   1: 97.826 ns/op
+                 gc.alloc.rate:      4366.810 MB/sec
+                 gc.alloc.rate.norm: 448.001 B/op
+                 gc.count:           3.000 counts
+                 gc.time:            3.000 ms
+
+Iteration   2: 99.510 ns/op
+                 gc.alloc.rate:      4292.945 MB/sec
+                 gc.alloc.rate.norm: 448.001 B/op
+                 gc.count:           4.000 counts
+                 gc.time:            4.000 ms
+
+Iteration   3: 98.262 ns/op
+                 gc.alloc.rate:      4347.472 MB/sec
+                 gc.alloc.rate.norm: 448.001 B/op
+                 gc.count:           3.000 counts
+                 gc.time:            3.000 ms
+
+Iteration   4: 97.462 ns/op
+                 gc.alloc.rate:      4383.146 MB/sec
+                 gc.alloc.rate.norm: 448.001 B/op
+                 gc.count:           4.000 counts
+                 gc.time:            4.000 ms
+
+Iteration   5: 98.870 ns/op
+                 gc.alloc.rate:      4320.482 MB/sec
+                 gc.alloc.rate.norm: 448.001 B/op
+                 gc.count:           4.000 counts
+                 gc.time:            4.000 ms
+
+
+# Run progress: 58.33% complete, ETA 00:00:51
+# Fork: 2 of 2
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:/Users/david/.gradle/caches/modules-2/files-2.1/org.openjdk.jmh/jmh-core/1.37/896f27e49105b35ea1964319c83d12082e7a79ef/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: 109.036 ns/op
+# Warmup Iteration   2: 93.537 ns/op
+# Warmup Iteration   3: 94.386 ns/op
+# Warmup Iteration   4: 93.114 ns/op
+# Warmup Iteration   5: 92.417 ns/op
+Iteration   1: 90.487 ns/op
+                 gc.alloc.rate:      4721.035 MB/sec
+                 gc.alloc.rate.norm: 448.001 B/op
+                 gc.count:           4.000 counts
+                 gc.time:            5.000 ms
+
+Iteration   2: 90.305 ns/op
+                 gc.alloc.rate:      4730.627 MB/sec
+                 gc.alloc.rate.norm: 448.001 B/op
+                 gc.count:           4.000 counts
+                 gc.time:            4.000 ms
+
+Iteration   3: 90.583 ns/op
+                 gc.alloc.rate:      4716.075 MB/sec
+                 gc.alloc.rate.norm: 448.001 B/op
+                 gc.count:           4.000 counts
+                 gc.time:            4.000 ms
+
+Iteration   4: 89.862 ns/op
+                 gc.alloc.rate:      4753.939 MB/sec
+                 gc.alloc.rate.norm: 448.001 B/op
+                 gc.count:           4.000 counts
+                 gc.time:            4.000 ms
+
+Iteration   5: 89.719 ns/op
+                 gc.alloc.rate:      4761.262 MB/sec
+                 gc.alloc.rate.norm: 448.001 B/op
+                 gc.count:           4.000 counts
+                 gc.time:            3.000 ms
+
+
+
+Result "io.ltr8.internet.IriParseBenchmark.octets":
+  94.288 ±(99.9%) 6.593 ns/op [Average]
+  (min, avg, max) = (89.719, 94.288, 99.510), stdev = 4.361
+  CI (99.9%): [87.695, 100.882] (assumes normal distribution)
+
+Secondary result "io.ltr8.internet.IriParseBenchmark.octets:gc.alloc.rate":
+  4539.379 ±(99.9%) 317.020 MB/sec [Average]
+  (min, avg, max) = (4292.945, 4539.379, 4761.262), stdev = 209.689
+  CI (99.9%): [4222.359, 4856.400] (assumes normal distribution)
+
+Secondary result "io.ltr8.internet.IriParseBenchmark.octets:gc.alloc.rate.norm":
+  448.001 ±(99.9%) 0.001 B/op [Average]
+  (min, avg, max) = (448.001, 448.001, 448.001), stdev = 0.001
+  CI (99.9%): [448.001, 448.001] (assumes normal distribution)
+
+Secondary result "io.ltr8.internet.IriParseBenchmark.octets:gc.count":
+  38.000 ±(99.9%) 0.001 counts [Sum]
+  (min, avg, max) = (3.000, 3.800, 4.000), stdev = 0.422
+  CI (99.9%): [38.000, 38.000] (assumes normal distribution)
+
+Secondary result "io.ltr8.internet.IriParseBenchmark.octets:gc.time":
+  38.000 ±(99.9%) 0.001 ms [Sum]
+  (min, avg, max) = (3.000, 3.800, 5.000), stdev = 0.632
+  CI (99.9%): [38.000, 38.000] (assumes normal distribution)
+
+
+# JMH version: 1.37
+# VM version: JDK 27.0.1.1, Java HotSpot(TM) 64-Bit Server VM, 27.0.1.1+4-22
+# VM invoker: /Users/david/.sdkman/candidates/java/27.0.1.1-oracle/bin/java
+# VM options: -Dfile.encoding=UTF-8 -Duser.country=AU -Duser.language=en -Duser.variant -Xms2g -Xmx2g
+# Blackhole mode: compiler (auto-detected, use -Djmh.blackhole.autoDetect=false to disable)
+# Warmup: 5 iterations, 1 s each
+# Measurement: 5 iterations, 1 s each
+# Timeout: 10 min per iteration
+# Threads: 1 thread, will synchronize iterations
+# Benchmark mode: Average time, time/op
+# Benchmark: io.ltr8.internet.IriParseBenchmark.octets
+# Parameters: (input = long)
+
+# Run progress: 66.67% complete, ETA 00:00:40
+# Fork: 1 of 2
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:/Users/david/.gradle/caches/modules-2/files-2.1/org.openjdk.jmh/jmh-core/1.37/896f27e49105b35ea1964319c83d12082e7a79ef/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: 953.478 ns/op
+# Warmup Iteration   2: 872.055 ns/op
+# Warmup Iteration   3: 872.690 ns/op
+# Warmup Iteration   4: 861.386 ns/op
+# Warmup Iteration   5: 860.832 ns/op
+Iteration   1: 863.403 ns/op
+                 gc.alloc.rate:      2040.953 MB/sec
+                 gc.alloc.rate.norm: 1848.005 B/op
+                 gc.count:           2.000 counts
+                 gc.time:            3.000 ms
+
+Iteration   2: 862.411 ns/op
+                 gc.alloc.rate:      2043.334 MB/sec
+                 gc.alloc.rate.norm: 1848.005 B/op
+                 gc.count:           2.000 counts
+                 gc.time:            3.000 ms
+
+Iteration   3: 860.290 ns/op
+                 gc.alloc.rate:      2048.365 MB/sec
+                 gc.alloc.rate.norm: 1848.005 B/op
+                 gc.count:           1.000 counts
+                 gc.time:            1.000 ms
+
+Iteration   4: 860.971 ns/op
+                 gc.alloc.rate:      2046.752 MB/sec
+                 gc.alloc.rate.norm: 1848.005 B/op
+                 gc.count:           2.000 counts
+                 gc.time:            3.000 ms
+
+Iteration   5: 862.613 ns/op
+                 gc.alloc.rate:      2042.744 MB/sec
+                 gc.alloc.rate.norm: 1848.005 B/op
+                 gc.count:           2.000 counts
+                 gc.time:            2.000 ms
+
+
+# Run progress: 75.00% complete, ETA 00:00:30
+# Fork: 2 of 2
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:/Users/david/.gradle/caches/modules-2/files-2.1/org.openjdk.jmh/jmh-core/1.37/896f27e49105b35ea1964319c83d12082e7a79ef/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: 954.939 ns/op
+# Warmup Iteration   2: 869.291 ns/op
+# Warmup Iteration   3: 866.308 ns/op
+# Warmup Iteration   4: 865.951 ns/op
+# Warmup Iteration   5: 862.168 ns/op
+Iteration   1: 861.405 ns/op
+                 gc.alloc.rate:      2045.688 MB/sec
+                 gc.alloc.rate.norm: 1848.005 B/op
+                 gc.count:           2.000 counts
+                 gc.time:            2.000 ms
+
+Iteration   2: 861.671 ns/op
+                 gc.alloc.rate:      2045.080 MB/sec
+                 gc.alloc.rate.norm: 1848.005 B/op
+                 gc.count:           2.000 counts
+                 gc.time:            3.000 ms
+
+Iteration   3: 860.155 ns/op
+                 gc.alloc.rate:      2048.687 MB/sec
+                 gc.alloc.rate.norm: 1848.005 B/op
+                 gc.count:           1.000 counts
+                 gc.time:            1.000 ms
+
+Iteration   4: 863.058 ns/op
+                 gc.alloc.rate:      2041.805 MB/sec
+                 gc.alloc.rate.norm: 1848.005 B/op
+                 gc.count:           2.000 counts
+                 gc.time:            3.000 ms
+
+Iteration   5: 860.104 ns/op
+                 gc.alloc.rate:      2048.707 MB/sec
+                 gc.alloc.rate.norm: 1848.005 B/op
+                 gc.count:           2.000 counts
+                 gc.time:            2.000 ms
+
+
+
+Result "io.ltr8.internet.IriParseBenchmark.octets":
+  861.608 ±(99.9%) 1.855 ns/op [Average]
+  (min, avg, max) = (860.104, 861.608, 863.403), stdev = 1.227
+  CI (99.9%): [859.753, 863.463] (assumes normal distribution)
+
+Secondary result "io.ltr8.internet.IriParseBenchmark.octets:gc.alloc.rate":
+  2045.212 ±(99.9%) 4.400 MB/sec [Average]
+  (min, avg, max) = (2040.953, 2045.212, 2048.707), stdev = 2.910
+  CI (99.9%): [2040.812, 2049.611] (assumes normal distribution)
+
+Secondary result "io.ltr8.internet.IriParseBenchmark.octets:gc.alloc.rate.norm":
+  1848.005 ±(99.9%) 0.001 B/op [Average]
+  (min, avg, max) = (1848.005, 1848.005, 1848.005), stdev = 0.001
+  CI (99.9%): [1848.005, 1848.005] (assumes normal distribution)
+
+Secondary result "io.ltr8.internet.IriParseBenchmark.octets:gc.count":
+  18.000 ±(99.9%) 0.001 counts [Sum]
+  (min, avg, max) = (1.000, 1.800, 2.000), stdev = 0.422
+  CI (99.9%): [18.000, 18.000] (assumes normal distribution)
+
+Secondary result "io.ltr8.internet.IriParseBenchmark.octets:gc.time":
+  23.000 ±(99.9%) 0.001 ms [Sum]
+  (min, avg, max) = (1.000, 2.300, 3.000), stdev = 0.823
+  CI (99.9%): [23.000, 23.000] (assumes normal distribution)
+
+
+# JMH version: 1.37
+# VM version: JDK 27.0.1.1, Java HotSpot(TM) 64-Bit Server VM, 27.0.1.1+4-22
+# VM invoker: /Users/david/.sdkman/candidates/java/27.0.1.1-oracle/bin/java
+# VM options: -Dfile.encoding=UTF-8 -Duser.country=AU -Duser.language=en -Duser.variant -Xms2g -Xmx2g
+# Blackhole mode: compiler (auto-detected, use -Djmh.blackhole.autoDetect=false to disable)
+# Warmup: 5 iterations, 1 s each
+# Measurement: 5 iterations, 1 s each
+# Timeout: 10 min per iteration
+# Threads: 1 thread, will synchronize iterations
+# Benchmark mode: Average time, time/op
+# Benchmark: io.ltr8.internet.IriParseBenchmark.octets
+# Parameters: (input = nonAscii)
+
+# Run progress: 83.33% complete, ETA 00:00:20
+# Fork: 1 of 2
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:/Users/david/.gradle/caches/modules-2/files-2.1/org.openjdk.jmh/jmh-core/1.37/896f27e49105b35ea1964319c83d12082e7a79ef/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: 520.833 ns/op
+# Warmup Iteration   2: 469.305 ns/op
+# Warmup Iteration   3: 465.723 ns/op
+# Warmup Iteration   4: 474.741 ns/op
+# Warmup Iteration   5: 480.017 ns/op
+Iteration   1: 465.192 ns/op
+                 gc.alloc.rate:      2476.163 MB/sec
+                 gc.alloc.rate.norm: 1208.003 B/op
+                 gc.count:           2.000 counts
+                 gc.time:            3.000 ms
+
+Iteration   2: 457.527 ns/op
+                 gc.alloc.rate:      2517.673 MB/sec
+                 gc.alloc.rate.norm: 1208.003 B/op
+                 gc.count:           2.000 counts
+                 gc.time:            3.000 ms
+
+Iteration   3: 463.061 ns/op
+                 gc.alloc.rate:      2487.551 MB/sec
+                 gc.alloc.rate.norm: 1208.003 B/op
+                 gc.count:           2.000 counts
+                 gc.time:            4.000 ms
+
+Iteration   4: 458.286 ns/op
+                 gc.alloc.rate:      2513.471 MB/sec
+                 gc.alloc.rate.norm: 1208.003 B/op
+                 gc.count:           2.000 counts
+                 gc.time:            2.000 ms
+
+Iteration   5: 457.573 ns/op
+                 gc.alloc.rate:      2517.316 MB/sec
+                 gc.alloc.rate.norm: 1208.003 B/op
+                 gc.count:           2.000 counts
+                 gc.time:            2.000 ms
+
+
+# Run progress: 91.67% complete, ETA 00:00:10
+# Fork: 2 of 2
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:/Users/david/.gradle/caches/modules-2/files-2.1/org.openjdk.jmh/jmh-core/1.37/896f27e49105b35ea1964319c83d12082e7a79ef/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: 530.824 ns/op
+# Warmup Iteration   2: 480.585 ns/op
+# Warmup Iteration   3: 469.666 ns/op
+# Warmup Iteration   4: 469.149 ns/op
+# Warmup Iteration   5: 468.711 ns/op
+Iteration   1: 464.733 ns/op
+                 gc.alloc.rate:      2478.635 MB/sec
+                 gc.alloc.rate.norm: 1208.003 B/op
+                 gc.count:           2.000 counts
+                 gc.time:            3.000 ms
+
+Iteration   2: 472.950 ns/op
+                 gc.alloc.rate:      2435.569 MB/sec
+                 gc.alloc.rate.norm: 1208.003 B/op
+                 gc.count:           2.000 counts
+                 gc.time:            3.000 ms
+
+Iteration   3: 472.533 ns/op
+                 gc.alloc.rate:      2437.700 MB/sec
+                 gc.alloc.rate.norm: 1208.003 B/op
+                 gc.count:           2.000 counts
+                 gc.time:            3.000 ms
+
+Iteration   4: 464.430 ns/op
+                 gc.alloc.rate:      2480.262 MB/sec
+                 gc.alloc.rate.norm: 1208.003 B/op
+                 gc.count:           2.000 counts
+                 gc.time:            2.000 ms
+
+Iteration   5: 466.287 ns/op
+                 gc.alloc.rate:      2470.234 MB/sec
+                 gc.alloc.rate.norm: 1208.003 B/op
+                 gc.count:           2.000 counts
+                 gc.time:            3.000 ms
+
+
+
+Result "io.ltr8.internet.IriParseBenchmark.octets":
+  464.257 ±(99.9%) 8.378 ns/op [Average]
+  (min, avg, max) = (457.527, 464.257, 472.950), stdev = 5.541
+  CI (99.9%): [455.879, 472.635] (assumes normal distribution)
+
+Secondary result "io.ltr8.internet.IriParseBenchmark.octets:gc.alloc.rate":
+  2481.457 ±(99.9%) 44.631 MB/sec [Average]
+  (min, avg, max) = (2435.569, 2481.457, 2517.673), stdev = 29.521
+  CI (99.9%): [2436.826, 2526.088] (assumes normal distribution)
+
+Secondary result "io.ltr8.internet.IriParseBenchmark.octets:gc.alloc.rate.norm":
+  1208.003 ±(99.9%) 0.001 B/op [Average]
+  (min, avg, max) = (1208.003, 1208.003, 1208.003), stdev = 0.001
+  CI (99.9%): [1208.003, 1208.003] (assumes normal distribution)
+
+Secondary result "io.ltr8.internet.IriParseBenchmark.octets:gc.count":
+  20.000 ±(99.9%) 0.001 counts [Sum]
+  (min, avg, max) = (2.000, 2.000, 2.000), stdev = 0.001
+  CI (99.9%): [20.000, 20.000] (assumes normal distribution)
+
+Secondary result "io.ltr8.internet.IriParseBenchmark.octets:gc.time":
+  28.000 ±(99.9%) 0.001 ms [Sum]
+  (min, avg, max) = (2.000, 2.800, 4.000), stdev = 0.632
+  CI (99.9%): [28.000, 28.000] (assumes normal distribution)
+
+
+# Run complete. Total time: 00:02:02
+
+REMEMBER: The numbers below are just data. To gain reusable insights, you need to follow up on
+why the numbers are the way they are. Use profilers (see -prof, -lprof), design factorial
+experiments, perform baseline and negative tests that provide experimental control, make sure
+the benchmarking environment is safe on JVM/OS/HW level, ask for reviews from the domain experts.
+Do not assume the numbers tell you what you want them to tell.
+
+NOTE: Current JVM experimentally supports Compiler Blackholes, and they are in use. Please exercise
+extra caution when trusting the results, look into the generated code to check the benchmark still
+works, and factor in a small probability of new VM bugs. Additionally, while comparisons between
+different JVMs are already problematic, the performance difference caused by different Blackhole
+modes can be very significant. Please make sure you use the consistent Blackhole mode for comparisons.
+
+Benchmark                                      (input)  Mode  Cnt     Score     Error   Units
+IriParseBenchmark.builder                        short  avgt   10    80.134 ±   7.885   ns/op
+IriParseBenchmark.builder:gc.alloc.rate          short  avgt   10  5351.284 ± 523.972  MB/sec
+IriParseBenchmark.builder:gc.alloc.rate.norm     short  avgt   10   448.001 ±   0.001    B/op
+IriParseBenchmark.builder:gc.count               short  avgt   10    44.000            counts
+IriParseBenchmark.builder:gc.time                short  avgt   10    43.000                ms
+IriParseBenchmark.builder                         long  avgt   10   971.306 ±   8.522   ns/op
+IriParseBenchmark.builder:gc.alloc.rate           long  avgt   10  1814.265 ±  15.753  MB/sec
+IriParseBenchmark.builder:gc.alloc.rate.norm      long  avgt   10  1848.006 ±   0.001    B/op
+IriParseBenchmark.builder:gc.count                long  avgt   10    16.000            counts
+IriParseBenchmark.builder:gc.time                 long  avgt   10    25.000                ms
+IriParseBenchmark.builder                     nonAscii  avgt   10   406.855 ±   4.134   ns/op
+IriParseBenchmark.builder:gc.alloc.rate       nonAscii  avgt   10  1593.775 ±  16.278  MB/sec
+IriParseBenchmark.builder:gc.alloc.rate.norm  nonAscii  avgt   10   680.003 ±   0.001    B/op
+IriParseBenchmark.builder:gc.count            nonAscii  avgt   10    14.000            counts
+IriParseBenchmark.builder:gc.time             nonAscii  avgt   10    23.000                ms
+IriParseBenchmark.octets                         short  avgt   10    94.288 ±   6.593   ns/op
+IriParseBenchmark.octets:gc.alloc.rate           short  avgt   10  4539.379 ± 317.020  MB/sec
+IriParseBenchmark.octets:gc.alloc.rate.norm      short  avgt   10   448.001 ±   0.001    B/op
+IriParseBenchmark.octets:gc.count                short  avgt   10    38.000            counts
+IriParseBenchmark.octets:gc.time                 short  avgt   10    38.000                ms
+IriParseBenchmark.octets                          long  avgt   10   861.608 ±   1.855   ns/op
+IriParseBenchmark.octets:gc.alloc.rate            long  avgt   10  2045.212 ±   4.400  MB/sec
+IriParseBenchmark.octets:gc.alloc.rate.norm       long  avgt   10  1848.005 ±   0.001    B/op
+IriParseBenchmark.octets:gc.count                 long  avgt   10    18.000            counts
+IriParseBenchmark.octets:gc.time                  long  avgt   10    23.000                ms
+IriParseBenchmark.octets                      nonAscii  avgt   10   464.257 ±   8.378   ns/op
+IriParseBenchmark.octets:gc.alloc.rate        nonAscii  avgt   10  2481.457 ±  44.631  MB/sec
+IriParseBenchmark.octets:gc.alloc.rate.norm   nonAscii  avgt   10  1208.003 ±   0.001    B/op
+IriParseBenchmark.octets:gc.count             nonAscii  avgt   10    20.000            counts
+IriParseBenchmark.octets:gc.time              nonAscii  avgt   10    28.000                ms
+
+Benchmark result is saved to /Users/david/github/ltr8/java/ltr8-internet-java/benchmarks/raw/after-parse-other.json

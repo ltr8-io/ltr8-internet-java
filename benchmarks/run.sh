@@ -24,7 +24,7 @@ case "${1:-}" in
     ;;
   pollution)
     label="${2:?a label for the output, such as before or after}"
-    run 'IriPublicPollutionBenchmark' "$label-pollution"
+    run 'IriPublicPollutionBenchmark' "$label-public-pollution"
     ;;
   windows)
     run 'IriWindowBenchmark.isValid' windows-isvalid

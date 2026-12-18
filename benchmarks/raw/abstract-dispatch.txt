@@ -1,0 +1,182 @@
+# JMH version: 1.37
+# VM version: JDK 27.0.1.1, Java HotSpot(TM) 64-Bit Server VM, 27.0.1.1+4-22
+# VM invoker: /Users/david/.sdkman/candidates/java/27.0.1.1-oracle/bin/java
+# VM options: -Dfile.encoding=UTF-8 -Duser.country=AU -Duser.language=en -Duser.variant -Xms2g -Xmx2g
+# Blackhole mode: compiler (auto-detected, use -Djmh.blackhole.autoDetect=false to disable)
+# Warmup: 5 iterations, 1 s each
+# Measurement: 5 iterations, 1 s each
+# Timeout: 10 min per iteration
+# Threads: 1 thread, will synchronize iterations
+# Benchmark mode: Average time, time/op
+# Benchmark: io.ltr8.internet.IriDispatchBenchmark.isValid
+# Parameters: (types = 1)
+
+# Run progress: 0.00% complete, ETA 00:01:00
+# Fork: 1 of 2
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:/Users/david/.gradle/caches/modules-2/files-2.1/org.openjdk.jmh/jmh-core/1.37/896f27e49105b35ea1964319c83d12082e7a79ef/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: 545.994 ns/op
+# Warmup Iteration   2: 531.923 ns/op
+# Warmup Iteration   3: 531.644 ns/op
+# Warmup Iteration   4: 523.223 ns/op
+# Warmup Iteration   5: 535.814 ns/op
+Iteration   1: 527.442 ns/op
+Iteration   2: 527.960 ns/op
+Iteration   3: 526.504 ns/op
+Iteration   4: 529.029 ns/op
+Iteration   5: 529.730 ns/op
+
+# Run progress: 16.67% complete, ETA 00:00:51
+# Fork: 2 of 2
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:/Users/david/.gradle/caches/modules-2/files-2.1/org.openjdk.jmh/jmh-core/1.37/896f27e49105b35ea1964319c83d12082e7a79ef/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: 553.329 ns/op
+# Warmup Iteration   2: 540.740 ns/op
+# Warmup Iteration   3: 541.132 ns/op
+# Warmup Iteration   4: 539.534 ns/op
+# Warmup Iteration   5: 541.942 ns/op
+Iteration   1: 542.158 ns/op
+Iteration   2: 542.972 ns/op
+Iteration   3: 542.882 ns/op
+Iteration   4: 539.468 ns/op
+Iteration   5: 543.660 ns/op
+
+
+Result "io.ltr8.internet.IriDispatchBenchmark.isValid":
+  535.181 ±(99.9%) 11.424 ns/op [Average]
+  (min, avg, max) = (526.504, 535.181, 543.660), stdev = 7.556
+  CI (99.9%): [523.757, 546.604] (assumes normal distribution)
+
+
+# JMH version: 1.37
+# VM version: JDK 27.0.1.1, Java HotSpot(TM) 64-Bit Server VM, 27.0.1.1+4-22
+# VM invoker: /Users/david/.sdkman/candidates/java/27.0.1.1-oracle/bin/java
+# VM options: -Dfile.encoding=UTF-8 -Duser.country=AU -Duser.language=en -Duser.variant -Xms2g -Xmx2g
+# Blackhole mode: compiler (auto-detected, use -Djmh.blackhole.autoDetect=false to disable)
+# Warmup: 5 iterations, 1 s each
+# Measurement: 5 iterations, 1 s each
+# Timeout: 10 min per iteration
+# Threads: 1 thread, will synchronize iterations
+# Benchmark mode: Average time, time/op
+# Benchmark: io.ltr8.internet.IriDispatchBenchmark.isValid
+# Parameters: (types = 2)
+
+# Run progress: 33.33% complete, ETA 00:00:40
+# Fork: 1 of 2
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:/Users/david/.gradle/caches/modules-2/files-2.1/org.openjdk.jmh/jmh-core/1.37/896f27e49105b35ea1964319c83d12082e7a79ef/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: 536.657 ns/op
+# Warmup Iteration   2: 503.505 ns/op
+# Warmup Iteration   3: 503.538 ns/op
+# Warmup Iteration   4: 503.602 ns/op
+# Warmup Iteration   5: 503.735 ns/op
+Iteration   1: 503.685 ns/op
+Iteration   2: 503.547 ns/op
+Iteration   3: 503.602 ns/op
+Iteration   4: 503.546 ns/op
+Iteration   5: 502.842 ns/op
+
+# Run progress: 50.00% complete, ETA 00:00:30
+# Fork: 2 of 2
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:/Users/david/.gradle/caches/modules-2/files-2.1/org.openjdk.jmh/jmh-core/1.37/896f27e49105b35ea1964319c83d12082e7a79ef/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: 532.989 ns/op
+# Warmup Iteration   2: 503.058 ns/op
+# Warmup Iteration   3: 503.609 ns/op
+# Warmup Iteration   4: 502.959 ns/op
+# Warmup Iteration   5: 503.829 ns/op
+Iteration   1: 503.989 ns/op
+Iteration   2: 503.980 ns/op
+Iteration   3: 503.865 ns/op
+Iteration   4: 501.774 ns/op
+Iteration   5: 502.560 ns/op
+
+
+Result "io.ltr8.internet.IriDispatchBenchmark.isValid":
+  503.339 ±(99.9%) 1.091 ns/op [Average]
+  (min, avg, max) = (501.774, 503.339, 503.989), stdev = 0.722
+  CI (99.9%): [502.248, 504.430] (assumes normal distribution)
+
+
+# JMH version: 1.37
+# VM version: JDK 27.0.1.1, Java HotSpot(TM) 64-Bit Server VM, 27.0.1.1+4-22
+# VM invoker: /Users/david/.sdkman/candidates/java/27.0.1.1-oracle/bin/java
+# VM options: -Dfile.encoding=UTF-8 -Duser.country=AU -Duser.language=en -Duser.variant -Xms2g -Xmx2g
+# Blackhole mode: compiler (auto-detected, use -Djmh.blackhole.autoDetect=false to disable)
+# Warmup: 5 iterations, 1 s each
+# Measurement: 5 iterations, 1 s each
+# Timeout: 10 min per iteration
+# Threads: 1 thread, will synchronize iterations
+# Benchmark mode: Average time, time/op
+# Benchmark: io.ltr8.internet.IriDispatchBenchmark.isValid
+# Parameters: (types = 3)
+
+# Run progress: 66.67% complete, ETA 00:00:20
+# Fork: 1 of 2
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:/Users/david/.gradle/caches/modules-2/files-2.1/org.openjdk.jmh/jmh-core/1.37/896f27e49105b35ea1964319c83d12082e7a79ef/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: 1590.675 ns/op
+# Warmup Iteration   2: 1540.364 ns/op
+# Warmup Iteration   3: 1572.995 ns/op
+# Warmup Iteration   4: 1558.453 ns/op
+# Warmup Iteration   5: 1571.690 ns/op
+Iteration   1: 1556.253 ns/op
+Iteration   2: 1506.925 ns/op
+Iteration   3: 1589.156 ns/op
+Iteration   4: 1586.712 ns/op
+Iteration   5: 1565.700 ns/op
+
+# Run progress: 83.33% complete, ETA 00:00:10
+# Fork: 2 of 2
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:/Users/david/.gradle/caches/modules-2/files-2.1/org.openjdk.jmh/jmh-core/1.37/896f27e49105b35ea1964319c83d12082e7a79ef/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: 1561.278 ns/op
+# Warmup Iteration   2: 1576.172 ns/op
+# Warmup Iteration   3: 1553.349 ns/op
+# Warmup Iteration   4: 1571.304 ns/op
+# Warmup Iteration   5: 1573.065 ns/op
+Iteration   1: 1570.412 ns/op
+Iteration   2: 1579.691 ns/op
+Iteration   3: 1571.168 ns/op
+Iteration   4: 1580.999 ns/op
+Iteration   5: 1572.639 ns/op
+
+
+Result "io.ltr8.internet.IriDispatchBenchmark.isValid":
+  1567.965 ±(99.9%) 35.685 ns/op [Average]
+  (min, avg, max) = (1506.925, 1567.965, 1589.156), stdev = 23.603
+  CI (99.9%): [1532.280, 1603.650] (assumes normal distribution)
+
+
+# Run complete. Total time: 00:01:02
+
+REMEMBER: The numbers below are just data. To gain reusable insights, you need to follow up on
+why the numbers are the way they are. Use profilers (see -prof, -lprof), design factorial
+experiments, perform baseline and negative tests that provide experimental control, make sure
+the benchmarking environment is safe on JVM/OS/HW level, ask for reviews from the domain experts.
+Do not assume the numbers tell you what you want them to tell.
+
+NOTE: Current JVM experimentally supports Compiler Blackholes, and they are in use. Please exercise
+extra caution when trusting the results, look into the generated code to check the benchmark still
+works, and factor in a small probability of new VM bugs. Additionally, while comparisons between
+different JVMs are already problematic, the performance difference caused by different Blackhole
+modes can be very significant. Please make sure you use the consistent Blackhole mode for comparisons.
+
+Benchmark                     (types)  Mode  Cnt     Score    Error  Units
+IriDispatchBenchmark.isValid        1  avgt   10   535.181 ± 11.424  ns/op
+IriDispatchBenchmark.isValid        2  avgt   10   503.339 ±  1.091  ns/op
+IriDispatchBenchmark.isValid        3  avgt   10  1567.965 ± 35.685  ns/op
+
+Benchmark result is saved to /private/tmp/claude-501/s/910766501161/scratchpad/internet-experiment/abstract-dispatch.json
