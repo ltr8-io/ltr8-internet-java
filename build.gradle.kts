@@ -72,6 +72,38 @@ tasks.test {
     dependsOn(parseAllocation)
 }
 
+// The benchmarks are a source set of their own, so that JMH is on no configuration of `main` or `test`: the library's
+// runtime dependencies are of the ltr8 family alone, and the POM and the jar are made from `main` only. The benchmarks
+// that reach package-private classes are in the library's package and run on the class path, outside the module.
+val jmh: SourceSet by sourceSets.creating {
+    compileClasspath += sourceSets.main.get().output + sourceSets.main.get().compileClasspath
+    runtimeClasspath += sourceSets.main.get().output + sourceSets.main.get().runtimeClasspath
+}
+
+dependencies {
+    "jmhImplementation"("org.openjdk.jmh:jmh-core:1.37")
+    "jmhAnnotationProcessor"("org.openjdk.jmh:jmh-generator-annprocess:1.37")
+}
+
+// The benchmarks are measured on the newest Java released, which they may also be written for; `main` stays at 21.
+val benchmarkJava = JavaLanguageVersion.of(27)
+
+tasks.named<JavaCompile>(jmh.compileJavaTaskName) {
+    javaCompiler.set(javaToolchains.compilerFor { languageVersion.set(benchmarkJava) })
+    options.release.set(benchmarkJava.asInt())
+}
+
+// `./gradlew jmh -Pjmh="<JMH's own arguments>"`, for example -Pjmh="IriIsValid -prof gc -rf json -rff out.json".
+// JMH forks each benchmark's JVM from the one this starts, so every measurement is on the benchmark Java.
+tasks.register<JavaExec>("jmh") {
+    group = "verification"
+    description = "Runs the JMH benchmarks, with the arguments the jmh property gives, on the benchmark Java."
+    classpath = jmh.runtimeClasspath
+    mainClass.set("org.openjdk.jmh.Main")
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(benchmarkJava) })
+    args = providers.gradleProperty("jmh").getOrElse("").split(" ").filter { it.isNotBlank() }
+}
+
 // Each jar is redistributed on its own, the sources and the Javadoc too, so each carries the terms it is under.
 tasks.withType<Jar> {
     metaInf {
