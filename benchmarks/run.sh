@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Runs the benchmarks of benchmarks/RESULTS.md on Java 27 and writes JMH's text and JSON output to benchmarks/raw/.
+#
+#   benchmarks/run.sh public <label>   the public entry points, which run on any commit from the harness's on
+#   benchmarks/run.sh windows          the windows, both scans, the segments and the polluted profile
+#
+# JAVA_HOME may name another JDK to run Gradle; the benchmarks run on the toolchain's Java 27 whichever it is.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+OUT=$PWD/benchmarks/raw
+mkdir -p "$OUT"
+export JAVA_HOME="${JAVA_HOME:-$HOME/.sdkman/candidates/java/27.0.1.1-oracle}"
+./gradlew -q jmhClasses
+run() { ./gradlew -q jmh -Pjmh="$1 -prof gc -rf json -rff $OUT/$2.json -o $OUT/$2.txt"; }
+
+case "${1:-}" in
+  public)
+    label="${2:?a label for the output, such as before or after}"
+    run 'IriIsValidBenchmark.string' "$label-isvalid-string"
+    run 'IriIsValidBenchmark.(builder|octets) -p input=short,long,nonAscii' "$label-isvalid-other"
+    run 'IriParseBenchmark.string' "$label-parse-string"
+    run 'IriParseBenchmark.(builder|octets) -p input=short,long,nonAscii' "$label-parse-other"
+    ;;
+  windows)
+    run 'IriWindowBenchmark.isValid' windows-isvalid
+    run 'IriWindowBenchmark.parse -p window=array,directBuffer -p input=nonAscii' windows-parse
+    run 'IriSegmentBenchmark.isValid' segment-isvalid
+    run 'IriSegmentBenchmark.parse -p input=nonAscii' segment-parse
+    run 'IriPollutionBenchmark' pollution
+    ;;
+  *)
+    echo "usage: $0 public <label> | windows" >&2
+    exit 2
+    ;;
+esac

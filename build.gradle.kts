@@ -137,6 +137,14 @@ dependencies {
 // The benchmarks are measured on the newest Java released, which they may also be written for; `main` stays at 21.
 val benchmarkJava = JavaLanguageVersion.of(27)
 
+// A segment's window is the benchmarks' own, since Java 21 has no MemorySegment; its copy of the scan is written beside
+// them, from the same template.
+val generateJmhIriScans = registerIriScanCopies("generateJmhIriScans", "jmh", mapOf(
+    "IriScanSegment" to ("Utf8Segment" to "Utf8Segment"),
+))
+
+jmh.java.srcDir(generateJmhIriScans)
+
 tasks.named<JavaCompile>(jmh.compileJavaTaskName) {
     javaCompiler.set(javaToolchains.compilerFor { languageVersion.set(benchmarkJava) })
     options.release.set(benchmarkJava.asInt())
