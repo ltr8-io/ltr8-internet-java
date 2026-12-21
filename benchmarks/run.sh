@@ -6,6 +6,7 @@
 #   benchmarks/run.sh windows             a kept window of each type, and the ladder of receiver types
 #   benchmarks/run.sh facts               facts a lexer measures on the window: its cost, the parser's saving, both
 #   benchmarks/run.sh lexer               facts collected by TSON's two lexers, as they are and with no copy
+#   benchmarks/run.sh lexer-recheck       the arms of that whose forks parted, with four forks
 #
 # JAVA_HOME may name another JDK to run Gradle; the benchmarks run on the toolchain's Java 27 whichever it is.
 set -euo pipefail
@@ -45,15 +46,25 @@ case "${1:-}" in
     run 'IriParseBenchmark.(string|builder|octets) -p input=long,nonAscii' facts-public-parse
     ;;
   lexer)
-    ./gradlew -q jmh -Pjmh="LexFixturesCheck -o $OUT/lexer-check.txt"
+    ./gradlew -q jmh -Pjmh="LexFixturesCheck" > "$OUT/lexer-check.txt" 2>&1
     for lexer in Json Tson; do
       load "before ${lexer}LexFactsBenchmark"
       run "${lexer}LexFactsBenchmark" "lexer-$(echo $lexer | tr '[:upper:]' '[:lower:]')"
       load "after ${lexer}LexFactsBenchmark"
     done
     ;;
+  lexer-recheck)
+    # The arms whose forks parted in the first run, again with four forks.
+    load "before recheck"
+    json='none,string.local,number.measure,number.range,number.local,number.kept,number.fresh'
+    tson='none,nfcOff,unquoted.range,unquoted.local,unquoted.range.skip,unquoted.local.skip'
+    run "JsonLexFactsBenchmark.copy -f 4 -p arm=$json" lexer-json-copy-recheck
+    run 'JsonLexFactsBenchmark.window -f 4 -p arm=none,string.local' lexer-json-window-recheck
+    run "TsonLexFactsBenchmark.copy -f 4 -p arm=$tson" lexer-tson-copy-recheck
+    load "after recheck"
+    ;;
   *)
-    echo "usage: $0 public <label> | pollution <label> | windows | facts | lexer" >&2
+    echo "usage: $0 public <label> | pollution <label> | windows | facts | lexer | lexer-recheck" >&2
     exit 2
     ;;
 esac

@@ -1,0 +1,7 @@
+2026-12-21 17:15:20 before JsonLexFactsBenchmark { 2.96 4.22 5.69 }
+2026-12-21 17:37:50 after JsonLexFactsBenchmark { 3.24 4.80 6.49 }
+2026-12-21 17:37:50 before TsonLexFactsBenchmark { 3.24 4.80 6.49 }
+2026-12-21 18:06:26 after TsonLexFactsBenchmark { 3.43 3.66 4.91 }
+2026-12-21 18:07:05 before recheck { 2.83 3.48 4.78 }
+2026-12-21 18:33:07 before recheck { 3.15 5.42 7.43 }
+2026-12-21 19:03:50 after recheck { 3.18 3.34 3.90 }

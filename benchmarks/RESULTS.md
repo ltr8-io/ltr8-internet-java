@@ -59,6 +59,8 @@ benchmarks/run.sh public after
 benchmarks/run.sh pollution after                          # also run at 3e2ad7b and 0ae73b9 with this file's benchmark
 benchmarks/run.sh windows
 benchmarks/run.sh facts                                    # facts carried on the window, the third round
+benchmarks/run.sh lexer                                    # facts collected by a real lexer, the fourth round
+benchmarks/run.sh lexer-recheck                            # its arms whose forks parted, with four forks
 ```
 
 The script runs Gradle on the JDK `JAVA_HOME` names (27 by default) and the benchmarks on the Java 27 toolchain. JMH's
@@ -254,6 +256,9 @@ facts had one fork at 641 ns, and allocated 1,208 bytes against 1,184; the secon
 
 ### The two together
 
+Its baseline lexer only searched for a space, so any work beside it looked dear. For the question of what collecting
+facts costs a lexer, "Facts collected by a real lexer" below supersedes this table.
+
 `IriLexParseBenchmark`: lex a buffer and read every value through the one kept window. `ascii` is 63 values in 16,485
 octets, `mixed` 76 values in 16,530 (the short, long, non-ASCII and percent-encoded references in turn).
 
@@ -306,6 +311,229 @@ stays at 24. Under the layout of the allocation tests it is the other way round,
 - Other parsers. The review's inventory names searches that a clear bit would skip in a host name, a JSON Pointer and
   a number, and the identifier's normalization that the bound below U+0300 would skip; none was measured.
 - Values in the length band, where the count would replace a counting pass.
+
+## Facts collected by a real lexer
+
+The fourth round (`86e73b0`). Does collecting facts slow a lexer that has to split tokens anyway? The lexers are
+fixtures in the jmh sources that follow TSON's own, at commit 0adf74fde of ltr8-io-tson-java, which is under the
+Apache License 2.0:
+
+- `JsonCopyLexer`: `JsonLexer`'s `scanString` and `scanNumber`, its dispatch and its cursor.
+- `TsonCopyLexer`: `Lexer`'s `lexUnquoted`, `lexSignOrUnquoted`, `scanUnquotedContinuation`, `checkNfc` and
+  `lexSingleLineToken`, its whitespace and its cursor.
+
+Each fixture decodes every code point from the octets into a lookahead of one or two, keeps the line, the column and
+the offset, tests each code point's class, and appends it to a `StringBuilder` that ends in `toString()`. TSON's
+identifier tests are ltr8-unicode-identifier's `isXidStart` and `isXidContinue`, the same 1.1.0 TSON uses, so nothing
+was substituted. The number grammar is ltr8-number 1.0.0's `NumberGrammar.JSON`, a dependency of the benchmarks alone.
+
+`JsonWindowLexer` and `TsonWindowLexer` are the zero-copy shape. They walk the same rules over the octets, with no
+lookahead, no `StringBuilder` and no `String`, and aim a kept `Utf8Array` at each token's range. Two things are not a
+range:
+
+- A quoted token with an escape falls back to a copy with its escapes decoded, and has no facts.
+- `checkNfc` needs UTF-16. Where it runs, the zero-copy lexer decodes the token into a kept `StringBuilder` for
+  `Normalizer.isNormalized`.
+
+The facts are the third round's four. Five ways of collecting them were measured:
+
+| Form | How |
+|---|---|
+| `measure` | Each octet of a code point, once the lexer has taken it, is read again through `Utf8Array.measure` |
+| `range` | The lexer finds the token's end, then calls `measureRange` |
+| `local` | Folded into the scan's local variables from the code point the lexer holds, and set once at the end. It sets them outside the window, which breaks the rule that only the window sets a fact, so it is in the jmh sources alone, as the floor |
+| `kept` | Folded into an accumulator object the lexer keeps, `LexFacts.Accumulator`, and taken from it once |
+| `fresh` | The same accumulator, made for each token |
+
+The documents (`LexDocuments`) are records modelled on TSON's order and diagnostic records. Each document holds an
+identifier, a code, a name, a status, integers, decimals with exponents and negatives, a boolean, a note or a void,
+tags, three fields in the text's own language, and a sentence. The same records are written in JSON and in TSON, each
+of about 16 KiB.
+
+- `ascii`: every word is ASCII.
+- `latin1`: seven words in ten are of Latin-1 letters, below U+0100.
+- `beyond`: seven words in ten are Greek, Cyrillic, Devanagari, Vietnamese or CJK, all NFC.
+
+The structural keys stay ASCII. `LexFixturesCheck`, in a JVM of its own, holds every fixture in every form to the
+copying lexer's tokens and to the facts of each token's text (`raw/lexer-check.txt`).
+
+| Document | Octets | Tokens | Strings or unquoted | Numbers or quoted | With an escape |
+|---|---:|---:|---:|---:|---:|
+| JSON ascii | 16,007 | 2,311 | 849 | 175 | 16 strings (1.9%) |
+| JSON latin1 | 16,183 | 2,247 | 826 | 170 | 15 (1.8%) |
+| JSON beyond | 16,154 | 2,045 | 750 | 155 | 14 (1.9%) |
+| TSON ascii | 16,318 | 2,044 | 1,140 | 92 | 7 quoted (7.6%) |
+| TSON latin1 | 16,151 | 1,944 | 1,084 | 87 | 7 (8.0%) |
+| TSON beyond | 16,245 | 1,745 | 973 | 78 | 5 (6.4%) |
+
+Of the 1,024 to 1,232 strings, numbers, unquoted and quoted tokens of each document, 302 and 269 hold a non-ASCII
+character in JSON's `latin1` and `beyond`, and 344 and 311 in TSON's. 264 and 305 of these hold one above U+02FF.
+
+The runs were made with `benchmarks/run.sh lexer`, then `lexer-recheck` for the arms whose forks parted, with four
+forks (`raw/lexer-*`, the load in `raw/lexer-load.txt`).
+
+- The load average was 3.0 at the start. During the JSON run another program's process (a browser renderer at about
+  four cores) took it to 10 to 13. The TSON run began at 3.2, went to 6 to 10 midway and ended at 3.4.
+- The first recheck was stopped when another session stopped every Gradle daemon, at a load of 35. It was run again
+  from a load of 3.2, with 5.4 over five minutes, and ended at 3.2.
+- The rows marked `*` are from the recheck. Their change is against the recheck's own baseline.
+
+### Without facts
+
+| Lexer | Text | ns/doc | ns/KiB | ns/token | B/op |
+|---|---|---:|---:|---:|---:|
+| JSON copy | ascii | 97,590 ± 1,089* | 6,243 | 42.2 | 50,689 |
+| JSON copy | latin1 | 99,706 ± 1,142* | 6,309 | 44.4 | 48,849 |
+| JSON copy | beyond | 99,517 ± 1,121* | 6,308 | 48.7 | 54,585 |
+| JSON window | ascii | 19,051 ± 147* | 1,219 | 8.2 | 1,424 |
+| JSON window | latin1 | 19,580 ± 161* | 1,239 | 8.7 | 2,264 |
+| JSON window | beyond | 25,369 ± 505* | 1,608 | 12.4 | 3,200 |
+| TSON copy | ascii | 161,029 ± 1,766* | 10,105 | 78.8 | 250,681 |
+| TSON copy | latin1 | 172,827 ± 5,213* | 10,958 | 88.9 | 219,111 |
+| TSON copy | beyond | 158,022 ± 1,452* | 9,961 | 90.6 | 238,665 |
+| TSON window | ascii | 70,603 ± 897 | 4,431 | 34.5 | 163,864 |
+| TSON window | latin1 | 81,060 ± 636 | 5,139 | 41.7 | 156,137 |
+| TSON window | beyond | 91,648 ± 634 | 5,777 | 52.5 | 147,321 |
+
+The window lexers' `B/op` is the copies of the strings with an escape, and for TSON what `checkNfc` allocates.
+
+### With facts
+
+Each cell is µs per document ± error, then in brackets the change from the same shape without facts and the change in
+ns per token of the kind that collects them.
+
+| JSON | Arm | ascii | latin1 | beyond |
+|---|---|---:|---:|---:|
+| copy | string.measure | 115.5 ± 1.8 (+16%, +19.2) | 120.7 ± 1.9 (+20%, +24.8) | 125.6 ± 1.4 (+28%, +36.9) |
+| copy | string.range | 105.2 ± 1.9 (+6%, +6.9) | 114.3 ± 1.5 (+14%, +17.0) | 113.8 ± 2.0 (+16%, +21.2) |
+| copy | string.local | 111.1 ± 1.1* (+14%, +15.9) | 111.8 ± 1.0* (+12%, +14.7) | 111.4 ± 1.1* (+12%, +15.9) |
+| copy | string.kept | 110.2 ± 2.0 (+11%, +12.8) | 111.1 ± 2.7 (+11%, +13.1) | 101.7 ± 2.4 (+4%, +5.0) |
+| copy | string.fresh | 109.6 ± 1.4 (+10%, +12.1) | 111.6 ± 3.2 (+11%, +13.7) | 105.1 ± 1.8 (+7%, +9.5) |
+| copy | number.measure | 98.7 ± 0.9* (+1%, +6.3) | 101.0 ± 0.9* (+1%, +7.8) | 102.1 ± 1.8* (+3%, +16.5) |
+| copy | number.range | 98.0 ± 0.9* (+0%, +2.5) | 100.2 ± 1.3* (+0%, +2.8) | 100.8 ± 2.8* (+1%, +8.1) |
+| copy | number.local | 97.7 ± 0.7* (+0%, +0.8) | 100.0 ± 1.0* (+0%, +1.8) | 101.9 ± 1.8* (+2%, +15.7) |
+| copy | number.kept | 98.1 ± 0.8* (+1%, +3.0) | 100.6 ± 1.0* (+1%, +5.0) | 98.0 ± 3.1* (-2%, -10.1) |
+| copy | number.fresh | 98.1 ± 0.9* (+0%, +2.7) | 100.3 ± 0.9* (+1%, +3.5) | 102.3 ± 2.1* (+3%, +17.7) |
+| window | string.measure | 29.1 ± 0.4 (+50%, +11.4) | 34.3 ± 0.1 (+54%, +14.6) | 46.3 ± 3.1 (+74%, +26.3) |
+| window | string.range | 23.4 ± 1.0 (+21%, +4.7) | 34.2 ± 0.3 (+54%, +14.6) | 34.7 ± 0.5 (+31%, +10.9) |
+| window | string.local | 24.4 ± 0.7* (+28%, +6.3) | 24.7 ± 0.2* (+26%, +6.2) | 25.8 ± 0.3* (+2%, +0.5) |
+| window | string.kept | 24.4 ± 0.3 (+25%, +5.8) | 27.0 ± 0.4 (+22%, +5.8) | 27.8 ± 0.4 (+4%, +1.6) |
+| window | string.fresh | 24.3 ± 0.9 (+25%, +5.8) | 26.0 ± 0.5 (+17%, +4.6) | 26.1 ± 0.3 (-2%, -0.6) |
+| window | number.measure | 20.0 ± 0.6 (+3%, +3.4) | 21.5 ± 0.6 (-3%, -4.0) | 24.8 ± 0.3 (-7%, -11.5) |
+| window | number.range | 20.1 ± 0.6 (+4%, +3.9) | 21.4 ± 0.2 (-3%, -4.5) | 25.2 ± 0.6 (-5%, -8.8) |
+| window | number.local | 20.0 ± 0.7 (+3%, +3.3) | 19.7 ± 0.2 (-11%, -14.3) | 25.5 ± 0.5 (-4%, -7.3) |
+| window | number.kept | 19.4 ± 0.6 (-0%, -0.2) | 20.1 ± 0.3 (-9%, -12.2) | 24.9 ± 0.4 (-6%, -11.1) |
+| window | number.fresh | 19.8 ± 0.7 (+2%, +2.2) | 19.8 ± 0.1 (-11%, -14.1) | 25.3 ± 0.8 (-5%, -8.2) |
+
+The first run's window baseline for `latin1` and `beyond` had wide errors: 22.2 ± 3.5 and 26.6 ± 2.7 µs, with forks of
+20.0 and 24.4 for `latin1`. So the window number rows there read as savings. Against the recheck's baselines of 19.6
+and 25.4 µs, the window's number facts cost 0% to 10% on `latin1` and -2% to +1% on `beyond`.
+
+| TSON | Arm | ascii | latin1 | beyond |
+|---|---|---:|---:|---:|
+| copy | nfcOff | 143.9 ± 3.4* (-11%) | 111.3 ± 2.2* (-36%) | 141.6 ± 3.8* (-10%) |
+| copy | unquoted.measure | 164.5 ± 1.9 (+2%, +2.5) | 162.3 ± 1.7 (-5%, -8.2) | 181.9 ± 2.8 (+14%, +22.4) |
+| copy | unquoted.range | 170.7 ± 3.4* (+6%, +8.5) | 176.7 ± 4.7* (+2%, +3.5) | 169.5 ± 3.1* (+7%, +11.8) |
+| copy | unquoted.local | 171.1 ± 2.8* (+6%, +8.8) | 180.6 ± 8.9* (+4%, +7.2) | 167.9 ± 5.9* (+6%, +10.2) |
+| copy | unquoted.kept | 169.3 ± 1.7 (+5%, +6.7) | 172.3 ± 3.1 (+1%, +1.1) | 164.5 ± 5.6 (+3%, +4.4) |
+| copy | unquoted.fresh | 164.3 ± 1.0 (+2%, +2.4) | 179.6 ± 1.2 (+5%, +7.8) | 161.5 ± 2.1 (+1%, +1.4) |
+| copy | quoted.measure | 179.3 ± 2.1 (+11%, +192.3) | 183.2 ± 2.4 (+7%, +138.2) | 177.1 ± 1.1 (+11%, +217.1) |
+| copy | quoted.range | 165.7 ± 2.5 (+3%, +44.6) | 179.9 ± 3.1 (+5%, +100.2) | 166.3 ± 1.0 (+4%, +78.6) |
+| copy | quoted.local | 163.5 ± 2.0 (+1%, +19.9) | 167.8 ± 4.2 (-2%, -38.5) | 166.4 ± 4.1 (+4%, +80.3) |
+| copy | quoted.kept | 164.3 ± 2.7 (+2%, +29.6) | 168.8 ± 4.2 (-1%, -27.2) | 165.3 ± 2.2 (+3%, +65.2) |
+| copy | quoted.fresh | 165.6 ± 2.5 (+2%, +43.3) | 177.8 ± 4.4 (+4%, +76.1) | 167.8 ± 1.6 (+5%, +97.7) |
+| copy | unquoted.range.skip | 149.9 ± 2.5* (-7%, -9.8) | 156.8 ± 2.5* (-9%, -14.8) | 155.6 ± 2.2* (-2%, -2.5) |
+| copy | unquoted.local.skip | 151.7 ± 1.0* (-6%, -8.2) | 114.5 ± 1.1* (-34%, -53.8) | 156.3 ± 5.6* (-1%, -1.8) |
+| window | nfcOff | 27.3 ± 0.3 (-61%) | 37.5 ± 0.5 (-54%) | 52.1 ± 1.3 (-43%) |
+| window | unquoted.measure | 81.6 ± 2.6 (+16%, +9.6) | 93.5 ± 0.6 (+15%, +11.4) | 108.0 ± 2.0 (+18%, +16.8) |
+| window | unquoted.range | 74.2 ± 0.8 (+5%, +3.1) | 89.1 ± 1.1 (+10%, +7.4) | 99.5 ± 1.6 (+9%, +8.0) |
+| window | unquoted.local | 73.8 ± 0.4 (+4%, +2.8) | 84.1 ± 0.7 (+4%, +2.8) | 94.0 ± 0.8 (+3%, +2.4) |
+| window | unquoted.kept | 74.0 ± 0.4 (+5%, +3.0) | 85.5 ± 1.0 (+5%, +4.1) | 94.5 ± 1.4 (+3%, +2.9) |
+| window | unquoted.fresh | 73.2 ± 0.4 (+4%, +2.3) | 83.2 ± 1.0 (+3%, +1.9) | 93.9 ± 0.5 (+2%, +2.3) |
+| window | quoted.measure | 78.7 ± 0.8 (+11%, +88.0) | 90.5 ± 0.3 (+12%, +108.2) | 105.2 ± 1.0 (+15%, +174.1) |
+| window | quoted.range | 72.7 ± 2.2 (+3%, +22.8) | 91.2 ± 0.5 (+12%, +116.1) | 99.8 ± 0.5 (+9%, +104.0) |
+| window | quoted.local | 71.5 ± 0.3 (+1%, +9.8) | 82.7 ± 0.8 (+2%, +18.4) | 93.0 ± 0.8 (+2%, +17.9) |
+| window | quoted.kept | 72.3 ± 0.3 (+2%, +18.7) | 82.9 ± 0.6 (+2%, +20.8) | 94.2 ± 0.8 (+3%, +32.7) |
+| window | quoted.fresh | 72.0 ± 1.0 (+2%, +14.7) | 82.8 ± 0.6 (+2%, +20.3) | 93.8 ± 0.8 (+2%, +27.6) |
+| window | unquoted.range.skip | 32.0 ± 0.3 (-55%, -33.9) | 47.5 ± 0.2 (-41%, -31.0) | 73.8 ± 1.2 (-19%, -18.3) |
+| window | unquoted.local.skip | 30.6 ± 0.1 (-57%, -35.1) | 40.1 ± 0.3 (-50%, -37.8) | 69.5 ± 1.4 (-24%, -22.7) |
+
+A quoted token is long, a sentence of 5 to 20 words, so its per-token figures are large and its share of the document
+small.
+
+### What checkNfc costs, and what the bound saves
+
+`nfcOff` lexes with no `checkNfc` at all. A `.skip` arm skips it where the token's facts bound the token below
+U+0300: every code point there is NFC and starts no composition.
+
+- **In the copying TSON lexer**, `checkNfc` costs 17.1 µs of 161.0 on `ascii` and 16.4 of 158.0 on `beyond`. That is
+  10% to 11%, 15 to 17 ns per unquoted token. It also allocates 93 to 109 KB per document, about 96 bytes per token,
+  beyond the token's own `String`. With the bound, `range.skip` is 7% faster than no facts on `ascii`, 9% on `latin1`
+  and 2% on `beyond`. On `beyond`, 305 of the tokens are above U+02FF and are still checked. So with the skip,
+  collecting facts makes this lexer faster.
+- **In the zero-copy TSON lexer**, `checkNfc` and the decode it needs are 61% of the `ascii` document, 54% of `latin1`
+  and 43% of `beyond`. They allocate 141 to 146 bytes per unquoted token. `Normalizer.isNormalized` allocates even when
+  it is given a kept `StringBuilder`. This is the one copy left in the zero-copy shape, and the bound removes it for
+  every token below U+0300: `local.skip` is 57%, 50% and 24% faster than no facts. With the skip, `ascii` allocates
+  2,112 B per document instead of 163,864.
+- `latin1` in the copying lexer has two compiled shapes. In one, about 25 KB less is allocated per document (108,777
+  B/op against 133,857) and the document lexes in 111 to 115 µs. In the other it takes 155 to 157 µs. All four forks
+  of `nfcOff` and of `local.skip` in the recheck took the first. A single fork of `local.skip` run with
+  `-XX:+PrintInlining` took the second, at 157 µs. So the 36% for `nfcOff` there is the compiled shape more than
+  `checkNfc`.
+
+### The accumulator, and the registers
+
+- **`kept`**: the lexer's own accumulator object allocates nothing. In the zero-copy lexers it costs within 0 to 2 ns
+  per token of the locals: 3.0 against 2.8 ns per unquoted token on `ascii`, 4.1 against 2.8 on `latin1`, 5.8
+  against 6.3 per JSON string on `ascii`. Whether C2 keeps its fields in registers was not seen: the machine has no
+  disassembler for `PrintAssembly`. The time says the stores to a field of an object the lexer holds cost about what
+  locals cost.
+- **`fresh`**, an accumulator made per token, is removed by escape analysis only when C2 inlines the scan method it is
+  passed to:
+  - In the zero-copy lexers it allocated nothing in every run.
+  - In the copying lexers on `ascii`, it allocated about 24 bytes per token in the first run: 71,065 B/op against
+    50,689 for JSON, and 277,057 against 250,681 for TSON. In a single-fork rerun with `-XX:+PrintInlining` it allocated
+    nothing. The log shows the scan method refused in some compilations: `scanStringAccumulated (137 bytes) failed
+    to inline: callee is too large`, and `LexFacts::take (17 bytes) failed to inline: callee uses too much stack`.
+  - The logs are in `raw/inlining/`.
+- **The local floor in the copying JSON lexer** costs 15 to 16 ns per string in all four forks. That is more than its
+  three operations per character would take. The logs show the copying lexers at C2's limits throughout: `callee is
+  too large`, `already compiled into a big method`, `NodeCountInliningCutoff`. Code added to a scan moves where those
+  limits fall. This is a likely cause, and it was not proved.
+
+### The answer
+
+Collecting facts from the code point the lexer already holds costs it in proportion to how little the lexer does per
+character. TSON's own work per character is large, and the facts add 1% to 6%. The zero-copy JSON string walk does
+almost nothing per character, and the same three operations add a quarter. In TSON the bound below U+0300 pays for
+the facts: twice over in the copying lexer, and many times over in the zero-copy one.
+
+- **TSON's lexers as they are**, with a copy:
+  - The facts kept in the scan's locals, or in a kept accumulator, cost unquoted tokens 1% to 6% of the document
+    (1 to 10 ns per token).
+  - Quoted tokens cost -2% to +4%.
+  - JSON numbers cost -2% to +2%.
+  - JSON strings cost 4% to 14% (5 to 16 ns per string).
+  - With `checkNfc` skipped by the bound, the TSON lexer is 2% to 9% faster with facts than without.
+- **In the zero-copy shape**, the same forms:
+  - TSON's unquoted and quoted tokens cost 1% to 5% (2 to 4 ns per unquoted token).
+  - JSON numbers cost 0% to 3%.
+  - JSON strings cost 22% to 28% over ASCII and Latin-1, and 2% to 4% beyond. The string walk is the cheapest loop
+    there, at 8 ns per token for the whole document, so three more operations per character show.
+  - The bound turns TSON's NFC check from the zero-copy lexer's largest cost into nothing below U+0300: 24% to 57%
+    faster.
+- **The window's own measuring reads**, which keep the rule that only the window sets a fact, cost more:
+  - `measureRange`, a second pass after the token, costs 0% to 16% in the copying lexers and 3% to 54% in the
+    zero-copy ones.
+  - `measure`, one call per octet, costs up to 28% in the copying lexers, and 11% to 74% for the zero-copy ones'
+    strings and tokens.
+
+A form that keeps the rule and costs what the locals cost would have the window decode for the lexer: the lexer takes
+each code point from the window, which folds it as it decodes. It was not built. A lexer that decodes past a token's
+end before it decides, as TSON's lookahead does, would need the window to leave out that last code point. An
+accumulator type of the family, which the lexer holds and the window takes, costs what the locals cost. It keeps the
+fields private but cannot keep the rule: the window cannot tell whether the code points folded into it were its range.
 
 ## The removed generated variant
 
