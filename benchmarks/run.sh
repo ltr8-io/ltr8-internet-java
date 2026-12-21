@@ -5,6 +5,7 @@
 #   benchmarks/run.sh pollution <label>   the public entry points, clean and polluted; public alone, so the same
 #   benchmarks/run.sh windows             a kept window of each type, and the ladder of receiver types
 #   benchmarks/run.sh facts               facts a lexer measures on the window: its cost, the parser's saving, both
+#   benchmarks/run.sh lexer               facts collected by TSON's two lexers, as they are and with no copy
 #
 # JAVA_HOME may name another JDK to run Gradle; the benchmarks run on the toolchain's Java 27 whichever it is.
 set -euo pipefail
@@ -14,6 +15,8 @@ mkdir -p "$OUT"
 export JAVA_HOME="${JAVA_HOME:-$HOME/.sdkman/candidates/java/27.0.1.1-oracle}"
 ./gradlew -q jmhClasses
 run() { ./gradlew -q jmh -Pjmh="$1 -prof gc -rf json -rff $OUT/$2.json -o $OUT/$2.txt"; }
+# The load average before and after a run, beside its output.
+load() { echo "$(date '+%Y-%m-%d %H:%M:%S') $1 $(sysctl -n vm.loadavg)" >> "$OUT/lexer-load.txt"; }
 
 case "${1:-}" in
   public)
@@ -41,8 +44,16 @@ case "${1:-}" in
     run 'IriIsValidBenchmark.(string|builder|octets) -p input=long,nonAscii' facts-public-isvalid
     run 'IriParseBenchmark.(string|builder|octets) -p input=long,nonAscii' facts-public-parse
     ;;
+  lexer)
+    ./gradlew -q jmh -Pjmh="LexFixturesCheck -o $OUT/lexer-check.txt"
+    for lexer in Json Tson; do
+      load "before ${lexer}LexFactsBenchmark"
+      run "${lexer}LexFactsBenchmark" "lexer-$(echo $lexer | tr '[:upper:]' '[:lower:]')"
+      load "after ${lexer}LexFactsBenchmark"
+    done
+    ;;
   *)
-    echo "usage: $0 public <label> | pollution <label> | windows | facts" >&2
+    echo "usage: $0 public <label> | pollution <label> | windows | facts | lexer" >&2
     exit 2
     ;;
 esac

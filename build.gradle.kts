@@ -82,6 +82,8 @@ val jmh: SourceSet = sourceSets.create("jmh") {
 
 dependencies {
     "jmhImplementation"("org.openjdk.jmh:jmh-core:1.37")
+    // The JSON lexer fixture reads a number with ltr8-number's grammar, as TSON's JSON lexer does; the benchmarks' alone.
+    "jmhImplementation"("io.ltr8:ltr8-number:1.0.0")
     "jmhAnnotationProcessor"("org.openjdk.jmh:jmh-generator-annprocess:1.37")
 }
 
