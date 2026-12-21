@@ -58,6 +58,7 @@ git checkout experiment/input-windows
 benchmarks/run.sh public after
 benchmarks/run.sh pollution after                          # also run at 3e2ad7b and 0ae73b9 with this file's benchmark
 benchmarks/run.sh windows
+benchmarks/run.sh facts                                    # facts carried on the window, the third round
 ```
 
 The script runs Gradle on the JDK `JAVA_HOME` names (27 by default) and the benchmarks on the Java 27 toolchain. JMH's
@@ -206,6 +207,105 @@ now; the non-ASCII one from 139 to 407, and the long `isValid` from 545 to 905 o
   slower, so the budget alone does not explain it.
 - The two forks of the long `isValid` differ by three times with the same inlining, which points at how C2 compiled
   the loop, and that needs the machine code. The cause is not found.
+
+## Facts carried on the window
+
+The third round (`ff44d38`). The array and character windows measure what a lexer reads through them: the classes of
+ASCII character present and whether a unit past ASCII occurs (`TextFacts`, one `long`), the code points, a bound below
+U+0080, U+0100 or U+0300, and well-formedness. A lexer calls `measure(i)` for each unit as it walks the value, or
+`measureRange()` once after finding its end. Nothing else sets a fact, re-aiming forgets them, and a window answers
+them only of exactly the range it measured. The scan skips a delimiter search where its class cannot occur, takes the
+count for the length bounds, and copies a value's octets with no ASCII test where the window is ASCII.
+
+Run with `benchmarks/run.sh facts` (`raw/facts-*`). The system's own indexing ran throughout: the load average went
+from 3.8 at the start to 7 to 10 near the end, on 16 cores, and was 16 a minute after. Two arms were run again with
+four forks at a load of about 5 (`raw/facts-parse-recheck.*`).
+
+### The lexer's cost
+
+One pass over a buffer of values separated by spaces (`IriLexBenchmark`, `Lexer` in the jmh sources): `ascii` is
+16,485 octets of the short, long and percent-encoded references, `nonAscii` 16,405 of the non-ASCII one.
+
+| Lexer | ascii ns/op | nonAscii ns/op | ascii ns/KiB | nonAscii ns/KiB |
+|---|---:|---:|---:|---:|
+| finds each end, plain | 2,564 ± 41 | 2,708 ± 43 | 159 | 169 |
+| measures each octet as it finds the end | 10,780 ± 120 | 37,173 ± 993 | 670 | 2,320 |
+| finds the end, then `measureRange` | 8,212 ± 128 | 22,051 ± 390 | 510 | 1,376 |
+
+### The parser's saving, through a kept window
+
+`IriFactsBenchmark`: the window is measured once at the setup (`with`) or never (`without`). ns/op; every `isValid`
+allocates nothing, with facts or without.
+
+| Read | Window | short | long | nonAscii | percent | refusedLate |
+|---|---|---:|---:|---:|---:|---:|
+| isValid without | array | 40.6 ± 0.8 | 549.5 ± 6.4 | 116.2 ± 2.0 | 82.3 ± 0.3 | 547.0 ± 5.8 |
+| isValid with | array | 37.6 ± 0.5 | 552.4 ± 12.2 | 115.4 ± 3.0 | 82.2 ± 1.9 | 548.0 ± 6.1 |
+| isValid without | chars | 34.0 ± 0.5 | 434.5 ± 3.6 | 81.0 ± 0.4 | 69.1 ± 1.9 | 431.2 ± 2.1 |
+| isValid with | chars | 32.5 ± 0.2 | 437.7 ± 6.0 | 81.4 ± 2.7 | 67.1 ± 0.8 | 432.5 ± 4.1 |
+| parse without | array | 93.9 ± 4.9 | 864.0 ± 6.5 | 454.8 ± 9.1 | 148.2 ± 1.8 | |
+| parse with | array | 132.7 ± 1.2 | 633.1 ± 1.4 | 552.2 ± 141.4 | 116.3 ± 3.5 | |
+| parse without | chars | 101.5 ± 1.8 | 485.4 ± 3.1 | 128.0 ± 1.4 | 102.5 ± 2.8 | |
+| parse with | chars | 98.5 ± 2.0 | 487.1 ± 4.0 | 130.7 ± 1.0 | 100.8 ± 0.6 | |
+
+Run again with four forks: the short array parse is 92.7 ± 2.6 without and 122.6 ± 15.2 with, its forks 93, 133, 132
+and 133; the non-ASCII one 465.4 ± 19.8 against 464.9 ± 6.5, 1,184 B/op both. The first run's non-ASCII arm with
+facts had one fork at 641 ns, and allocated 1,208 bytes against 1,184; the second did not.
+
+### The two together
+
+`IriLexParseBenchmark`: lex a buffer and read every value through the one kept window. `ascii` is 63 values in 16,485
+octets, `mixed` 76 values in 16,530 (the short, long, non-ASCII and percent-encoded references in turn).
+
+| Read | Buffer | Without ns/op | Measured each octet | Measured after the end | Each octet | After the end |
+|---|---|---:|---:|---:|---:|---:|
+| isValid | ascii | 15,280 ± 217 | 27,082 ± 203 | 22,088 ± 118 | +77% | +45% |
+| isValid | mixed | 16,113 ± 81 | 48,516 ± 545 | 25,014 ± 307 | +201% | +55% |
+| parse | ascii | 23,945 ± 161 | 29,071 ± 279 | 24,830 ± 81 | +21% | +4% |
+| parse | mixed | 31,456 ± 347 | 59,920 ± 1,964 | 34,171 ± 460 | +90% | +9% |
+
+`B/op` is the same with facts and without (58,296 for the ascii parse, 76,608 for the mixed one), but for the mixed
+parse measured after the end at 75,240; `isValid` allocates nothing in any form.
+
+### The two-type profile, and the public reads
+
+`IriFactsProfileBenchmark` reads a kept array window in a JVM whose scan also reads a kept `String` window: 556.3 ±
+12.2 ns without facts and 552.8 ± 5.2 with over the long reference; 167.3 ± 8.9 and 177.2 ± 27.8 over the non-ASCII
+one, whose forks with facts are 160 and 194. Both allocate nothing.
+
+The public reads, whose windows are never measured, read as they did before the facts within a few percent
+(`raw/facts-public-*`): `isValid` of a `String`, long, 437.1 ± 4.1 ns; of octets 568.8 ± 24.5; `parse` of octets,
+long, 862.3 ± 7.1. Their windows carry the meter's field: under JDK 27's compact headers an octet window grows from 24
+to 32 bytes, so `isValid` of octets allocates 32 B/op where it allocated 24, and `parse` 8 more; a `String`'s window
+stays at 24. Under the layout of the allocation tests it is the other way round, and `WINDOW` is 32.
+
+### What the numbers show
+
+- The facts do not earn their place for this reader. Lexing and parsing together are slower with them in every case:
+  by 4% and 9% for `parse` when the lexer measures a value after finding its end, and by 21% to 201% otherwise.
+- One fact carries all the saving: that no unit past ASCII occurs, which lets `parse` over octets copy each component
+  with no ASCII test. It saves 231 ns on the long reference (864 to 633) and 32 on the percent-encoded one. About 350
+  ns a KiB, which is what measuring after the end costs over ASCII (510 against 159 ns a KiB). So the ASCII buffer
+  comes out nearly even, and the mixed one does not.
+- The count saves nothing: every input is under the length bounds in units, which `CodePoints` settles with no read.
+  The class bits save nothing measurable either: every input holds `#`, `?`, `/` and `:`, so only the `@` search over a
+  short authority is skipped. `isValid` changes by 3 ns at most, and a `String` window gains nothing, since its copies
+  are substrings and its searches are `String.indexOf`.
+- Measuring a unit at a time through the window costs the lexer one and a half times what measuring the range in one
+  call costs over ASCII (511 against 351 ns a KiB beyond the plain loop), and nearly twice over non-ASCII text. Each
+  measure updates the meter's fields in memory, where the one-call loop keeps an ASCII run in locals. Inside the
+  combined loop the gap is wider still (the mixed `isValid`), which was not looked into.
+- With the kept array window, `parse` of the short reference is 30 to 40 ns slower with facts in three of four forks.
+  Its compiled code differs by fork, and the cause is not found.
+
+### What they do not show
+
+- A faster lexer. The measuring loops are scalar Java, and a vectorized class scan (the Vector API is incubating) or
+  a lexer that already classifies each octet for its own grammar would pay less. A lexer that does the classification
+  anyway gets the facts for nearly nothing, and this one does not.
+- Other parsers. The review's inventory names searches that a clear bit would skip in a host name, a JSON Pointer and
+  a number, and the identifier's normalization that the bound below U+0300 would skip; none was measured.
+- Values in the length band, where the count would replace a counting pass.
 
 ## The removed generated variant
 
