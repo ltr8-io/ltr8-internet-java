@@ -93,21 +93,33 @@ public record Iri(String text, Optional<String> scheme, Optional<Authority> auth
 
     static Iri build(Object text, int from, int to, int schemeEnd, int userinfoEnd, int hostFrom, int hostTo,
             Host.Kind hostKind, int portAt, int pathFrom, int queryAt, int fragmentAt) {
+        return build(text, false, from, to, schemeEnd, userinfoEnd, hostFrom, hostTo, hostKind, portAt, pathFrom,
+                queryAt, fragmentAt);
+    }
+
+    /** {@link #build} of a text that is known to be ASCII where {@code ascii}, whose octets need no test before copying. */
+    static Iri build(Object text, boolean ascii, int from, int to, int schemeEnd, int userinfoEnd, int hostFrom,
+            int hostTo, Host.Kind hostKind, int portAt, int pathFrom, int queryAt, int fragmentAt) {
         int pathEnd = queryAt >= 0 ? queryAt : fragmentAt >= 0 ? fragmentAt : to;
         Optional<Authority> authority = Optional.empty();
         if (hostFrom >= 0) {
             int authorityFrom = (schemeEnd >= 0 ? schemeEnd + 1 : from) + 2;
             authority = Optional.of(new Authority(
-                    userinfoEnd >= 0 ? Optional.of(Octets.string(text, authorityFrom, userinfoEnd)) : Optional.empty(),
-                    new Host(hostKind, Octets.string(text, hostFrom, hostTo)),
-                    portAt >= 0 ? Optional.of(Octets.string(text, portAt + 1, pathFrom)) : Optional.empty()));
+                    userinfoEnd >= 0 ? Optional.of(string(text, ascii, authorityFrom, userinfoEnd)) : Optional.empty(),
+                    new Host(hostKind, string(text, ascii, hostFrom, hostTo)),
+                    portAt >= 0 ? Optional.of(string(text, ascii, portAt + 1, pathFrom)) : Optional.empty()));
         }
-        return new Iri(Octets.string(text, from, to),
-                schemeEnd >= 0 ? Optional.of(Octets.string(text, from, schemeEnd)) : Optional.empty(), authority,
-                Octets.string(text, pathFrom, pathEnd),
-                queryAt >= 0 ? Optional.of(Octets.string(text, queryAt + 1, fragmentAt >= 0 ? fragmentAt : to))
+        return new Iri(string(text, ascii, from, to),
+                schemeEnd >= 0 ? Optional.of(string(text, ascii, from, schemeEnd)) : Optional.empty(), authority,
+                string(text, ascii, pathFrom, pathEnd),
+                queryAt >= 0 ? Optional.of(string(text, ascii, queryAt + 1, fragmentAt >= 0 ? fragmentAt : to))
                         : Optional.empty(),
-                fragmentAt >= 0 ? Optional.of(Octets.string(text, fragmentAt + 1, to)) : Optional.empty());
+                fragmentAt >= 0 ? Optional.of(string(text, ascii, fragmentAt + 1, to)) : Optional.empty());
+    }
+
+    private static String string(Object text, boolean ascii, int from, int to) {
+        return ascii && text instanceof byte[] octets ? new String(octets, from, to - from, StandardCharsets.ISO_8859_1)
+                : Octets.string(text, from, to);
     }
 
     /**

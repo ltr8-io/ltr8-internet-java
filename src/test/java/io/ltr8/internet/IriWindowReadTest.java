@@ -20,6 +20,8 @@ class IriWindowReadTest {
 
     private static final IriReferenceParser<Object> URI = recording(Iri.uriParser());
     private static final IriReferenceParser<Object> IRI = recording(Iri.iriParser());
+    /** Bounds a measured window settles by its count, and an unmeasured one by counting. */
+    private static final IriReferenceParser<Object> BOUNDED = recording(Iri.iriParser().minLength(4).maxLength(20));
 
     private static final String[] PROBES = {" ", "%", "[", "]", ":", "@", "#", "?", "/", " ", "",
         "￿", "\uD800", "\uDC00", "😀", "󰀀", "é"};
@@ -56,7 +58,17 @@ class IriWindowReadTest {
         ByteBuffer slice = outer.slice().put(octets).clear();
         return List.of(Input.of(octets, from, to), Input.of(ByteBuffer.wrap(octets), from, to),
                 Input.of(direct, from, to), Input.of(slice, from, to),
-                Input.of(ByteBuffer.wrap(octets).asReadOnlyBuffer(), from, to));
+                Input.of(ByteBuffer.wrap(octets).asReadOnlyBuffer(), from, to),
+                Measured.measured(Input.of(octets, from, to)), Measured.lexed(octets, from, to),
+                Measured.ranged(Input.of(octets, from, to)));
+    }
+
+    /** Every window of characters over {@code [from, to)} of {@code text}, measured by a lexer and not. */
+    private static List<Input> charWindows(String text, int from, int to) {
+        return List.of(Input.of(text, from, to), Input.of(new StringBuilder(text), from, to),
+                Measured.measured(Input.of(text, from, to)), Measured.measured(Input.of(new StringBuilder(text), from,
+                        to)), Measured.lexed(text, from, to), Measured.lexed(new StringBuilder(text), from, to),
+                Measured.ranged(Input.of(text, from, to)), Measured.ranged(Input.of(new StringBuilder(text), from, to)));
     }
 
     private static List<String> texts() {
@@ -80,10 +92,10 @@ class IriWindowReadTest {
             String padded = "~~~" + text + "~~";
             int from = 3;
             int to = from + text.length();
-            for (IriReferenceParser<Object> parser : List.of(URI, IRI)) {
+            for (IriReferenceParser<Object> parser : List.of(URI, IRI, BOUNDED)) {
                 Object expected = parser.parse(padded, from, to);
                 assertEquals(expected, parser.parse(new StringBuilder(padded), from, to), text);
-                for (Input window : List.of(Input.of(padded, from, to), Input.of(new StringBuilder(padded), from, to))) {
+                for (Input window : charWindows(padded, from, to)) {
                     read += agree(expected, parser, window, text);
                 }
                 if (StandardCharsets.UTF_8.newEncoder().canEncode(padded)) {
@@ -113,7 +125,7 @@ class IriWindowReadTest {
                 System.arraycopy(reference, at, octets, 2 + at + illFormed.length, reference.length - at);
                 octets[octets.length - 1] = (byte) 0xE2;
                 String label = Arrays.toString(illFormed) + " at " + at;
-                for (IriReferenceParser<Object> parser : List.of(URI, IRI)) {
+                for (IriReferenceParser<Object> parser : List.of(URI, IRI, BOUNDED)) {
                     Object expected = parser.parse(octets, 2, octets.length - 1);
                     assertTrue(expected instanceof String, label);
                     for (Input window : octetWindows(octets, 2, octets.length - 1)) {
@@ -136,7 +148,7 @@ class IriWindowReadTest {
             int to = 3 + text.length();
             for (IriReferenceParser<Iri> parser : List.of(IriReferenceParser.URI_REFERENCE,
                     IriReferenceParser.IRI_REFERENCE)) {
-                for (Input window : List.of(Input.of(padded, 3, to), Input.of(new StringBuilder(padded), 3, to))) {
+                for (Input window : charWindows(padded, 3, to)) {
                     assertThrowsAlike(() -> parser.parse(padded, 3, to), () -> parser.parse(window), text);
                 }
                 if (StandardCharsets.UTF_8.newEncoder().canEncode(padded)) {
@@ -155,8 +167,9 @@ class IriWindowReadTest {
         for (String text : REFERENCES) {
             for (IriReferenceParser<Iri> parser : List.of(IriReferenceParser.URI_REFERENCE,
                     IriReferenceParser.IRI_REFERENCE)) {
-                Input window = Input.of(text);
-                assertEquals(parser.isValid(text), parser.isValid(window), text);
+                for (Input window : charWindows(text, 0, text.length())) {
+                    assertEquals(parser.isValid(text), parser.isValid(window), text);
+                }
             }
         }
     }

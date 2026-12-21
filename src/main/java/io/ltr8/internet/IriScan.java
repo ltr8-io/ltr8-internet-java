@@ -41,9 +41,11 @@ final class IriScan {
     @SuppressWarnings("unchecked")
     static <T> T read(Input input, int from, int to, IriReferenceParser<?> parser, Object value, Object refusal) {
         boolean iri = parser.grammar() == Iri.Grammar.IRI;
-        int fragmentAt = input.indexOf('#', from, to);
+        // What a lexer measured: a class that cannot occur is not searched for, and the scan still reads every unit.
+        long may = input.mayOccur(from, to);
+        int fragmentAt = indexOf(input, may, '#', from, to);
         int afterQuery = fragmentAt < 0 ? to : fragmentAt;
-        int queryAt = input.indexOf('?', from, afterQuery);
+        int queryAt = indexOf(input, may, '?', from, afterQuery);
         int hierEnd = queryAt >= 0 ? queryAt : afterQuery;
 
         int schemeEnd = schemeEnd(input, from, hierEnd);
@@ -56,12 +58,12 @@ final class IriScan {
         Iri.Host.Kind kind = null;
         if (at + 2 <= to && input.unit(at) == '/' && input.unit(at + 1) == '/') {
             int authorityFrom = at + 2;
-            int authorityEnd = input.indexOf('/', authorityFrom, hierEnd);
+            int authorityEnd = indexOf(input, may, '/', authorityFrom, hierEnd);
             if (authorityEnd < 0) {
                 authorityEnd = hierEnd;
             }
             int hostStart = authorityFrom;
-            int atSign = input.indexOf('@', authorityFrom, authorityEnd);
+            int atSign = indexOf(input, may, '@', authorityFrom, authorityEnd);
             if (atSign >= 0) {
                 long refused = characters(input, authorityFrom, atSign, iri, USERINFO);
                 if (refused != ACCEPTED) {
@@ -72,7 +74,7 @@ final class IriScan {
             }
             int hostEnd;
             if (hostStart < authorityEnd && input.unit(hostStart) == '[') {
-                int close = input.indexOf(']', hostStart, authorityEnd);
+                int close = indexOf(input, may, ']', hostStart, authorityEnd);
                 if (close < 0) {
                     return refuse(input, from, to, iri, refusal, refusal(Reason.UNCLOSED_IP_LITERAL, hostStart, 0));
                 }
@@ -88,7 +90,7 @@ final class IriScan {
                     return refuse(input, from, to, iri, refusal, refusal(Reason.AFTER_IP_LITERAL, hostEnd, 0));
                 }
             } else {
-                int colon = input.indexOf(':', hostStart, authorityEnd);
+                int colon = indexOf(input, may, ':', hostStart, authorityEnd);
                 hostEnd = colon >= 0 ? colon : authorityEnd;
                 if (AddressGrammar.admitIpv4(input.text(), hostStart, hostEnd) >= 0) {
                     kind = Iri.Host.Kind.IPV4;
@@ -114,8 +116,8 @@ final class IriScan {
         }
         int pathFrom = at;
         if (schemeEnd < 0 && hostFrom < 0) {
-            int firstSegmentEnd = input.indexOf('/', pathFrom, hierEnd);
-            int colon = input.indexOf(':', pathFrom, firstSegmentEnd < 0 ? hierEnd : firstSegmentEnd);
+            int firstSegmentEnd = indexOf(input, may, '/', pathFrom, hierEnd);
+            int colon = indexOf(input, may, ':', pathFrom, firstSegmentEnd < 0 ? hierEnd : firstSegmentEnd);
             if (colon >= 0) {
                 return refuse(input, from, to, iri, refusal, refusal(Reason.COLON_IN_FIRST_SEGMENT, colon, 0));
             }
@@ -142,15 +144,15 @@ final class IriScan {
             return (T) Boolean.TRUE;
         }
         return value == Iri.NEW
-                ? (T) Iri.build(input.text(), from, to, schemeEnd, userinfoEnd, hostFrom, hostTo, kind, portAt,
-                        pathFrom, queryAt, fragmentAt)
+                ? (T) Iri.build(input.text(), TextFacts.isAscii(may), from, to, schemeEnd, userinfoEnd, hostFrom,
+                        hostTo, kind, portAt, pathFrom, queryAt, fragmentAt)
                 : ((IriValue<T>) value).of(Octets.of(input.text()), from, to, schemeEnd, userinfoEnd, hostFrom,
                         hostTo, kind, portAt, pathFrom, queryAt, fragmentAt);
     }
 
     @SuppressWarnings("unchecked")
     private static <T> T refuse(Input input, int from, int to, boolean iri, Object refusal, long refused) {
-        if (!iri) {
+        if (!iri && !TextFacts.isAscii(input.mayOccur(from, to))) {
             // RFC 3986 §2: a URI is US-ASCII throughout, so one character beyond it is said first, wherever it is.
             // Every check of the scan refuses one, so a reference the scan admits needs no pass looking for it.
             for (int i = from; i < to; i++) {
@@ -165,6 +167,11 @@ final class IriScan {
         }
         return refusal instanceof Answer<?> answer ? (T) answer.answer() : ((IriRefusal<T>) refusal).syntax(
                 Octets.of(input.text()), from, to, REASONS[reason(refused)], index(refused));
+    }
+
+    /** The first index of {@code c} in {@code [from, to)}, or -1, which is known with no search where it cannot occur. */
+    private static int indexOf(Input input, long may, char c, int from, int to) {
+        return TextFacts.mayOccur(may, c) ? input.indexOf(c, from, to) : -1;
     }
 
     /**

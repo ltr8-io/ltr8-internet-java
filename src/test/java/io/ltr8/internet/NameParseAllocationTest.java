@@ -32,9 +32,11 @@ class NameParseAllocationTest {
     /**
      * What a reference's read of a text it is handed makes besides: a window over it, of a sequence and of octets, in
      * the layout {@code parseAllocation} sets. A refusal worded by reading the text again makes a second. A window
-     * the caller keeps spares it ({@link #aKeptWindowIsReadWithNoAllocation}).
+     * the caller keeps spares it ({@link #aKeptWindowIsReadWithNoAllocation}). Each holds a reference to what a lexer
+     * measures through it, null in a window never measured, which takes a sequence's from 24 to 32 bytes and fits in
+     * the padding of one of octets.
      */
-    private static final int WINDOW = 24;
+    private static final int WINDOW = 32;
     private static final int OCTET_WINDOW = 32;
 
     /** A host name's value as the parse builds it: its constructor is private, so it is reached by a handle. */
@@ -362,6 +364,18 @@ class NameParseAllocationTest {
             ledger.none("URI_REFERENCE.isValid of a " + type + ", refused", () -> sink = IriReferenceParser
                     .URI_REFERENCE.isValid(window));
         }
+        for (Input window : List.of(Input.of(IRI), Input.of(new StringBuilder(IRI)), Input.of(octets, 0,
+                octets.length))) {
+            Measured.measured(window);
+            String type = "a measured " + window.getClass().getSimpleName();
+            ledger.none("IRI_REFERENCE.isValid of " + type, () -> sink = IriReferenceParser.IRI_REFERENCE.isValid(
+                    window));
+            ledger.none("URI_REFERENCE.isValid of " + type + ", refused", () -> sink = IriReferenceParser
+                    .URI_REFERENCE.isValid(window));
+        }
+        Input measured = Measured.measured(Input.of(IRI));
+        ledger.noneBeyond("IRI_REFERENCE.parse of a measured Chars", () -> sink = IriReferenceParser.IRI_REFERENCE
+                .parse(measured), () -> sink = reference(IRI));
         Input window = Input.of(IRI);
         ledger.noneBeyond("IRI_REFERENCE.parse of a Chars", () -> sink = IriReferenceParser.IRI_REFERENCE.parse(window),
                 () -> sink = reference(IRI));

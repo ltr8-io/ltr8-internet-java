@@ -14,6 +14,9 @@ final class Utf8Array implements Input {
     private int from;
     private int to;
 
+    /** What a lexer measured through {@link #measure}, made at the first, so that a window never measured stays small. */
+    private Meter meter;
+
     Utf8Array(byte[] octets, int limit, int from, int to) {
         Objects.checkFromToIndex(0, limit, octets.length);
         this.octets = octets;
@@ -21,12 +24,101 @@ final class Utf8Array implements Input {
         window(from, to);
     }
 
-    /** This window re-aimed at {@code [from, to)} of the same octets. */
+    /** This window re-aimed at {@code [from, to)} of the same octets, knowing nothing of them. */
     Utf8Array window(int from, int to) {
         Objects.checkFromToIndex(from, to, limit);
         this.from = from;
         this.to = to;
+        if (meter != null) {
+            meter.reset(from);
+        }
         return this;
+    }
+
+    /**
+     * The octet at {@code index}, measured: a lexer that reads each octet of the window's range in turn through this,
+     * from its start, leaves the window knowing the range's facts. An index out of turn voids what was measured until
+     * the window is re-aimed.
+     */
+    int measure(int index) {
+        int octet = octets[index] & 0xFF;
+        meter().fold(index, octet);
+        return octet;
+    }
+
+    /**
+     * Every octet of the window's range measured in one pass, as {@link #measure} of each in turn would: for a
+     * lexer that finds a value's end first. A run of ASCII is measured with nothing kept between units.
+     */
+    Utf8Array measureRange() {
+        Meter meter = meter();
+        meter.reset(from);
+        int i = from;
+        long classes = 0;
+        while (i < to) {
+            int octet = octets[i] & 0xFF;
+            if (octet >= 0x80) {
+                break;
+            }
+            classes |= TextFacts.classOf(octet);
+            i++;
+        }
+        // Within ASCII only the bound below 0x80 is asked of the greatest unit, so the run keeps no greatest.
+        meter.most = i > from ? 0x7F : 0;
+        meter.classes = classes;
+        meter.count = i - from;
+        meter.measured = i;
+        for (; i < to; i++) {
+            meter.fold(i, octets[i] & 0xFF);
+        }
+        return this;
+    }
+
+    private Meter meter() {
+        if (meter == null) {
+            meter = new Meter();
+            meter.reset(from);
+        }
+        return meter;
+    }
+
+    /**
+     * This window ended at {@code to}, within its range, from the same start: what was measured of {@code [from, to)}
+     * is kept, so that a lexer that finds a value's end as it measures it may aim the window at the rest of its
+     * octets first. What was measured past {@code to} voids it.
+     */
+    Utf8Array end(int to) {
+        Objects.checkFromToIndex(from, to, this.to);
+        if (meter != null && meter.measured > to) {
+            meter.measured = -1;
+        }
+        this.to = to;
+        return this;
+    }
+
+    private boolean known() {
+        return meter != null && meter.measured == to;
+    }
+
+    @Override
+    public long mayOccur(int from, int to) {
+        return known() && this.from <= from && from <= to && to <= this.to ? meter.classes : TextFacts.ANY;
+    }
+
+    @Override
+    public int codePoints() {
+        return known() ? meter.count : -1;
+    }
+
+    @Override
+    public int bound() {
+        int most = isWellFormed() ? meter.most : 0x10FFFF;
+        return most < 0x80 ? 0x7F : most <= 0xC3 ? 0xFF : most <= 0xCB ? 0x2FF : 0x10FFFF;
+    }
+
+    @Override
+    public boolean isWellFormed() {
+        return known() && !meter.illFormed && meter.pending == 0;
     }
 
     @Override
@@ -113,5 +205,61 @@ final class Utf8Array implements Input {
     /** The greatest second octet after {@code lead}: below 0xBF where a higher one is a surrogate or past U+10FFFF. */
     static int secondMost(int lead) {
         return lead == 0xED ? 0x9F : lead == 0xF4 ? 0x8F : 0xBF;
+    }
+
+    /** The facts of {@code [from, measured)}, which are the window's once {@code measured} is its end. */
+    private static final class Meter {
+
+        /** The next index folded in, or -1 where a measure out of turn voided them until the window is re-aimed. */
+        int measured;
+        int most;
+        long classes;
+        int count;
+        /** The continuation octets the sequence being measured still needs, and the range the next must fall in. */
+        int pending;
+        int least;
+        int greatest;
+        boolean illFormed;
+
+        void reset(int from) {
+            measured = from;
+            most = 0;
+            classes = 0;
+            count = 0;
+            pending = 0;
+            illFormed = false;
+        }
+
+        void fold(int index, int octet) {
+            if (index != measured) {
+                measured = -1;
+                return;
+            }
+            measured++;
+            most = Math.max(most, octet);
+            classes |= TextFacts.classOf(octet);
+            if (pending > 0) {
+                if (octet >= least && octet <= greatest) {
+                    pending--;
+                    least = 0x80;
+                    greatest = 0xBF;
+                    return;
+                }
+                // The sequence is cut: its maximal subpart was counted at its lead, and this octet starts afresh.
+                illFormed = true;
+                pending = 0;
+            }
+            count++;
+            if (octet >= 0x80) {
+                int continuations = continuations(octet);
+                if (continuations < 0) {
+                    illFormed = true;
+                } else {
+                    pending = continuations;
+                    least = secondLeast(octet);
+                    greatest = secondMost(octet);
+                }
+            }
+        }
     }
 }

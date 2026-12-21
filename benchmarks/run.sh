@@ -4,6 +4,7 @@
 #   benchmarks/run.sh public <label>      the public entry points, which run on any commit from the harness's on
 #   benchmarks/run.sh pollution <label>   the public entry points, clean and polluted; public alone, so the same
 #   benchmarks/run.sh windows             a kept window of each type, and the ladder of receiver types
+#   benchmarks/run.sh facts               facts a lexer measures on the window: its cost, the parser's saving, both
 #
 # JAVA_HOME may name another JDK to run Gradle; the benchmarks run on the toolchain's Java 27 whichever it is.
 set -euo pipefail
@@ -31,8 +32,17 @@ case "${1:-}" in
     run 'IriWindowBenchmark.parse -p window=array,directBuffer -p input=nonAscii' windows-parse
     run 'IriDispatchBenchmark' dispatch
     ;;
+  facts)
+    run 'IriLexBenchmark' facts-lex
+    run 'IriFactsBenchmark.isValid' facts-isvalid
+    run 'IriFactsBenchmark.parse -p input=short,long,nonAscii,percent' facts-parse
+    run 'IriLexParseBenchmark' facts-lexparse
+    run 'IriFactsProfileBenchmark' facts-profile
+    run 'IriIsValidBenchmark.(string|builder|octets) -p input=long,nonAscii' facts-public-isvalid
+    run 'IriParseBenchmark.(string|builder|octets) -p input=long,nonAscii' facts-public-parse
+    ;;
   *)
-    echo "usage: $0 public <label> | pollution <label> | windows" >&2
+    echo "usage: $0 public <label> | pollution <label> | windows | facts" >&2
     exit 2
     ;;
 esac

@@ -44,6 +44,34 @@ sealed interface Input permits Chars, Utf8Array, Utf8Buffer {
      */
     Object text();
 
+    /**
+     * The {@link TextFacts} classes that may occur in {@code [from, to)}, a part of this window's range: the word the
+     * window measured of its range, which holds for every part of it, or {@link TextFacts#ANY} where it measured none
+     * or the part is not within its range. A window knows what a lexer measured through it of exactly its range, and
+     * forgets it when it is re-aimed.
+     */
+    default long mayOccur(int from, int to) {
+        return TextFacts.ANY;
+    }
+
+    /** The code points of this window's range, each maximal subpart of an ill-formed sequence one, or -1: unknown. */
+    default int codePoints() {
+        return -1;
+    }
+
+    /**
+     * The greatest code point this window's range may hold: 0x7F, 0xFF or 0x2FF where it was measured below U+0080,
+     * U+0100 or U+0300, and well-formed; otherwise 0x10FFFF.
+     */
+    default int bound() {
+        return 0x10FFFF;
+    }
+
+    /** Whether this window's range was measured and holds no ill-formed sequence and no lone surrogate. */
+    default boolean isWellFormed() {
+        return false;
+    }
+
     /** A window over the whole of {@code text}. */
     static Chars of(CharSequence text) {
         return new Chars(text, 0, text.length());

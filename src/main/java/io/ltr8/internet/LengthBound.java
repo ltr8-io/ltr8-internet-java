@@ -48,8 +48,12 @@ final class LengthBound {
                 : CodePoints.isShorterThan((CharSequence) text, from, to, min);
     }
 
-    /** Whether the range of the window {@code input} is more than {@code max}. */
+    /** Whether the range of the window {@code input} is more than {@code max}: its count, where it was measured. */
     static boolean isLongerThan(Input input, int max) {
+        int counted = input.codePoints();
+        if (counted >= 0) {
+            return counted > max;
+        }
         return switch (input) {
             case Chars chars -> CodePoints.isLongerThan(chars.text(), chars.from(), chars.to(), max);
             case Utf8Array octets -> CodePoints.isLongerThan(octets.text(), octets.from(), octets.to(), max);
@@ -57,8 +61,12 @@ final class LengthBound {
         };
     }
 
-    /** Whether the range of the window {@code input} is fewer than {@code min}. */
+    /** Whether the range of the window {@code input} is fewer than {@code min}: its count, where it was measured. */
     static boolean isShorterThan(Input input, int min) {
+        int counted = input.codePoints();
+        if (counted >= 0) {
+            return counted < min;
+        }
         return switch (input) {
             case Chars chars -> CodePoints.isShorterThan(chars.text(), chars.from(), chars.to(), min);
             case Utf8Array octets -> CodePoints.isShorterThan(octets.text(), octets.from(), octets.to(), min);

@@ -257,6 +257,28 @@ class HubVectorsTest {
             }
         }
 
+        /**
+         * A parser's {@code parse} and {@code isValid} through windows a lexer measured, over the text's characters
+         * and its octets in a buffer: the facts they carry change no answer.
+         */
+        void measured(String name, Function<Input, Object> parse, Function<Input, Object> isValid) {
+            if (text != null) {
+                parses.add(new Read(name + " through a measured window", () -> parse.apply(Measured.lexed(buffer,
+                        from, to)), i -> Case.codePoints(text, i - from)));
+                tests.add(new Read(name + " isValid through a measured window", () -> isValid.apply(
+                        Measured.lexed(buffer, from, to)), i -> Case.codePoints(text, i - from)));
+            }
+            if (octets != null) {
+                int end = octetsFrom + octets.length;
+                parses.add(new Read(name + " of octets through a measured window", () -> parse.apply(
+                        Measured.lexed(octetBuffer, octetsFrom, end)), i -> ofOctet.applyAsInt(i - octetsFrom)));
+                tests.add(new Read(name + " isValid of octets through a measured window", () -> isValid.apply(
+                        Measured.lexed(octetBuffer, octetsFrom, end)), i -> ofOctet.applyAsInt(i - octetsFrom)));
+                parses.add(new Read(name + " of octets through a window measured in one call", () -> parse.apply(
+                        Measured.ranged(Input.of(octetBuffer, octetsFrom, end))), i -> ofOctet.applyAsInt(i - octetsFrom)));
+            }
+        }
+
         private void characters(List<Read> reads, String name, Whole whole, Ranged range) {
             if (text == null) {
                 return;
@@ -998,6 +1020,7 @@ class HubVectorsTest {
                 .build());
         parsers.forEach((name, parser) -> reads.parser(name, parser::parse, parser::parse, parser::parse,
                 parser::tryParse, parser::tryParse, parser::isValid, parser::isValid));
+        parsers.forEach((name, parser) -> reads.measured(name, parser::parse, parser::isValid));
         if (c.options() == null) {
             reads.three("Iri", t -> Iri.parse(t, grammar), null, t -> Iri.tryParse(t, grammar), null,
                     t -> Iri.isValid(t, grammar), null);
