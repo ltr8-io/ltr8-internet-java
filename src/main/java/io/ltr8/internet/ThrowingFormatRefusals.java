@@ -203,6 +203,61 @@ final class ThrowingFormatRefusals {
         }
     };
 
+    private static final IriFormat.ReadRefusal URI_READ = iriReadOf(Iri.Grammar.URI);
+    private static final IriFormat.ReadRefusal IRI_READ = iriReadOf(Iri.Grammar.IRI);
+    private static final IriFormat.WriteRefusal URI_WRITE = iriWriteOf(Iri.Grammar.URI);
+    private static final IriFormat.WriteRefusal IRI_WRITE = iriWriteOf(Iri.Grammar.IRI);
+
+    static IriFormat.ReadRefusal iriRead(Iri.Grammar grammar) {
+        return grammar == Iri.Grammar.IRI ? IRI_READ : URI_READ;
+    }
+
+    static IriFormat.WriteRefusal iriWrite(Iri.Grammar grammar) {
+        return grammar == Iri.Grammar.IRI ? IRI_WRITE : URI_WRITE;
+    }
+
+    private static IriFormat.ReadRefusal iriReadOf(Iri.Grammar grammar) {
+        return new IriFormat.ReadRefusal() {
+            @Override
+            public RuntimeException syntax(CharSequence text, int from, int to, IriSyntaxException.Reason reason,
+                    int index) {
+                return IriSyntaxException.of(text, from, to, grammar, reason, index);
+            }
+
+            @Override
+            public RuntimeException length(CharSequence text, int from, int to,
+                    IriConstraintException.Constraint constraint, int bound) {
+                return new IriConstraintException(constraint, bound);
+            }
+
+            @Override
+            public RuntimeException constraint(CharSequence text, int from, int to,
+                    IriConstraintException.Constraint constraint, int schemeEnd) {
+                return new IriConstraintException(constraint, schemeEnd >= 0);
+            }
+        };
+    }
+
+    private static IriFormat.WriteRefusal iriWriteOf(Iri.Grammar grammar) {
+        return new IriFormat.WriteRefusal() {
+            @Override
+            public RuntimeException syntax(CharSequence text, IriSyntaxException.Reason reason, int index) {
+                return IriSyntaxException.of(text, 0, text.length(), grammar, reason, index);
+            }
+
+            @Override
+            public RuntimeException length(IriConstraintException.Constraint constraint, int bound) {
+                return new IriConstraintException(constraint, bound);
+            }
+
+            @Override
+            public RuntimeException constraint(CharSequence text, IriConstraintException.Constraint constraint,
+                    int schemeEnd) {
+                return new IriConstraintException(constraint, schemeEnd >= 0);
+            }
+        };
+    }
+
     private ThrowingFormatRefusals() {
     }
 }

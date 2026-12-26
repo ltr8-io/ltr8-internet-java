@@ -59,7 +59,10 @@ class FormatSurfaceTest {
                     "write(StringBuilder,String)"))),
             Map.entry(MailboxFormat.class, union(reads("Mailbox", "MailboxValue"), Set.of("allowDotAtomDomain()",
                     "allowInternationalized()", "minLength()", "maxLength()", "write(StringBuilder,Mailbox)",
-                    "write(StringBuilder,String)"))));
+                    "write(StringBuilder,String)"))),
+            Map.entry(IriFormat.class, union(reads("Iri", "IriValue"), Set.of("grammar()", "minLength()",
+                    "maxLength()", "schemes()", "allowRelative()", "allowFragment()", "violation(Iri)",
+                    "write(StringBuilder,Iri)", "write(StringBuilder,String)"))));
 
     private static final Set<String> REFUSALS = Set.of("readRefusal(ReadRefusal)", "writeRefusal(WriteRefusal)",
             "build()");
@@ -77,7 +80,9 @@ class FormatSurfaceTest {
             Map.entry(HostPortFormat.Builder.class, union(REFUSALS, Set.of("allowIdn(boolean)", "allowNoPort(boolean)",
                     "minPort(int)", "maxPort(int)"))),
             Map.entry(MailboxFormat.Builder.class, union(REFUSALS, Set.of("allowDotAtomDomain(boolean)",
-                    "allowInternationalized(boolean)", "minLength(int)", "maxLength(int)"))));
+                    "allowInternationalized(boolean)", "minLength(int)", "maxLength(int)"))),
+            Map.entry(IriFormat.Builder.class, union(REFUSALS, Set.of("grammar(Grammar)", "minLength(int)",
+                    "maxLength(int)", "schemes(Collection)", "allowRelative(boolean)", "allowFragment(boolean)"))));
 
     /**
      * The reads every format of a value read from octets has: of its type, by its value function and as a

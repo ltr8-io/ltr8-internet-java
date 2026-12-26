@@ -1,0 +1,166 @@
+package io.ltr8.internet;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import io.ltr8.internet.IriConstraintException.Constraint;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Optional;
+import java.util.SplittableRandom;
+import java.util.function.Supplier;
+import org.junit.jupiter.api.Test;
+
+/**
+ * {@link IriFormat}: what it writes reads back to the same reference, it reads as the parser of the same grammar and
+ * options does, and a reference its read refuses is not written.
+ */
+class IriFormatTest {
+
+    private static final List<String> TEXTS = List.of("https://example.com/a?b#c", "HTTPS://Example.COM/%7e",
+            "https://bücher.example/ä", "//example.com", "/a/b", "a:", "a:?", "", "#f", "http://[::1]:80/",
+            "http://[::1/", "a b", "%zz", "mailto:user@example.com", "ftp://x", "https://x/" + "a".repeat(60));
+    private static final IriFormat URI = IriFormat.builder().grammar(Iri.Grammar.URI).build();
+    private static final IriFormat NARROW = IriFormat.builder().grammar(Iri.Grammar.URI).minLength(2).maxLength(40)
+            .schemes(List.of("https", "mailto")).allowRelative(false).allowFragment(false).build();
+
+    @Test
+    void aWriteReadsBackToTheSameReference() {
+        SplittableRandom random = new SplittableRandom(3987);
+        List<String> schemes = List.of("https:", "HTTP:", "urn:", "", "mailto:");
+        List<String> authorities = List.of("//example.com", "//User@Example.COM:8080", "//[2001:DB8::1]", "//bücher.de",
+                "", "//192.0.2.1");
+        List<String> paths = List.of("/", "/a/b", "/%7E/ä", "", "/a;b=c", "x/y");
+        List<String> tails = List.of("", "?", "?q=1&r", "#", "#frag", "?a#b");
+        for (int i = 0; i < 3_000; i++) {
+            String scheme = schemes.get(random.nextInt(schemes.size()));
+            String authority = authorities.get(random.nextInt(authorities.size()));
+            String path = paths.get(random.nextInt(paths.size()));
+            if (!authority.isEmpty() && !path.isEmpty() && path.charAt(0) != '/') {
+                path = "/" + path;
+            }
+            if (scheme.isEmpty() && authority.isEmpty() && path.startsWith("x")) {
+                path = "./" + path;
+            }
+            String text = scheme + authority + path + tails.get(random.nextInt(tails.size()));
+            Iri iri = IriFormat.STANDARD.readIri(text);
+            StringBuilder sink = new StringBuilder();
+            IriFormat.STANDARD.write(sink, iri);
+            assertEquals(text, sink.toString(), "a reference is written as it was read");
+            assertEquals(iri, IriFormat.STANDARD.readIri(sink));
+            byte[] octets = ("<" + text + ">").getBytes(StandardCharsets.UTF_8);
+            assertEquals(iri, IriFormat.STANDARD.readIri(octets, 1, octets.length - 1));
+            assertEquals(iri, IriFormat.STANDARD.readValue(text, Iri::of));
+        }
+    }
+
+    @Test
+    void eachReadAnswersAndRefusesAsTheParserOfTheSameGrammarAndOptionsDoes() {
+        IriReferenceParser<Iri> narrow = Iri.uriParser().minLength(2).maxLength(40).schemes(List.of("https",
+                "mailto")).allowRelative(false).allowFragment(false).build();
+        for (String text : TEXTS) {
+            for (IriFormat format : List.of(IriFormat.STANDARD, URI, NARROW)) {
+                IriReferenceParser<Iri> parser = format == NARROW ? narrow : format == URI
+                        ? IriReferenceParser.URI_REFERENCE : IriReferenceParser.IRI_REFERENCE;
+                InternetAddressFormatTest.same(text, parser::parse, parser::parse, parser::parse, parser::isValid,
+                        format::readIri, format::readIri, format::readIri, format::isValid, format::readString,
+                        (sink, t) -> format.write(sink, t));
+                assertEquals(outcome(() -> parser.parse(text)), outcome(() -> format.readIri(text)));
+                assertEquals(parser.tryParse(text), format.tryReadIri(text), text);
+            }
+        }
+        assertEquals(Iri.Grammar.IRI, IriFormat.STANDARD.grammar());
+        assertEquals(8_192, IriFormat.STANDARD.maxLength());
+        assertEquals(List.of("https", "mailto"), NARROW.schemes());
+        assertEquals(2, NARROW.minLength());
+        assertEquals(false, NARROW.allowRelative());
+        assertEquals(false, NARROW.allowFragment());
+    }
+
+    static String outcome(Supplier<Object> read) {
+        try {
+            return "value " + read.get();
+        } catch (IriSyntaxException e) {
+            return "syntax " + e.reason() + " at " + e.index() + ": " + e.getMessage();
+        } catch (IriConstraintException e) {
+            return "constraint " + e.constraint() + ": " + e.getMessage();
+        }
+    }
+
+    /** A reference read under another grammar or wider options is refused where this format's read refuses it. */
+    @Test
+    void aWriteOfAReferenceTheReadRefusesAppendsNothing() {
+        StringBuilder sink = new StringBuilder("kept");
+        Iri international = IriFormat.STANDARD.readIri("https://bücher.example/");
+        assertEquals(IriSyntaxException.Reason.NON_ASCII, assertThrows(IriSyntaxException.class,
+                () -> URI.write(sink, international)).reason());
+        assertEquals(Constraint.ALLOW_RELATIVE, assertThrows(IriConstraintException.class,
+                () -> NARROW.write(sink, URI.readIri("/a"))).constraint());
+        assertEquals(Constraint.SCHEMES, assertThrows(IriConstraintException.class,
+                () -> NARROW.write(sink, "ftp://x")).constraint());
+        assertEquals(Constraint.ALLOW_FRAGMENT, assertThrows(IriConstraintException.class,
+                () -> NARROW.write(sink, "https://x#f")).constraint());
+        assertEquals(Constraint.MAX_LENGTH, assertThrows(IriConstraintException.class,
+                () -> NARROW.write(sink, "https://x/" + "a".repeat(40))).constraint());
+        assertEquals("kept", sink.toString());
+        assertEquals(Optional.of(Constraint.SCHEMES), NARROW.violation(URI.readIri("ftp://x")));
+        assertEquals(Optional.empty(), NARROW.violation(URI.readIri("HTTPS://x")), "a scheme is folded");
+    }
+
+    @Test
+    void aFormatThrowsWhatItsRefusalsAnswerAndItsQuietReadsCallNone() {
+        RuntimeException answered = new RuntimeException();
+        int[] schemeEnd = {-2};
+        IriFormat format = IriFormat.builder().allowRelative(false)
+                .readRefusal(new IriFormat.ReadRefusal() {
+                    @Override
+                    public RuntimeException syntax(CharSequence text, int from, int to,
+                            IriSyntaxException.Reason reason, int index) {
+                        return answered;
+                    }
+
+                    @Override
+                    public RuntimeException length(CharSequence text, int from, int to, Constraint constraint,
+                            int bound) {
+                        return answered;
+                    }
+
+                    @Override
+                    public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint,
+                            int end) {
+                        schemeEnd[0] = end;
+                        return answered;
+                    }
+                })
+                .writeRefusal(new IriFormat.WriteRefusal() {
+                    @Override
+                    public RuntimeException syntax(CharSequence text, IriSyntaxException.Reason reason, int index) {
+                        return answered;
+                    }
+
+                    @Override
+                    public RuntimeException length(Constraint constraint, int bound) {
+                        return answered;
+                    }
+
+                    @Override
+                    public RuntimeException constraint(CharSequence text, Constraint constraint, int end) {
+                        return answered;
+                    }
+                }).build();
+        assertSame(answered, assertThrows(RuntimeException.class, () -> format.readIri("/a")));
+        assertEquals(-1, schemeEnd[0]);
+        assertSame(answered, assertThrows(RuntimeException.class, () -> format.readIri("a b")));
+        assertSame(answered, assertThrows(RuntimeException.class, () -> format.write(new StringBuilder(), "/a")));
+        assertFalse(format.isValid("/a"));
+        assertEquals(Optional.empty(), format.tryReadValue("/a", (text, from, to, se, ue, hf, ht, kind, pa, pf, qa,
+                fa) -> {
+            throw new AssertionError("a value made of a reference refused");
+        }));
+        assertEquals(Optional.of("a:"), format.tryReadString("a:"));
+        assertThrows(IllegalArgumentException.class, () -> IriFormat.builder().schemes(List.of()).build());
+        assertThrows(IllegalArgumentException.class, () -> IriFormat.builder().maxLength(65_537).build());
+    }
+}

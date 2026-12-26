@@ -1400,7 +1400,55 @@ class HubVectorsTest {
             reads.three("Iri", t -> Iri.parse(t, grammar), null, t -> Iri.tryParse(t, grammar), null,
                     t -> Iri.isValid(t, grammar), null);
         }
-        return new Reader(reads, v -> referenceValue((Iri) v), null, v -> built.violation((Iri) v));
+        IriFormat.Builder formats = IriFormat.builder().grammar(grammar);
+        if (c.option("min_length") != null) {
+            formats.minLength(bound(c.option("min_length")));
+        }
+        if (c.option("max_length") != null) {
+            formats.maxLength(bound(c.option("max_length")));
+        }
+        if (c.option("schemes") != null) {
+            formats.schemes((List<String>) c.option("schemes"));
+        }
+        if (c.option("allow_relative") != null) {
+            formats.allowRelative((Boolean) c.option("allow_relative"));
+        }
+        if (c.option("allow_fragment") != null) {
+            formats.allowFragment((Boolean) c.option("allow_fragment"));
+        }
+        IriFormat format = formats.build();
+        reads.format("format", format::readIri, format::readIri, format::readIri, format::tryReadIri,
+                format::tryReadIri, format::isValid, format::isValid, format::isValid);
+        IriFormat own = formats.readRefusal(new IriFormat.ReadRefusal() {
+            @Override
+            public RuntimeException syntax(CharSequence text, int from, int to, IriSyntaxException.Reason reason,
+                    int index) {
+                return new Answered(OWN_REFERENCE.syntax(text, from, to, reason, index));
+            }
+
+            @Override
+            public RuntimeException length(CharSequence text, int from, int to,
+                    IriConstraintException.Constraint constraint, int bound) {
+                return new Answered(OWN_REFERENCE.length(text, from, to, constraint, bound));
+            }
+
+            @Override
+            public RuntimeException constraint(CharSequence text, int from, int to,
+                    IriConstraintException.Constraint constraint, int schemeEnd) {
+                return new Answered(OWN_REFERENCE.constraint(text, from, to, constraint, schemeEnd));
+            }
+        }).build();
+        IriValue<Object> seen = (text, from, to, schemeEnd, userinfoEnd, hostFrom, hostTo, kind, portAt, pathFrom,
+                queryAt, fragmentAt) -> new Seen(referenceValue(Iri.of(text, from, to, schemeEnd, userinfoEnd,
+                hostFrom, hostTo, kind, portAt, pathFrom, queryAt, fragmentAt)));
+        reads.format("format own", t -> own.readValue(t, seen), (t, f, e) -> own.readValue(t, f, e, seen),
+                (t, f, e) -> own.readValue(t, f, e, seen), t -> own.tryReadValue(t, seen),
+                (t, f, e) -> own.tryReadValue(t, f, e, seen), own::isValid, own::isValid, own::isValid);
+        reads.string("format", format::readString, format::readString, format::readString,
+                format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
+        // The suite states no written text of a reference, which is its text: the format's write is held by its test.
+        return new Reader(reads, v -> referenceValue((Iri) v), null, v -> built.violation((Iri) v), null,
+                v -> format.violation((Iri) v));
     }
 
     private static final IriRefusal<Object> OWN_REFERENCE = new IriRefusal<>() {

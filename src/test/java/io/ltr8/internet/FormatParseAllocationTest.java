@@ -115,6 +115,13 @@ class FormatParseAllocationTest {
     private static final Mailbox A_MAILBOX = Mailbox.parse(MAILBOX);
     private static final String MAILBOX_LONG = "a".repeat(64) + MAILBOX;
 
+    private static final String REFERENCE = "https://user@www.example.com:8080/a/b?q=1#f";
+    private static final IriFormat REFERENCE_FORMAT = IriFormat.builder().grammar(Iri.Grammar.URI)
+            .schemes(List.of("https")).allowFragment(true).maxLength(100).build();
+    private static final IriValue<Object> REFERENCE_NOTHING = (text, from, to, schemeEnd, userinfoEnd, hostFrom,
+            hostTo, hostKind, portAt, pathFrom, queryAt, fragmentAt) -> Boolean.TRUE;
+    private static final Iri A_REFERENCE = IriFormat.STANDARD.readIri(REFERENCE);
+
     private static final StringBuilder ROOM = new StringBuilder(256);
     private static final byte[] DESTINATION = new byte[64];
 
@@ -288,6 +295,20 @@ class FormatParseAllocationTest {
         ledger.none("isValid of a text too long", () -> sink = MAILBOX_FORMAT.isValid(MAILBOX_LONG));
         ledger.none("write of a mailbox", written(() -> MAILBOX_FORMAT.write(ROOM, A_MAILBOX)));
         ledger.none("write of a String", written(() -> MailboxFormat.STANDARD.write(ROOM, MAILBOX)));
+    }
+
+    @Test
+    void reference() {
+        AllocationProbe.Ledger ledger = new AllocationProbe.Ledger("IriFormat");
+        ledger.none("readValue of a function that builds nothing", () -> sink = REFERENCE_FORMAT.readValue(REFERENCE,
+                REFERENCE_NOTHING));
+        ledger.none("readValue, the standard's", () -> sink = IriFormat.STANDARD.readValue(REFERENCE,
+                REFERENCE_NOTHING));
+        ledger.none("readString of a whole String", () -> sink = REFERENCE_FORMAT.readString(REFERENCE));
+        ledger.none("isValid", () -> sink = REFERENCE_FORMAT.isValid(REFERENCE));
+        ledger.none("isValid of a scheme refused", () -> sink = REFERENCE_FORMAT.isValid("ftp://x/"));
+        ledger.none("write of a reference", written(() -> REFERENCE_FORMAT.write(ROOM, A_REFERENCE)));
+        ledger.none("write of a String", written(() -> IriFormat.STANDARD.write(ROOM, REFERENCE)));
     }
 
     private static InetAddress inet(byte[] octets) {
