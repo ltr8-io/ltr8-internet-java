@@ -158,7 +158,26 @@ class HubVectorsTest {
 
     /** The entry points of one case's format, and how its value is seen, written and judged by the options. */
     private record Reader(Reads reads, Function<Object, Object> value, Function<Object, String> writer,
-            Function<Object, Optional<? extends Enum<?>>> violation) {
+            Function<Object, Optional<? extends Enum<?>>> violation, Function<Object, String> formatWriter,
+            Function<Object, Optional<? extends Enum<?>>> formatViolation) {
+
+        Reader(Reads reads, Function<Object, Object> value, Function<Object, String> writer,
+                Function<Object, Optional<? extends Enum<?>>> violation) {
+            this(reads, value, writer, violation, null, null);
+        }
+    }
+
+    /** The format's write of a value into a sink, as a {@code String}: {@code write(StringBuilder, value)}. */
+    private interface SinkWrite {
+        void write(StringBuilder sink, Object value);
+    }
+
+    private static Function<Object, String> written(SinkWrite write) {
+        return value -> {
+            StringBuilder sink = new StringBuilder();
+            write.write(sink, value);
+            return sink.toString();
+        };
     }
 
     private interface Whole {
@@ -187,6 +206,24 @@ class HubVectorsTest {
 
     /** A refusal by an option, thrown or answered by the caller's own function, neither with the value refused. */
     private record Constrained(String constraint) {
+    }
+
+    /** What a format's {@code readString} or its write of a {@code String} answered: whether it was the text given. */
+    private record AsGiven(boolean same) {
+    }
+
+    /**
+     * What a format's refusal of the caller's own answers, to be thrown: a {@link Refused} or a {@link Constrained},
+     * made of the arguments it is handed alone. No stack trace, which the suite does not read.
+     */
+    private static final class Answered extends RuntimeException {
+
+        final transient Object answer;
+
+        Answered(Object answer) {
+            super(null, null, false, false);
+            this.answer = answer;
+        }
     }
 
     /**
@@ -257,6 +294,55 @@ class HubVectorsTest {
             }
         }
 
+        /**
+         * The reads of a format: as {@link #parser}, and its {@code isValid} of octets, whole and over a range, where it
+         * reads octets.
+         */
+        void format(String name, Whole read, Ranged readRange, RangedOctets readOctets, Whole tryRead,
+                Ranged tryRange, Whole isValid, Ranged isValidRange, RangedOctets isValidOctets) {
+            parser(name, read, readRange, readOctets, tryRead, tryRange, isValid, isValidRange);
+            if (isValidOctets != null && octets != null) {
+                tests.add(new Read(name + " isValid of octets", () -> isValidOctets.read(octets, 0, octets.length),
+                        ofOctet));
+                tests.add(new Read(name + " isValid of octets, ranged",
+                        () -> isValidOctets.read(octetBuffer, octetsFrom, octetsFrom + octets.length), ofOctet));
+            }
+        }
+
+        /**
+         * A format's {@code readString} and {@code tryReadString}, each answering {@link AsGiven}, and its write of the
+         * text as a {@code String}, which refuses as the read does and otherwise appends the text as given.
+         */
+        void string(String name, Whole read, Ranged readRange, RangedOctets readOctets, Whole tryRead,
+                Ranged tryRange, SinkWrite write) {
+            characters(parses, name + " readString", t -> new AsGiven(read.read(t).equals(text)),
+                    readRange == null ? null : (t, f, e) -> new AsGiven(readRange.read(t, f, e).equals(text)));
+            characters(tries, name + " tryReadString", t -> ((Optional<?>) tryRead.read(t)).map(
+                    s -> new AsGiven(s.equals(text))), tryRange == null ? null : (t, f, e) -> ((Optional<?>)
+                    tryRange.read(t, f, e)).map(s -> new AsGiven(s.equals(text))));
+            if (readOctets != null && octets != null) {
+                parses.add(new Read(name + " readString of octets", () -> new AsGiven(readOctets.read(octets, 0,
+                        octets.length).equals(text)), ofOctet));
+                parses.add(new Read(name + " readString of octets, ranged", () -> new AsGiven(readOctets.read(
+                        octetBuffer, octetsFrom, octetsFrom + octets.length).equals(text)),
+                        i -> ofOctet.applyAsInt(i - octetsFrom)));
+            }
+            if (text != null) {
+                parses.add(new Read(name + " write of a String", () -> {
+                    StringBuilder sink = new StringBuilder("x");
+                    try {
+                        write.write(sink, text);
+                    } catch (RuntimeException e) {
+                        if (sink.length() != 1) {
+                            throw new AssertionError(name + " appended to the sink and refused", e);
+                        }
+                        throw e;
+                    }
+                    return new AsGiven(sink.toString().equals("x" + text));
+                }, i -> Case.codePoints(text, i)));
+            }
+        }
+
         private void characters(List<Read> reads, String name, Whole whole, Ranged range) {
             if (text == null) {
                 return;
@@ -296,6 +382,10 @@ class HubVectorsTest {
             if (!text.equals(c.written())) {
                 differences.add(HubSuite.differs("text", c.written(), text));
             }
+            String formatText = formatWrite(c.format(), c.value());
+            if (!formatText.equals(c.written())) {
+                differences.add(HubSuite.differs("the format's text", c.written(), formatText));
+            }
             return differences;
         }
         // A case refusing its options has no text, and its reader is built only to be refused.
@@ -325,6 +415,10 @@ class HubVectorsTest {
             Optional<?> answered = (Optional<?>) quiet.call().get();
             if (answered.isPresent() != accepts) {
                 differences.add(quiet.name() + (accepts ? " refused" : " accepted") + ", expected " + answer(c));
+            } else if (accepts && answered.get() instanceof AsGiven(boolean same)) {
+                if (!same) {
+                    differences.add(quiet.name() + " answered other than the text given");
+                }
             } else if (accepts) {
                 Object value = answered.get() instanceof Seen(Object seen) ? seen : reader.value().apply(answered.get());
                 if (!Objects.equals(value, c.accepted())) {
@@ -348,10 +442,23 @@ class HubVectorsTest {
                 differences.add(HubSuite.differs("violation", expected, broken));
             }
         }
+        if (read != null && reader.formatViolation() != null) {
+            Optional<String> broken = reader.formatViolation().apply(read).map(Enum::name);
+            String expected = c.refused() == null ? null : constant(c.refused().constraint());
+            if (!Objects.equals(broken.orElse(null), expected)) {
+                differences.add(HubSuite.differs("the format's violation", expected, broken));
+            }
+        }
         if (read != null && accepts && reader.writer() != null) {
             String written = reader.writer().apply(read);
             if (!written.equals(c.written())) {
                 differences.add(HubSuite.differs("text", c.written(), written));
+            }
+        }
+        if (read != null && accepts && reader.formatWriter() != null) {
+            String written = reader.formatWriter().apply(read);
+            if (!written.equals(c.written())) {
+                differences.add(HubSuite.differs("the format's text", c.written(), written));
             }
         }
         return differences;
@@ -388,6 +495,14 @@ class HubVectorsTest {
             }
             return null;
         }
+        if (answered instanceof AsGiven(boolean same)) {
+            if (c.accepted() == null) {
+                differences.add(name + " accepted the text, expected " + answer(c));
+            } else if (!same) {
+                differences.add(name + " answered other than the text given");
+            }
+            return null;
+        }
         Object value = answered instanceof Seen(Object seen) ? seen : reader.value().apply(answered);
         if (c.accepted() == null) {
             differences.add(name + " accepted " + value + ", expected " + answer(c));
@@ -415,6 +530,7 @@ class HubVectorsTest {
             case UriTemplateConstraintException x -> new Constrained(x.constraint().name());
             case MailboxConstraintException x -> new Constrained(x.constraint().name());
             case HostPortConstraintException x -> new Constrained(x.constraint().name());
+            case Answered x -> x.answer;
             default -> null;
         };
     }
@@ -662,7 +778,31 @@ class HubVectorsTest {
         parsers.put("reading own", builder.reading(address -> new Seen(hex(address, octets)), own).build());
         parsers.forEach((name, parser) -> reads.parser(name, parser::parse, parser::parse, parser::parse,
                 parser::tryParse, parser::tryParse, parser::isValid, parser::isValid));
-        return new Reader(reads, v -> hex((byte[]) v), v -> eui((byte[]) v), null);
+        MacAddressFormat.Builder formats = MacAddressFormat.builder()
+                .width(eui48 ? MacAddressFormat.Width.EUI_48 : MacAddressFormat.Width.EUI_64);
+        MacAddressFormat format = formats.build();
+        reads.format("format", format::readBytes, format::readBytes, format::readBytes, format::tryReadBytes,
+                format::tryReadBytes, format::isValid, format::isValid, format::isValid);
+        reads.format("format readLong", t -> new Seen(hex(format.readLong(t), octets)),
+                (t, f, e) -> new Seen(hex(format.readLong(t, f, e), octets)),
+                (t, f, e) -> new Seen(hex(format.readLong(t, f, e), octets)),
+                t -> mapped(format.tryReadLong(t), octets), (t, f, e) -> mapped(format.tryReadLong(t, f, e), octets),
+                format::isValid, format::isValid, format::isValid);
+        MacAddressFormat ownFormat = formats.readRefusal((text, from, to, bits, reason, index) ->
+                new Answered(new Refused(reason.name(), index))).build();
+        MacAddressValue<Object> seen = address -> new Seen(hex(address, octets));
+        reads.format("format own", t -> ownFormat.readValue(t, seen), (t, f, e) -> ownFormat.readValue(t, f, e, seen),
+                (t, f, e) -> ownFormat.readValue(t, f, e, seen), t -> ownFormat.tryReadValue(t, seen),
+                (t, f, e) -> ownFormat.tryReadValue(t, f, e, seen), ownFormat::isValid, ownFormat::isValid,
+                ownFormat::isValid);
+        reads.string("format", format::readString, format::readString, format::readString, format::tryReadString,
+                format::tryReadString, (sink, text) -> format.write(sink, (String) text));
+        return new Reader(reads, v -> hex((byte[]) v), v -> eui((byte[]) v), null,
+                written((sink, v) -> format.write(sink, (byte[]) v)), null);
+    }
+
+    private static Optional<Seen> mapped(java.util.OptionalLong address, int octets) {
+        return address.isPresent() ? Optional.of(new Seen(hex(address.getAsLong(), octets))) : Optional.empty();
     }
 
 
@@ -1084,6 +1224,30 @@ class HubVectorsTest {
             };
         } catch (UnknownHostException e) {
             throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * A value case's text as the format writes it, into a sink and, where the format writes octets, into a
+     * {@code byte[]} too, whose two texts must agree.
+     */
+    @SuppressWarnings("unchecked")
+    private static String formatWrite(String format, Object value) {
+        StringBuilder sink = new StringBuilder();
+        switch (format) {
+            case "eui48", "eui64" -> {
+                byte[] octets = octets(value);
+                MacAddressFormat eui = MacAddressFormat.builder().width(octets.length == 6
+                        ? MacAddressFormat.Width.EUI_48 : MacAddressFormat.Width.EUI_64).build();
+                eui.write(sink, octets);
+                byte[] text = new byte[2 + octets.length * 3];
+                int end = eui.write(text, 2, new BigInteger(1, octets).longValue());
+                String inOctets = new String(text, 2, end - 2, StandardCharsets.US_ASCII);
+                return inOctets.equals(sink.toString()) ? inOctets : "the octets " + inOctets + " and " + sink;
+            }
+            default -> {
+                return write(format, value);
+            }
         }
     }
 

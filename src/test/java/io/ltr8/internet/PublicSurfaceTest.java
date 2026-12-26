@@ -46,6 +46,10 @@ class PublicSurfaceTest {
     @Test
     void noReadTakesAFunctionAndNoReaderBindsThem() throws Exception {
         for (Class<?> type : exportedTypes()) {
+            // A format's read takes its value function, by the owner's word: FormatSurfaceTest holds the formats.
+            if (FormatSurfaceTest.isOfAFormat(type)) {
+                continue;
+            }
             if (type.getSimpleName().equals("Builder") || type.getSimpleName().endsWith("Value")
                     || type.getSimpleName().endsWith("Refusal") || type.getEnclosingClass() != null
                     && (type.getEnclosingClass().getSimpleName().endsWith("Refusal")
@@ -73,7 +77,9 @@ class PublicSurfaceTest {
     void theOnlyPublicTypesAreTheSettled() throws Exception {
         Set<String> exported = new TreeSet<>();
         for (Class<?> type : exportedTypes()) {
-            exported.add(type.getName().substring(type.getPackageName().length() + 1));
+            if (!FormatSurfaceTest.isOfAFormat(type)) {
+                exported.add(type.getName().substring(type.getPackageName().length() + 1));
+            }
         }
         assertEquals(new TreeSet<>(List.of(
                 "CidrConstraintException", "CidrConstraintException$Constraint", "CidrInet4Network",
@@ -115,7 +121,7 @@ class PublicSurfaceTest {
                 exported);
     }
 
-    private static List<Class<?>> exportedTypes() throws Exception {
+    static List<Class<?>> exportedTypes() throws Exception {
         Path root = Path.of(InternetAddress.class.getProtectionDomain().getCodeSource().getLocation().toURI());
         String packageName = InternetAddress.class.getPackageName();
         Path dir = root.resolve(packageName.replace('.', '/'));
@@ -434,7 +440,7 @@ class PublicSurfaceTest {
     }
 
     /** The public members {@code type} declares, constructors and fields included, as name and parameter types. */
-    private static Set<String> publicMembers(Class<?> type) {
+    static Set<String> publicMembers(Class<?> type) {
         Set<String> members = new TreeSet<>();
         for (Method method : type.getDeclaredMethods()) {
             if (Modifier.isPublic(method.getModifiers()) && !method.isSynthetic() && !method.isBridge()) {

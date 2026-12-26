@@ -225,7 +225,7 @@ public final class MacAddress {
     }
 
     /** The digit's value, or -1: past U+007F, {@code 0x7F - c} is negative and its sign fills every bit. */
-    private static int nibble(char c) {
+    static int nibble(char c) {
         return NIBBLES[c & 0x7F] | (0x7F - c) >> 31;
     }
 
@@ -254,6 +254,16 @@ public final class MacAddress {
             }
         }
         return to - from == length ? ACCEPTED : refusal(Reason.LENGTH, end);
+    }
+
+    /** The reason of a refusal {@link #scan} packs. */
+    static Reason reason(long refused) {
+        return REASONS[(int) (refused >>> 32)];
+    }
+
+    /** The uppercase hexadecimal digit of {@code nibble}, 0 to 15, as {@link #writeEui48} writes it. */
+    static char hexDigit(int nibble) {
+        return (char) HEX[nibble];
     }
 
     private static long refusal(Reason reason, int index) {
