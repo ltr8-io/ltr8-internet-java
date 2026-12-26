@@ -52,7 +52,11 @@ class FormatSurfaceTest {
             Map.entry(HostNameFormat.class, union(reads("HostName", "HostNameValue"), Set.of("allowIdn()",
                     "violation(HostName)", "write(StringBuilder,HostName)", "write(StringBuilder,String)"))),
             Map.entry(HostFormat.class, union(reads("Host", "HostValue"), Set.of("write(StringBuilder,Host)",
-                    "write(StringBuilder,int)", "write(StringBuilder,long,long)", "write(StringBuilder,String)"))));
+                    "write(StringBuilder,int)", "write(StringBuilder,long,long)", "write(StringBuilder,String)"))),
+            Map.entry(HostPortFormat.class, union(reads("HostPort", "HostPortValue"), Set.of("allowIdn()",
+                    "allowNoPort()", "minPort()", "maxPort()", "violation(HostPort)", "write(StringBuilder,HostPort)",
+                    "write(StringBuilder,int,int)", "write(StringBuilder,long,long,int)",
+                    "write(StringBuilder,String)"))));
 
     private static final Set<String> REFUSALS = Set.of("readRefusal(ReadRefusal)", "writeRefusal(WriteRefusal)",
             "build()");
@@ -66,7 +70,9 @@ class FormatSurfaceTest {
             Map.entry(CidrInet6NetworkFormat.Builder.class, union(REFUSALS, Set.of("minPrefix(int)", "maxPrefix(int)",
                     "within(List)", "excluding(List)"))),
             Map.entry(HostNameFormat.Builder.class, union(REFUSALS, Set.of("allowIdn(boolean)"))),
-            Map.entry(HostFormat.Builder.class, REFUSALS));
+            Map.entry(HostFormat.Builder.class, REFUSALS),
+            Map.entry(HostPortFormat.Builder.class, union(REFUSALS, Set.of("allowIdn(boolean)", "allowNoPort(boolean)",
+                    "minPort(int)", "maxPort(int)"))));
 
     /**
      * The reads every format of a value read from octets has: of its type, by its value function and as a

@@ -87,6 +87,27 @@ class FormatParseAllocationTest {
     private static final Host HOST_NAME = HostName.parse(NAME);
     private static final Host HOST_IPV6 = Host.parse("2001:db8::1");
 
+    private static final String HOST_PORT = "www.example.com:8080";
+    private static final HostPortFormat HOST_PORT_FORMAT = HostPortFormat.builder().allowNoPort(false).maxPort(9000)
+            .build();
+    private static final HostPortValue<Object> HOST_PORT_NOTHING = new HostPortValue<>() {
+        @Override
+        public Object name(CharSequence text, int from, int to, boolean idn, int port) {
+            return Boolean.TRUE;
+        }
+
+        @Override
+        public Object ipv4(int address, int port) {
+            return Boolean.TRUE;
+        }
+
+        @Override
+        public Object ipv6(long high, long low, int port) {
+            return Boolean.TRUE;
+        }
+    };
+    private static final HostPort NAME_PORT = HostPort.parse(HOST_PORT);
+
     private static final StringBuilder ROOM = new StringBuilder(256);
     private static final byte[] DESTINATION = new byte[64];
 
@@ -230,6 +251,22 @@ class FormatParseAllocationTest {
                 () -> HostFormat.STANDARD.write(ROOM, HOST_IPV6)), 32);
         ledger.none("write of the halves", written(() -> HostFormat.STANDARD.write(ROOM, 1L, 2L)));
         ledger.none("write of a String", written(() -> HostFormat.STANDARD.write(ROOM, "[2001:db8::1]")));
+    }
+
+    @Test
+    void hostPort() {
+        AllocationProbe.Ledger ledger = new AllocationProbe.Ledger("HostPortFormat");
+        ledger.none("readValue of a name, a function that builds nothing", () -> sink = HOST_PORT_FORMAT.readValue(
+                HOST_PORT, HOST_PORT_NOTHING));
+        ledger.none("readValue of a bracketed address", () -> sink = HOST_PORT_FORMAT.readValue("[2001:db8::1]:443",
+                HOST_PORT_NOTHING));
+        ledger.none("readString of a whole String", () -> sink = HOST_PORT_FORMAT.readString(HOST_PORT));
+        ledger.none("isValid", () -> sink = HOST_PORT_FORMAT.isValid(HOST_PORT));
+        ledger.none("isValid of a port refused", () -> sink = HOST_PORT_FORMAT.isValid("www.example.com:9001"));
+        ledger.none("write of a name and port", written(() -> HOST_PORT_FORMAT.write(ROOM, NAME_PORT)));
+        ledger.none("write of an address's halves and port", written(() -> HOST_PORT_FORMAT.write(ROOM, 1L, 2L,
+                443)));
+        ledger.none("write of a String", written(() -> HOST_PORT_FORMAT.write(ROOM, HOST_PORT)));
     }
 
     private static InetAddress inet(byte[] octets) {

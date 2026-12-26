@@ -1256,8 +1256,45 @@ class HubVectorsTest {
             reads.three("HostPort", HostPort::parse, HostPort::parse, HostPort::tryParse, HostPort::tryParse,
                     HostPort::isValid, HostPort::isValid);
         }
+        HostPortFormat.Builder formats = HostPortFormat.builder();
+        if (c.option("allow_idn") != null) {
+            formats.allowIdn((Boolean) c.option("allow_idn"));
+        }
+        if (c.option("allow_no_port") != null) {
+            formats.allowNoPort((Boolean) c.option("allow_no_port"));
+        }
+        if (c.option("min_port") != null) {
+            formats.minPort(bound(c.option("min_port")));
+        }
+        if (c.option("max_port") != null) {
+            formats.maxPort(bound(c.option("max_port")));
+        }
+        HostPortFormat format = formats.build();
+        reads.format("format", format::readHostPort, format::readHostPort, format::readHostPort,
+                format::tryReadHostPort, format::tryReadHostPort, format::isValid, format::isValid, format::isValid);
+        HostPortFormat own = formats.readRefusal(new HostPortFormat.ReadRefusal() {
+            @Override
+            public RuntimeException syntax(CharSequence text, int from, int to, HostPortSyntaxException.Reason reason,
+                    int index) {
+                return new Answered(new Refused(reason.name(), index));
+            }
+
+            @Override
+            public RuntimeException constraint(CharSequence text, int from, int to,
+                    HostPortConstraintException.Constraint constraint) {
+                return new Answered(new Constrained(constraint.name()));
+            }
+        }).build();
+        reads.format("format own", t -> own.readValue(t, OWN_HOST_PORT_VALUE),
+                (t, f, e) -> own.readValue(t, f, e, OWN_HOST_PORT_VALUE),
+                (t, f, e) -> own.readValue(t, f, e, OWN_HOST_PORT_VALUE), t -> own.tryReadValue(t, OWN_HOST_PORT_VALUE),
+                (t, f, e) -> own.tryReadValue(t, f, e, OWN_HOST_PORT_VALUE), own::isValid, own::isValid,
+                own::isValid);
+        reads.string("format", format::readString, format::readString, format::readString,
+                format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
         return new Reader(reads, v -> hostPortValue(hostValue(((HostPort) v).host()), ((HostPort) v).port().orElse(-1)),
-                v -> ((HostPort) v).text(), v -> built.violation((HostPort) v));
+                v -> ((HostPort) v).text(), v -> built.violation((HostPort) v),
+                written((sink, v) -> format.write(sink, (HostPort) v)), v -> format.violation((HostPort) v));
     }
 
     private static Object hostPortValue(Object host, int port) {

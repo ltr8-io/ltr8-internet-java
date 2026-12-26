@@ -151,6 +151,32 @@ final class ThrowingFormatRefusals {
     static final HostFormat.WriteRefusal HOST_WRITE = (text, reason, index) -> HostSyntaxException.of(text, 0,
             text.length(), reason, index);
 
+    static final HostPortFormat.ReadRefusal HOST_PORT_READ = new HostPortFormat.ReadRefusal() {
+        @Override
+        public RuntimeException syntax(CharSequence text, int from, int to, HostPortSyntaxException.Reason reason,
+                int index) {
+            return HostPortSyntaxException.of(text, from, to, reason, index);
+        }
+
+        @Override
+        public RuntimeException constraint(CharSequence text, int from, int to,
+                HostPortConstraintException.Constraint constraint) {
+            return new HostPortConstraintException(constraint);
+        }
+    };
+
+    static final HostPortFormat.WriteRefusal HOST_PORT_WRITE = new HostPortFormat.WriteRefusal() {
+        @Override
+        public RuntimeException syntax(CharSequence text, HostPortSyntaxException.Reason reason, int index) {
+            return HostPortSyntaxException.of(text, 0, text.length(), reason, index);
+        }
+
+        @Override
+        public RuntimeException constraint(HostPortConstraintException.Constraint constraint) {
+            return new HostPortConstraintException(constraint);
+        }
+    };
+
     private ThrowingFormatRefusals() {
     }
 }
