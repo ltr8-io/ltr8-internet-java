@@ -177,6 +177,32 @@ final class ThrowingFormatRefusals {
         }
     };
 
+    static final MailboxFormat.ReadRefusal MAILBOX_READ = new MailboxFormat.ReadRefusal() {
+        @Override
+        public RuntimeException syntax(CharSequence text, int from, int to, MailboxSyntaxException.Reason reason,
+                int index) {
+            return new MailboxSyntaxException(reason, index);
+        }
+
+        @Override
+        public RuntimeException length(CharSequence text, int from, int to,
+                MailboxConstraintException.Constraint constraint, int bound) {
+            return new MailboxConstraintException(constraint, bound);
+        }
+    };
+
+    static final MailboxFormat.WriteRefusal MAILBOX_WRITE = new MailboxFormat.WriteRefusal() {
+        @Override
+        public RuntimeException syntax(CharSequence text, MailboxSyntaxException.Reason reason, int index) {
+            return new MailboxSyntaxException(reason, index);
+        }
+
+        @Override
+        public RuntimeException length(MailboxConstraintException.Constraint constraint, int bound) {
+            return new MailboxConstraintException(constraint, bound);
+        }
+    };
+
     private ThrowingFormatRefusals() {
     }
 }

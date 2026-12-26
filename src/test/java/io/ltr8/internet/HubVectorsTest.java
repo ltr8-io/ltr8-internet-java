@@ -1110,7 +1110,40 @@ class HubVectorsTest {
             reads.three("Mailbox", Mailbox::parse, Mailbox::parse, Mailbox::tryParse, Mailbox::tryParse,
                     Mailbox::isValid, Mailbox::isValid);
         }
-        return new Reader(reads, v -> mailboxValue((Mailbox) v), null, null);
+        MailboxFormat.Builder formats = MailboxFormat.builder()
+                .allowDotAtomDomain(Boolean.TRUE.equals(c.option("allow_dot_atom_domain")))
+                .allowInternationalized(Boolean.TRUE.equals(c.option("allow_internationalized")));
+        if (c.option("min_length") != null) {
+            formats.minLength(bound(c.option("min_length")));
+        }
+        if (c.option("max_length") != null) {
+            formats.maxLength(bound(c.option("max_length")));
+        }
+        MailboxFormat format = formats.build();
+        reads.format("format", format::readMailbox, format::readMailbox, format::readMailbox,
+                format::tryReadMailbox, format::tryReadMailbox, format::isValid, format::isValid, format::isValid);
+        MailboxFormat own = formats.readRefusal(new MailboxFormat.ReadRefusal() {
+            @Override
+            public RuntimeException syntax(CharSequence text, int from, int to, MailboxSyntaxException.Reason reason,
+                    int index) {
+                return new Answered(new Refused(reason.name(), index));
+            }
+
+            @Override
+            public RuntimeException length(CharSequence text, int from, int to,
+                    MailboxConstraintException.Constraint constraint, int bound) {
+                return new Answered(OWN_MAILBOX.length(text, from, to, constraint, bound));
+            }
+        }).build();
+        MailboxValue<Object> seen = (text, from, to, at) -> new Seen(mailboxValue(Mailbox.value().of(text, from, to,
+                at)));
+        reads.format("format own", t -> own.readValue(t, seen), (t, f, e) -> own.readValue(t, f, e, seen),
+                (t, f, e) -> own.readValue(t, f, e, seen), t -> own.tryReadValue(t, seen),
+                (t, f, e) -> own.tryReadValue(t, f, e, seen), own::isValid, own::isValid, own::isValid);
+        reads.string("format", format::readString, format::readString, format::readString,
+                format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
+        // The suite states no written text of a mailbox, which is its text: the format's write is held by its test.
+        return new Reader(reads, v -> mailboxValue((Mailbox) v), null, null, null, null);
     }
 
     private static final MailboxRefusal<Object> OWN_MAILBOX = new MailboxRefusal<>() {

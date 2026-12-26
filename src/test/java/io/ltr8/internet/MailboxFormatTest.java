@@ -1,0 +1,150 @@
+package io.ltr8.internet;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import io.ltr8.internet.MailboxConstraintException.Constraint;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.SplittableRandom;
+import java.util.function.Supplier;
+import org.junit.jupiter.api.Test;
+
+/**
+ * {@link MailboxFormat}: what it writes reads back to the same mailbox, it reads as the parser of the same options
+ * does, and a mailbox its read refuses is not written.
+ */
+class MailboxFormatTest {
+
+    private static final List<String> TEXTS = List.of("user@example.com", "User.Name+tag@Example.COM",
+            "user@localhost", "user@a_b", "üser@example.com", "user@bücher.example", "a@b", "@example.com",
+            "user@", "user", "a..b@example.com", "a@b@c", "\"quoted\"@example.com", "a".repeat(65) + "@b.example",
+            "user@example.com.", "");
+    private static final MailboxFormat WIDE = MailboxFormat.builder().allowDotAtomDomain(true)
+            .allowInternationalized(true).minLength(4).maxLength(40).build();
+
+    @Test
+    void aWriteReadsBackToTheSameMailbox() {
+        SplittableRandom random = new SplittableRandom(5321);
+        String atext = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#$%&'*+-/=?^_`{|}~";
+        for (int i = 0; i < 3_000; i++) {
+            StringBuilder text = new StringBuilder();
+            int atoms = 1 + random.nextInt(3);
+            for (int a = 0; a < atoms; a++) {
+                if (a > 0) {
+                    text.append('.');
+                }
+                for (int k = 1 + random.nextInt(8); k > 0; k--) {
+                    text.append(atext.charAt(random.nextInt(atext.length())));
+                }
+            }
+            text.append('@').append(random.nextBoolean() ? "Example.COM" : "h" + i + ".example");
+            Mailbox mailbox = MailboxFormat.STANDARD.readMailbox(text);
+            StringBuilder sink = new StringBuilder();
+            MailboxFormat.STANDARD.write(sink, mailbox);
+            assertEquals(text.toString(), sink.toString(), "a mailbox is written as it was read");
+            assertEquals(mailbox, MailboxFormat.STANDARD.readMailbox(sink));
+            byte[] octets = ("<" + sink + ">").getBytes(StandardCharsets.UTF_8);
+            assertEquals(mailbox, MailboxFormat.STANDARD.readMailbox(octets, 1, octets.length - 1));
+            assertEquals(mailbox.localPart().length(), (int) MailboxFormat.STANDARD.readValue(sink,
+                    (t, from, to, at) -> at - from));
+        }
+    }
+
+    @Test
+    void eachReadAnswersAndRefusesAsTheParserOfTheSameOptionsDoes() {
+        MailboxParser<Mailbox> wide = Mailbox.parser().allowDotAtomDomain(true).allowInternationalized(true)
+                .minLength(4).maxLength(40).build();
+        for (String text : TEXTS) {
+            for (MailboxFormat format : List.of(MailboxFormat.STANDARD, WIDE)) {
+                MailboxParser<Mailbox> parser = format == WIDE ? wide : MailboxParser.SMTP;
+                InternetAddressFormatTest.same(text, parser::parse, parser::parse, parser::parse, parser::isValid,
+                        format::readMailbox, format::readMailbox, format::readMailbox, format::isValid,
+                        format::readString, (sink, t) -> format.write(sink, t));
+                assertEquals(outcome(() -> parser.parse(text)), outcome(() -> format.readMailbox(text)));
+                assertEquals(parser.tryParse(text), format.tryReadMailbox(text), text);
+            }
+        }
+        assertEquals(true, WIDE.allowDotAtomDomain());
+        assertEquals(true, WIDE.allowInternationalized());
+        assertEquals(OptionalInt.of(4), WIDE.minLength());
+        assertEquals(OptionalInt.of(40), WIDE.maxLength());
+        assertEquals(OptionalInt.empty(), MailboxFormat.STANDARD.maxLength());
+    }
+
+    static String outcome(Supplier<Object> read) {
+        try {
+            return "value " + read.get();
+        } catch (MailboxSyntaxException e) {
+            return "syntax " + e.reason() + " at " + e.index() + ": " + e.getMessage();
+        } catch (MailboxConstraintException e) {
+            return "constraint " + e.constraint() + " " + e.bound() + ": " + e.getMessage();
+        }
+    }
+
+    /** A mailbox read under wider options is refused by a format whose read refuses its text. */
+    @Test
+    void aWriteOfAMailboxTheReadRefusesAppendsNothing() {
+        StringBuilder sink = new StringBuilder("kept");
+        Mailbox dotAtom = WIDE.readMailbox("user@a_b");
+        Mailbox internationalized = WIDE.readMailbox("üser@example.com");
+        assertEquals(MailboxSyntaxException.Reason.DOMAIN, assertThrows(MailboxSyntaxException.class,
+                () -> MailboxFormat.STANDARD.write(sink, dotAtom)).reason());
+        assertEquals(MailboxSyntaxException.Reason.CHARACTER, assertThrows(MailboxSyntaxException.class,
+                () -> MailboxFormat.STANDARD.write(sink, internationalized)).reason());
+        assertEquals(Constraint.MAX_LENGTH, assertThrows(MailboxConstraintException.class,
+                () -> WIDE.write(sink, "a".repeat(30) + "@" + "b".repeat(10))).constraint());
+        assertEquals(Constraint.MIN_LENGTH, assertThrows(MailboxConstraintException.class,
+                () -> WIDE.write(sink, MailboxFormat.STANDARD.readMailbox("a@b"))).constraint());
+        assertEquals("kept", sink.toString());
+    }
+
+    @Test
+    void aFormatThrowsWhatItsRefusalsAnswerAndItsQuietReadsCallNone() {
+        RuntimeException answered = new RuntimeException();
+        int[] bound = new int[1];
+        MailboxFormat format = MailboxFormat.builder().allowDotAtomDomain(true).maxLength(10)
+                .readRefusal(new MailboxFormat.ReadRefusal() {
+                    @Override
+                    public RuntimeException syntax(CharSequence text, int from, int to,
+                            MailboxSyntaxException.Reason reason, int index) {
+                        return answered;
+                    }
+
+                    @Override
+                    public RuntimeException length(CharSequence text, int from, int to, Constraint constraint,
+                            int most) {
+                        bound[0] = most;
+                        return answered;
+                    }
+                })
+                .writeRefusal(new MailboxFormat.WriteRefusal() {
+                    @Override
+                    public RuntimeException syntax(CharSequence text, MailboxSyntaxException.Reason reason,
+                            int index) {
+                        return answered;
+                    }
+
+                    @Override
+                    public RuntimeException length(Constraint constraint, int most) {
+                        return answered;
+                    }
+                }).build();
+        assertSame(answered, assertThrows(RuntimeException.class, () -> format.readMailbox("user@example.com")));
+        assertEquals(10, bound[0]);
+        assertSame(answered, assertThrows(RuntimeException.class, () -> format.readMailbox("@b")));
+        assertSame(answered, assertThrows(RuntimeException.class, () -> format.write(new StringBuilder(), "@b")));
+        assertSame(answered, assertThrows(RuntimeException.class,
+                () -> format.write(new StringBuilder(), "user@example.com")));
+        assertFalse(format.isValid("user@example.com"));
+        assertEquals(Optional.empty(), format.tryReadValue("@b", (text, from, to, at) -> {
+            throw new AssertionError("a value made of a mailbox refused");
+        }));
+        assertEquals(Optional.of("u@b"), format.tryReadString("u@b"));
+        assertThrows(IllegalArgumentException.class, () -> MailboxFormat.builder().maxLength(10).build());
+    }
+}

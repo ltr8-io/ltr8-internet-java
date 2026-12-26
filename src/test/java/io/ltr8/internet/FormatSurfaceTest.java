@@ -56,6 +56,9 @@ class FormatSurfaceTest {
             Map.entry(HostPortFormat.class, union(reads("HostPort", "HostPortValue"), Set.of("allowIdn()",
                     "allowNoPort()", "minPort()", "maxPort()", "violation(HostPort)", "write(StringBuilder,HostPort)",
                     "write(StringBuilder,int,int)", "write(StringBuilder,long,long,int)",
+                    "write(StringBuilder,String)"))),
+            Map.entry(MailboxFormat.class, union(reads("Mailbox", "MailboxValue"), Set.of("allowDotAtomDomain()",
+                    "allowInternationalized()", "minLength()", "maxLength()", "write(StringBuilder,Mailbox)",
                     "write(StringBuilder,String)"))));
 
     private static final Set<String> REFUSALS = Set.of("readRefusal(ReadRefusal)", "writeRefusal(WriteRefusal)",
@@ -72,7 +75,9 @@ class FormatSurfaceTest {
             Map.entry(HostNameFormat.Builder.class, union(REFUSALS, Set.of("allowIdn(boolean)"))),
             Map.entry(HostFormat.Builder.class, REFUSALS),
             Map.entry(HostPortFormat.Builder.class, union(REFUSALS, Set.of("allowIdn(boolean)", "allowNoPort(boolean)",
-                    "minPort(int)", "maxPort(int)"))));
+                    "minPort(int)", "maxPort(int)"))),
+            Map.entry(MailboxFormat.Builder.class, union(REFUSALS, Set.of("allowDotAtomDomain(boolean)",
+                    "allowInternationalized(boolean)", "minLength(int)", "maxLength(int)"))));
 
     /**
      * The reads every format of a value read from octets has: of its type, by its value function and as a

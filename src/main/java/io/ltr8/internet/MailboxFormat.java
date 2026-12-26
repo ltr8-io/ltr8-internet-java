@@ -1,0 +1,372 @@
+package io.ltr8.internet;
+
+import io.ltr8.internet.MailboxConstraintException.Constraint;
+import io.ltr8.internet.MailboxSyntaxException.Reason;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalInt;
+
+/**
+ * Reads a mailbox and writes it, under one set of options: from {@link #builder()}. Immutable, and as safe to share
+ * between threads as the refusals it is built with; safe where it is given none.
+ *
+ * <p>A read takes a whole text, a range {@code [from, to)} of one, or a range of the octets of a {@code byte[]}, read
+ * as UTF-8. It reads {@code local-part "@" domain} as {@link Mailbox} does: by default RFC 5321's {@code Mailbox} with
+ * a {@code Dot-string} local part of at most 64 octets and a host name for its domain, in ASCII. The options widen it:
+ * {@code allowDotAtomDomain} reads the domain as a dot-atom too, and {@code allowInternationalized} admits UTF-8 beyond
+ * ASCII on both sides. {@code minLength} and {@code maxLength} bound the whole text in code points, and are set only
+ * with {@code allowDotAtomDomain}, since a host name's domain has bounds of its own. Each read is named for what it
+ * answers: {@link #readMailbox}, the library's value; {@link #readString}, the text as given; and
+ * {@link #readValue(CharSequence, MailboxValue)}, what the caller's value function makes of the mailbox's range and
+ * its {@code @}, given at the read. A refused read throws what the format's {@link ReadRefusal} answers.
+ * {@code tryRead} and its siblings answer empty in place of refusing, and {@link #isValid} a boolean; neither calls the
+ * refusal, and neither makes an exception.
+ *
+ * <p>A mailbox is its text as written: the local part is case-sensitive, and the domain is not folded. So a mailbox
+ * has one spelling, and a write appends its text, {@link Mailbox#toString()}, where this format's read would admit it,
+ * and refuses it through the format's {@link WriteRefusal} where the read would refuse it, as a mailbox read under
+ * wider options may be. The sink is then as it was. A write of a {@code String} is judged and appended the same way.
+ *
+ * <p>Text must not change during a call, and nothing retains it after the call returns.
+ */
+public final class MailboxFormat {
+
+    private static final MailboxValue<Object> ADMITTED = (text, from, to, at) -> Boolean.TRUE;
+
+    /** The format of RFC 5321's mailbox: no option set, and the library's refusals. */
+    public static final MailboxFormat STANDARD = builder().build();
+
+    private final MailboxParser<Mailbox> parser;
+    private final ReadRefusal readRefusal;
+    private final WriteRefusal writeRefusal;
+    /** {@link #readRefusal} as the read behind every form calls it, made once so that a read captures nothing. */
+    private final MailboxRefusal<Object> throwing;
+    /** {@link #writeRefusal}, as the judging of a text written calls it. */
+    private final MailboxRefusal<Object> writing;
+
+    private MailboxFormat(Builder builder) {
+        MailboxParser.Builder<Mailbox> options = Mailbox.parser().allowDotAtomDomain(builder.allowDotAtomDomain)
+                .allowInternationalized(builder.allowInternationalized);
+        if (builder.minLength != null) {
+            options.minLength(builder.minLength);
+        }
+        if (builder.maxLength != null) {
+            options.maxLength(builder.maxLength);
+        }
+        this.parser = options.build();
+        this.readRefusal = builder.readRefusal;
+        this.writeRefusal = builder.writeRefusal;
+        ReadRefusal read = readRefusal;
+        this.throwing = new MailboxRefusal<>() {
+            @Override
+            public Object syntax(CharSequence text, int from, int to, Reason reason, int index) {
+                throw read.syntax(text, from, to, reason, index);
+            }
+
+            @Override
+            public Object length(CharSequence text, int from, int to, Constraint constraint, int bound) {
+                throw read.length(text, from, to, constraint, bound);
+            }
+        };
+        WriteRefusal write = writeRefusal;
+        this.writing = new MailboxRefusal<>() {
+            @Override
+            public Object syntax(CharSequence text, int from, int to, Reason reason, int index) {
+                throw write.syntax(text, reason, index);
+            }
+
+            @Override
+            public Object length(CharSequence text, int from, int to, Constraint constraint, int bound) {
+                throw write.length(constraint, bound);
+            }
+        };
+    }
+
+    /** A builder of RFC 5321's mailbox, no option set, and the library's refusals. */
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    public boolean allowDotAtomDomain() {
+        return parser.allowDotAtomDomain();
+    }
+
+    public boolean allowInternationalized() {
+        return parser.allowInternationalized();
+    }
+
+    /** The shortest text admitted, in code points; empty without {@code allowDotAtomDomain}. */
+    public OptionalInt minLength() {
+        return parser.minLength();
+    }
+
+    /** The longest text admitted, in code points; empty without {@code allowDotAtomDomain}. */
+    public OptionalInt maxLength() {
+        return parser.maxLength();
+    }
+
+    /** As {@link #readMailbox(CharSequence, int, int)}, of the whole of {@code text}. */
+    public Mailbox readMailbox(CharSequence text) {
+        return readMailbox(text, 0, Formats.length(text));
+    }
+
+    /**
+     * The mailbox {@code [from, to)} of {@code text} holds, if the options admit it.
+     *
+     * @throws RuntimeException what the format's {@link ReadRefusal} answers, by default a
+     *         {@link MailboxSyntaxException} or a {@link MailboxConstraintException}, where the text is refused
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws NullPointerException if {@code text} is null
+     */
+    public Mailbox readMailbox(CharSequence text, int from, int to) {
+        return parser.read(text, from, to, Mailbox.NEW, throwing);
+    }
+
+    /**
+     * As {@link #readMailbox(CharSequence, int, int)}, of the octets {@code [from, to)} of {@code text}, read in place
+     * as UTF-8. The refusal is handed the octets as a {@link CharSequence} whose every character is the octet of its
+     * value, and its index counts octets.
+     */
+    public Mailbox readMailbox(byte[] text, int from, int to) {
+        return parser.read(text, from, to, Mailbox.NEW, throwing);
+    }
+
+    /** As {@link #readValue(CharSequence, int, int, MailboxValue)}, of the whole of {@code text}. */
+    public <T> T readValue(CharSequence text, MailboxValue<T> value) {
+        return readValue(text, 0, Formats.length(text), value);
+    }
+
+    /**
+     * What {@code value} makes of the range and the {@code @} of the mailbox {@code [from, to)} of {@code text} holds,
+     * if the options admit it. It is called once for a text admitted and never for one refused; what it returns or
+     * throws is the read's, null included.
+     *
+     * @throws RuntimeException what the format's {@link ReadRefusal} answers, where the text is refused
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws NullPointerException if {@code text} or {@code value} is null
+     */
+    public <T> T readValue(CharSequence text, int from, int to, MailboxValue<T> value) {
+        return parser.read(text, from, to, Formats.value(value), throwing);
+    }
+
+    /**
+     * As {@link #readValue(CharSequence, int, int, MailboxValue)}, of the octets {@code [from, to)} of {@code text};
+     * the range and the {@code @} count octets.
+     */
+    public <T> T readValue(byte[] text, int from, int to, MailboxValue<T> value) {
+        return parser.read(text, from, to, Formats.value(value), throwing);
+    }
+
+    /** As {@link #readString(CharSequence, int, int)}, of the whole of {@code text}. */
+    public String readString(CharSequence text) {
+        return readString(text, 0, Formats.length(text));
+    }
+
+    /**
+     * The text {@code [from, to)} of {@code text}, as given, where {@link #readMailbox(CharSequence, int, int)} would
+     * read it, and refused as that read refuses it.
+     *
+     * @throws RuntimeException what the format's {@link ReadRefusal} answers, where the text is refused
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws NullPointerException if {@code text} is null
+     */
+    public String readString(CharSequence text, int from, int to) {
+        parser.read(text, from, to, ADMITTED, throwing);
+        return Formats.string(text, from, to);
+    }
+
+    /** As {@link #readString(CharSequence, int, int)}, of the octets {@code [from, to)} of {@code text}, as UTF-8. */
+    public String readString(byte[] text, int from, int to) {
+        parser.read(text, from, to, ADMITTED, throwing);
+        return Formats.string(text, from, to);
+    }
+
+    public Optional<Mailbox> tryReadMailbox(CharSequence text) {
+        return tryReadMailbox(text, 0, Formats.length(text));
+    }
+
+    /** What {@link #readMailbox(CharSequence, int, int)} would answer, or empty; the refusal is not called. */
+    public Optional<Mailbox> tryReadMailbox(CharSequence text, int from, int to) {
+        return Formats.optional(parser.read(text, from, to, Mailbox.NEW, Formats.QUIET));
+    }
+
+    public <T> Optional<T> tryReadValue(CharSequence text, MailboxValue<T> value) {
+        return tryReadValue(text, 0, Formats.length(text), value);
+    }
+
+    /**
+     * What {@link #readValue(CharSequence, int, int, MailboxValue)} would answer, or empty where it would refuse the
+     * text; a value function's null is empty too. The refusal is not called.
+     */
+    public <T> Optional<T> tryReadValue(CharSequence text, int from, int to, MailboxValue<T> value) {
+        return Formats.optional(parser.read(text, from, to, Formats.value(value), Formats.QUIET));
+    }
+
+    public Optional<String> tryReadString(CharSequence text) {
+        return tryReadString(text, 0, Formats.length(text));
+    }
+
+    /** What {@link #readString(CharSequence, int, int)} would answer, or empty; the refusal is not called. */
+    public Optional<String> tryReadString(CharSequence text, int from, int to) {
+        return isValid(text, from, to) ? Optional.of(Formats.string(text, from, to)) : Optional.empty();
+    }
+
+    public boolean isValid(CharSequence text) {
+        return isValid(text, 0, Formats.length(text));
+    }
+
+    /** Whether a read of {@code [from, to)} of {@code text} would succeed: no refusal is called, and no exception made. */
+    public boolean isValid(CharSequence text, int from, int to) {
+        return parser.read(text, from, to, ADMITTED, Formats.QUIET) != Formats.REFUSED;
+    }
+
+    /** As {@link #isValid(CharSequence, int, int)}, of the octets {@code [from, to)} of {@code text}, as UTF-8. */
+    public boolean isValid(byte[] text, int from, int to) {
+        return parser.read(text, from, to, ADMITTED, Formats.QUIET) != Formats.REFUSED;
+    }
+
+    /**
+     * Appends {@code mailbox}'s text, which {@link #readMailbox} reads back to an equal mailbox, where this format's
+     * read admits it.
+     *
+     * @throws RuntimeException what the format's {@link WriteRefusal} answers where the read would refuse the text, as
+     *         a mailbox read under wider options may be refused
+     * @throws NullPointerException if an argument is null
+     */
+    public void write(StringBuilder sink, Mailbox mailbox) {
+        write(sink, Objects.requireNonNull(mailbox, "mailbox").toString());
+    }
+
+    /**
+     * Appends {@code text} to {@code sink} as given, where {@link #readString} reads it: a mailbox's parts are its
+     * text, so this is its write by parts too.
+     *
+     * @throws RuntimeException what the format's {@link WriteRefusal} answers where the read would refuse the text,
+     *         with the reason and the index, or the constraint and its bound, the read gives
+     * @throws NullPointerException if an argument is null
+     */
+    public void write(StringBuilder sink, String text) {
+        Formats.sink(sink);
+        parser.read(Objects.requireNonNull(text, "text"), 0, text.length(), ADMITTED, writing);
+        sink.append(text);
+    }
+
+    /**
+     * What a read of a {@link MailboxFormat} throws in place of a mailbox it refuses: the format is built with one, and
+     * throws what it answers, so that the caller owns the refusal's type and its wording. Each method is given what the
+     * read was, the sequence and the range, and why it refused, and answers the exception to throw, which must not be
+     * null. It is called only where a read refuses, and never by a {@code tryRead} or {@link #isValid}. The sequence
+     * must not be retained past the call. No method has a default, so that a refusal answers each kind itself.
+     */
+    public interface ReadRefusal {
+
+        /**
+         * The exception for {@code [from, to)} of {@code text}, which is not a mailbox the options admit.
+         *
+         * @param reason what was wrong, as {@link MailboxSyntaxException#reason()} says it
+         * @param index where, as {@link MailboxSyntaxException#index()} says it: into {@code text}, or -1
+         */
+        RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index);
+
+        /** The exception for {@code [from, to)} of {@code text}, which is outside {@code bound}, in code points. */
+        RuntimeException length(CharSequence text, int from, int to, Constraint constraint, int bound);
+
+        /**
+         * The refusal a format reads with where it is given none: a {@link MailboxSyntaxException} or a
+         * {@link MailboxConstraintException}, with what its method is given and nothing of the text.
+         */
+        static ReadRefusal throwing() {
+            return ThrowingFormatRefusals.MAILBOX_READ;
+        }
+    }
+
+    /**
+     * What a write of a {@link MailboxFormat} throws in place of a mailbox or a text it refuses, which the format's
+     * read refuses: the format is built with one, and throws what it answers, which must not be null. It is called
+     * only where a write refuses, and the sink is then as it was. No method has a default.
+     */
+    public interface WriteRefusal {
+
+        /** The exception for {@code text}, which the read refuses for {@code reason} at {@code index} into it. */
+        RuntimeException syntax(CharSequence text, Reason reason, int index);
+
+        /** The exception for a text outside {@code bound}, in code points. */
+        RuntimeException length(Constraint constraint, int bound);
+
+        /**
+         * The refusal a format writes with where it is given none: a {@link MailboxSyntaxException} or a
+         * {@link MailboxConstraintException}, holding nothing of the text.
+         */
+        static WriteRefusal throwing() {
+            return ThrowingFormatRefusals.MAILBOX_WRITE;
+        }
+    }
+
+    /**
+     * The options of a {@link MailboxFormat} and its refusals, each at its default until given; an option given twice
+     * is the second.
+     */
+    public static final class Builder {
+
+        private boolean allowDotAtomDomain;
+        private boolean allowInternationalized;
+        /** Null where unset. */
+        private Integer minLength;
+        /** Null where unset. */
+        private Integer maxLength;
+        private ReadRefusal readRefusal = ReadRefusal.throwing();
+        private WriteRefusal writeRefusal = WriteRefusal.throwing();
+
+        private Builder() {
+        }
+
+        /** Whether the domain may be a dot-atom as well as a host name. */
+        public Builder allowDotAtomDomain(boolean allow) {
+            allowDotAtomDomain = allow;
+            return this;
+        }
+
+        /** Whether the text may hold UTF-8 beyond ASCII, RFC 6531's. */
+        public Builder allowInternationalized(boolean allow) {
+            allowInternationalized = allow;
+            return this;
+        }
+
+        /** The shortest text admitted, in code points: 0 until given, and only with {@code allowDotAtomDomain}. */
+        public Builder minLength(int minLength) {
+            this.minLength = minLength;
+            return this;
+        }
+
+        /**
+         * The longest text admitted, in code points, 1 to 8,192: 1,024 until given, and only with
+         * {@code allowDotAtomDomain}.
+         */
+        public Builder maxLength(int maxLength) {
+            this.maxLength = maxLength;
+            return this;
+        }
+
+        /** What a read throws in place of a mailbox it refuses: {@link ReadRefusal#throwing()} until given. */
+        public Builder readRefusal(ReadRefusal refusal) {
+            readRefusal = Objects.requireNonNull(refusal, "refusal");
+            return this;
+        }
+
+        /** What a write throws in place of a text it refuses: {@link WriteRefusal#throwing()} until given. */
+        public Builder writeRefusal(WriteRefusal refusal) {
+            writeRefusal = Objects.requireNonNull(refusal, "refusal");
+            return this;
+        }
+
+        /**
+         * The format of these options and refusals.
+         *
+         * @throws IllegalArgumentException naming the option, where a length bound is set without
+         *         {@code allowDotAtomDomain}, is outside its range, or the lower is above the upper
+         */
+        public MailboxFormat build() {
+            return new MailboxFormat(this);
+        }
+    }
+}

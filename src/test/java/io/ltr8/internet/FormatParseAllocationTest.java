@@ -108,6 +108,13 @@ class FormatParseAllocationTest {
     };
     private static final HostPort NAME_PORT = HostPort.parse(HOST_PORT);
 
+    private static final String MAILBOX = "user.name@www.example.com";
+    private static final MailboxFormat MAILBOX_FORMAT = MailboxFormat.builder().allowDotAtomDomain(true)
+            .maxLength(64).build();
+    private static final MailboxValue<Object> MAILBOX_NOTHING = (text, from, to, at) -> Boolean.TRUE;
+    private static final Mailbox A_MAILBOX = Mailbox.parse(MAILBOX);
+    private static final String MAILBOX_LONG = "a".repeat(64) + MAILBOX;
+
     private static final StringBuilder ROOM = new StringBuilder(256);
     private static final byte[] DESTINATION = new byte[64];
 
@@ -267,6 +274,20 @@ class FormatParseAllocationTest {
         ledger.none("write of an address's halves and port", written(() -> HOST_PORT_FORMAT.write(ROOM, 1L, 2L,
                 443)));
         ledger.none("write of a String", written(() -> HOST_PORT_FORMAT.write(ROOM, HOST_PORT)));
+    }
+
+    @Test
+    void mailbox() {
+        AllocationProbe.Ledger ledger = new AllocationProbe.Ledger("MailboxFormat");
+        ledger.none("readValue of a function that builds nothing", () -> sink = MAILBOX_FORMAT.readValue(MAILBOX,
+                MAILBOX_NOTHING));
+        ledger.none("readValue, the standard's", () -> sink = MailboxFormat.STANDARD.readValue(MAILBOX,
+                MAILBOX_NOTHING));
+        ledger.none("readString of a whole String", () -> sink = MAILBOX_FORMAT.readString(MAILBOX));
+        ledger.none("isValid", () -> sink = MAILBOX_FORMAT.isValid(MAILBOX));
+        ledger.none("isValid of a text too long", () -> sink = MAILBOX_FORMAT.isValid(MAILBOX_LONG));
+        ledger.none("write of a mailbox", written(() -> MAILBOX_FORMAT.write(ROOM, A_MAILBOX)));
+        ledger.none("write of a String", written(() -> MailboxFormat.STANDARD.write(ROOM, MAILBOX)));
     }
 
     private static InetAddress inet(byte[] octets) {
