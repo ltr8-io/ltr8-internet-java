@@ -1188,8 +1188,49 @@ class HubVectorsTest {
             reads.three("UriTemplate", UriTemplate::parse, UriTemplate::parse, UriTemplate::tryParse,
                     UriTemplate::tryParse, UriTemplate::isValid, UriTemplate::isValid);
         }
+        UriTemplateFormat.Builder formats = UriTemplateFormat.builder();
+        if (c.option("min_length") != null) {
+            formats.minLength(bound(c.option("min_length")));
+        }
+        if (c.option("max_length") != null) {
+            formats.maxLength(bound(c.option("max_length")));
+        }
+        if (c.option("max_level") != null) {
+            formats.maxLevel(bound(c.option("max_level")));
+        }
+        UriTemplateFormat format = formats.build();
+        reads.format("format", format::readUriTemplate, format::readUriTemplate, null, format::tryReadUriTemplate,
+                format::tryReadUriTemplate, format::isValid, format::isValid, null);
+        UriTemplateFormat own = formats.readRefusal(new UriTemplateFormat.ReadRefusal() {
+            @Override
+            public RuntimeException syntax(CharSequence text, int from, int to,
+                    UriTemplateSyntaxException.Reason reason, int index) {
+                return new Answered(OWN_TEMPLATE.syntax(text, from, to, reason, index));
+            }
+
+            @Override
+            public RuntimeException length(CharSequence text, int from, int to,
+                    UriTemplateConstraintException.Constraint constraint, int bound) {
+                return new Answered(OWN_TEMPLATE.length(text, from, to, constraint, bound));
+            }
+
+            @Override
+            public RuntimeException constraint(CharSequence text, int from, int to,
+                    UriTemplateConstraintException.Constraint constraint, int level) {
+                return new Answered(OWN_TEMPLATE.constraint(text, from, to, constraint, level));
+            }
+        }).build();
+        UriTemplateValue<Object> seen = (text, from, to, level) -> new Seen(Map.of("level", BigInteger.valueOf(level),
+                "variables", UriTemplate.NEW.of(text, from, to, level).variables()));
+        reads.format("format own", t -> own.readValue(t, seen), (t, f, e) -> own.readValue(t, f, e, seen), null,
+                t -> own.tryReadValue(t, seen), (t, f, e) -> own.tryReadValue(t, f, e, seen), own::isValid,
+                own::isValid, null);
+        reads.string("format", format::readString, format::readString, null, format::tryReadString,
+                format::tryReadString, (sink, text) -> format.write(sink, (String) text));
+        // The suite states no written text of a template, which is its text: the format's write is held by its test.
         return new Reader(reads, v -> Map.of("level", BigInteger.valueOf(((UriTemplate) v).level()), "variables",
-                ((UriTemplate) v).variables()), null, v -> built.violation((UriTemplate) v));
+                ((UriTemplate) v).variables()), null, v -> built.violation((UriTemplate) v), null,
+                v -> format.violation((UriTemplate) v));
     }
 
     private static final UriTemplateRefusal<Object> OWN_TEMPLATE = UriTemplateRefusal.of(

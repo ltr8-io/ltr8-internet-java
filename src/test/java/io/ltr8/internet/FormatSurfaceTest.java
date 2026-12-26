@@ -62,7 +62,10 @@ class FormatSurfaceTest {
                     "write(StringBuilder,String)"))),
             Map.entry(IriFormat.class, union(reads("Iri", "IriValue"), Set.of("grammar()", "minLength()",
                     "maxLength()", "schemes()", "allowRelative()", "allowFragment()", "violation(Iri)",
-                    "write(StringBuilder,Iri)", "write(StringBuilder,String)"))));
+                    "write(StringBuilder,Iri)", "write(StringBuilder,String)"))),
+            Map.entry(UriTemplateFormat.class, union(characters(reads("UriTemplate", "UriTemplateValue")), Set.of(
+                    "minLength()", "maxLength()", "maxLevel()", "violation(UriTemplate)",
+                    "write(StringBuilder,UriTemplate)", "write(StringBuilder,String)"))));
 
     private static final Set<String> REFUSALS = Set.of("readRefusal(ReadRefusal)", "writeRefusal(WriteRefusal)",
             "build()");
@@ -82,7 +85,9 @@ class FormatSurfaceTest {
             Map.entry(MailboxFormat.Builder.class, union(REFUSALS, Set.of("allowDotAtomDomain(boolean)",
                     "allowInternationalized(boolean)", "minLength(int)", "maxLength(int)"))),
             Map.entry(IriFormat.Builder.class, union(REFUSALS, Set.of("grammar(Grammar)", "minLength(int)",
-                    "maxLength(int)", "schemes(Collection)", "allowRelative(boolean)", "allowFragment(boolean)"))));
+                    "maxLength(int)", "schemes(Collection)", "allowRelative(boolean)", "allowFragment(boolean)"))),
+            Map.entry(UriTemplateFormat.Builder.class, union(REFUSALS, Set.of("minLength(int)", "maxLength(int)",
+                    "maxLevel(int)"))));
 
     /**
      * The reads every format of a value read from octets has: of its type, by its value function and as a
@@ -101,6 +106,13 @@ class FormatSurfaceTest {
             reads.add("tryRead" + name + "(CharSequence,int,int" + each[1] + ")");
         }
         return reads;
+    }
+
+    /** The reads of a type the library reads from no octets. */
+    private static Set<String> characters(Set<String> reads) {
+        Set<String> characters = new TreeSet<>(reads);
+        characters.removeIf(read -> read.contains("(byte[]"));
+        return characters;
     }
 
     private static Set<String> union(Set<String> a, Set<String> b) {

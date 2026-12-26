@@ -258,6 +258,67 @@ final class ThrowingFormatRefusals {
         };
     }
 
+    /** The template's refusals by the maximum level, which the message names: index 0 is unused. */
+    private static final UriTemplateFormat.ReadRefusal[] TEMPLATE_READ = new UriTemplateFormat.ReadRefusal[5];
+    private static final UriTemplateFormat.WriteRefusal[] TEMPLATE_WRITE = new UriTemplateFormat.WriteRefusal[5];
+
+    static {
+        for (int level = 1; level <= 4; level++) {
+            TEMPLATE_READ[level] = templateReadOf(level);
+            TEMPLATE_WRITE[level] = templateWriteOf(level);
+        }
+    }
+
+    /** As the parser's refusal of {@code maxLevel}; a level outside 1 to 4 is refused where the format is built. */
+    static UriTemplateFormat.ReadRefusal templateRead(int maxLevel) {
+        return maxLevel >= 1 && maxLevel <= 4 ? TEMPLATE_READ[maxLevel] : templateReadOf(maxLevel);
+    }
+
+    static UriTemplateFormat.WriteRefusal templateWrite(int maxLevel) {
+        return maxLevel >= 1 && maxLevel <= 4 ? TEMPLATE_WRITE[maxLevel] : templateWriteOf(maxLevel);
+    }
+
+    private static UriTemplateFormat.ReadRefusal templateReadOf(int maxLevel) {
+        return new UriTemplateFormat.ReadRefusal() {
+            @Override
+            public RuntimeException syntax(CharSequence text, int from, int to,
+                    UriTemplateSyntaxException.Reason reason, int index) {
+                return new UriTemplateSyntaxException(reason, index);
+            }
+
+            @Override
+            public RuntimeException length(CharSequence text, int from, int to,
+                    UriTemplateConstraintException.Constraint constraint, int bound) {
+                return new UriTemplateConstraintException(constraint, bound);
+            }
+
+            @Override
+            public RuntimeException constraint(CharSequence text, int from, int to,
+                    UriTemplateConstraintException.Constraint constraint, int level) {
+                return new UriTemplateConstraintException(maxLevel, level);
+            }
+        };
+    }
+
+    private static UriTemplateFormat.WriteRefusal templateWriteOf(int maxLevel) {
+        return new UriTemplateFormat.WriteRefusal() {
+            @Override
+            public RuntimeException syntax(CharSequence text, UriTemplateSyntaxException.Reason reason, int index) {
+                return new UriTemplateSyntaxException(reason, index);
+            }
+
+            @Override
+            public RuntimeException length(UriTemplateConstraintException.Constraint constraint, int bound) {
+                return new UriTemplateConstraintException(constraint, bound);
+            }
+
+            @Override
+            public RuntimeException constraint(UriTemplateConstraintException.Constraint constraint, int level) {
+                return new UriTemplateConstraintException(maxLevel, level);
+            }
+        };
+    }
+
     private ThrowingFormatRefusals() {
     }
 }

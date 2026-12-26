@@ -122,6 +122,12 @@ class FormatParseAllocationTest {
             hostTo, hostKind, portAt, pathFrom, queryAt, fragmentAt) -> Boolean.TRUE;
     private static final Iri A_REFERENCE = IriFormat.STANDARD.readIri(REFERENCE);
 
+    private static final String TEMPLATE = "https://example.com/{id}{?q,r}";
+    private static final UriTemplateFormat TEMPLATE_FORMAT = UriTemplateFormat.builder().maxLevel(3).maxLength(64)
+            .build();
+    private static final UriTemplateValue<Object> TEMPLATE_NOTHING = (text, from, to, level) -> Boolean.TRUE;
+    private static final UriTemplate A_TEMPLATE = UriTemplate.parse(TEMPLATE);
+
     private static final StringBuilder ROOM = new StringBuilder(256);
     private static final byte[] DESTINATION = new byte[64];
 
@@ -309,6 +315,18 @@ class FormatParseAllocationTest {
         ledger.none("isValid of a scheme refused", () -> sink = REFERENCE_FORMAT.isValid("ftp://x/"));
         ledger.none("write of a reference", written(() -> REFERENCE_FORMAT.write(ROOM, A_REFERENCE)));
         ledger.none("write of a String", written(() -> IriFormat.STANDARD.write(ROOM, REFERENCE)));
+    }
+
+    @Test
+    void template() {
+        AllocationProbe.Ledger ledger = new AllocationProbe.Ledger("UriTemplateFormat");
+        ledger.none("readValue of a function that builds nothing", () -> sink = TEMPLATE_FORMAT.readValue(TEMPLATE,
+                TEMPLATE_NOTHING));
+        ledger.none("readString of a whole String", () -> sink = TEMPLATE_FORMAT.readString(TEMPLATE));
+        ledger.none("isValid", () -> sink = TEMPLATE_FORMAT.isValid(TEMPLATE));
+        ledger.none("isValid of a level refused", () -> sink = TEMPLATE_FORMAT.isValid("{#x}"));
+        ledger.none("write of a template", written(() -> TEMPLATE_FORMAT.write(ROOM, A_TEMPLATE)));
+        ledger.none("write of a String", written(() -> UriTemplateFormat.STANDARD.write(ROOM, TEMPLATE)));
     }
 
     private static InetAddress inet(byte[] octets) {
