@@ -15,8 +15,9 @@ package io.ltr8.internet;
 public interface MailboxValue<T> {
 
     /**
-     * The value of the mailbox {@code text} holds over {@code [from, to)}: its local part is {@code [from, at)} and
-     * its domain {@code (at, to)}. What it returns, null included, is the read's result.
+     * The value of the mailbox {@code text} holds over {@code [from, to)}: its local part is {@code [from, at)} and its
+     * domain {@code (at, to)}. What it returns is the read's result, and must not be null: a read throws a
+     * {@link NullPointerException} naming the function where it is.
      */
     T of(CharSequence text, int from, int to, int at);
 }

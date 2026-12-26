@@ -4,9 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.ltr8.internet.HostNameConstraintException.Constraint;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.SplittableRandom;
@@ -182,42 +184,52 @@ class HostNameFormatTest {
         assertEquals(HostSyntaxException.Reason.TRAILING_DOT, assertThrows(HostSyntaxException.class,
                 () -> HostNameFormat.STANDARD.write(sink, "example.com.")).reason());
         assertEquals("kept", sink.toString());
-        assertEquals(Optional.of(Constraint.ALLOW_IDN), ASCII.violation(idn));
-        assertEquals(Optional.empty(), HostNameFormat.STANDARD.violation(idn));
+        assertFalse(ASCII.isWritable(idn));
+        assertTrue(HostNameFormat.STANDARD.isWritable(idn));
+        assertTrue(ASCII.isWritable(HostNameFormat.STANDARD.readHostName("example.com")));
+        assertFalse(ASCII.isWritable(null));
     }
 
     @Test
     void aFormatThrowsWhatItsRefusalsAnswerAndItsQuietReadsCallNone() {
         RuntimeException answered = new RuntimeException();
         int[] range = new int[2];
+        List<Object> formats = new ArrayList<>();
         HostNameFormat format = HostNameFormat.builder().allowIdn(false)
                 .readRefusal(new HostNameFormat.ReadRefusal() {
                     @Override
-                    public RuntimeException syntax(CharSequence text, int from, int to,
+                    public RuntimeException syntax(CharSequence text, int from, int to, HostNameFormat format,
                             HostSyntaxException.Reason reason, int index) {
                         throw new AssertionError("refused as syntax");
                     }
 
                     @Override
-                    public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint) {
+                    public RuntimeException constraint(CharSequence text, int from, int to, HostNameFormat format,
+                            Constraint constraint) {
                         range[0] = from;
                         range[1] = to;
+                        formats.add(format);
                         return answered;
                     }
                 })
                 .writeRefusal(new HostNameFormat.WriteRefusal() {
                     @Override
-                    public RuntimeException syntax(CharSequence text, HostSyntaxException.Reason reason, int index) {
+                    public RuntimeException syntax(CharSequence text, HostNameFormat format,
+                            HostSyntaxException.Reason reason, int index) {
+                        formats.add(format);
                         return answered;
                     }
 
                     @Override
-                    public RuntimeException constraint(HostName name, Constraint constraint) {
+                    public RuntimeException constraint(HostName name, HostNameFormat format, Constraint constraint) {
+                        formats.add(format);
                         return answered;
                     }
 
                     @Override
-                    public RuntimeException constraint(CharSequence text, Constraint constraint) {
+                    public RuntimeException constraint(CharSequence text, HostNameFormat format,
+                            Constraint constraint) {
+                        formats.add(format);
                         return answered;
                     }
                 }).build();
@@ -227,6 +239,12 @@ class HostNameFormatTest {
         assertSame(answered, assertThrows(RuntimeException.class,
                 () -> format.write(new StringBuilder(), HostNameFormat.STANDARD.readHostName("bücher.de"))));
         assertSame(answered, assertThrows(RuntimeException.class, () -> format.write(new StringBuilder(), "a..b")));
+        assertSame(answered, assertThrows(RuntimeException.class, () -> format.write(new StringBuilder(),
+                "bücher.de")));
+        assertEquals(4, formats.size());
+        for (Object handed : formats) {
+            assertSame(format, handed, "each refusal is handed the format that refused");
+        }
         assertFalse(format.isValid("bücher.de"));
         assertFalse(format.isValid("a..b"));
         assertEquals(Optional.empty(), format.tryReadValue("bücher.de", (text, from, to, idn) -> {

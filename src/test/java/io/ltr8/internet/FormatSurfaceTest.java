@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -28,43 +30,45 @@ class FormatSurfaceTest {
                     "readValue(CharSequence,MacAddressValue)", "readValue(CharSequence,int,int,MacAddressValue)",
                     "readValue(byte[],int,int,MacAddressValue)", "readString(CharSequence)",
                     "readString(CharSequence,int,int)", "readString(byte[],int,int)", "tryReadBytes(CharSequence)",
-                    "tryReadBytes(CharSequence,int,int)", "tryReadLong(CharSequence)", "tryReadLong(CharSequence,int,int)",
-                    "tryReadValue(CharSequence,MacAddressValue)", "tryReadValue(CharSequence,int,int,MacAddressValue)",
-                    "tryReadString(CharSequence)", "tryReadString(CharSequence,int,int)", "isValid(CharSequence)",
-                    "isValid(CharSequence,int,int)", "isValid(byte[],int,int)", "write(StringBuilder,byte[])",
+                    "tryReadBytes(CharSequence,int,int)", "tryReadLong(CharSequence)",
+                    "tryReadLong(CharSequence,int,int)", "tryReadValue(CharSequence,MacAddressValue)",
+                    "tryReadValue(CharSequence,int,int,MacAddressValue)", "tryReadString(CharSequence)",
+                    "tryReadString(CharSequence,int,int)", "isValid(CharSequence)", "isValid(CharSequence,int,int)",
+                    "isValid(byte[],int,int)", "isWritable(byte[])", "isWritable(long)", "write(StringBuilder,byte[])",
                     "write(StringBuilder,long)", "write(StringBuilder,String)", "write(byte[],int,long)")),
             Map.entry(Inet4AddressFormat.class, union(reads("Inet4Address", "Inet4AddressValue"), Set.of("within()",
-                    "excluding()", "violation(Inet4Address)", "violation(int)", "write(StringBuilder,Inet4Address)",
+                    "excluding()", "isWritable(Inet4Address)", "isWritable(int)", "write(StringBuilder,Inet4Address)",
                     "write(StringBuilder,int)", "write(StringBuilder,String)", "write(byte[],int,int)"))),
             Map.entry(Inet6AddressFormat.class, union(reads("Inet6Address", "Inet6AddressValue"), Set.of("within()",
-                    "excluding()", "violation(Inet6Address)", "violation(long,long)",
+                    "excluding()", "isWritable(Inet6Address)", "isWritable(long,long)",
                     "write(StringBuilder,Inet6Address)", "write(StringBuilder,long,long)", "write(StringBuilder,String)",
                     "write(byte[],int,long,long)"))),
             Map.entry(CidrInet4NetworkFormat.class, union(reads("CidrInet4Network", "CidrInet4NetworkValue"), Set.of(
-                    "minPrefix()", "maxPrefix()", "within()", "excluding()", "violation(CidrInet4Network)",
-                    "violation(int,int)", "write(StringBuilder,CidrInet4Network)", "write(StringBuilder,int,int)",
+                    "minPrefix()", "maxPrefix()", "within()", "excluding()", "isWritable(CidrInet4Network)",
+                    "isWritable(int,int)", "write(StringBuilder,CidrInet4Network)", "write(StringBuilder,int,int)",
                     "write(StringBuilder,String)", "write(byte[],int,int,int)"))),
             Map.entry(CidrInet6NetworkFormat.class, union(reads("CidrInet6Network", "CidrInet6NetworkValue"), Set.of(
-                    "minPrefix()", "maxPrefix()", "within()", "excluding()", "violation(CidrInet6Network)",
-                    "violation(long,long,int)", "write(StringBuilder,CidrInet6Network)",
+                    "minPrefix()", "maxPrefix()", "within()", "excluding()", "isWritable(CidrInet6Network)",
+                    "isWritable(long,long,int)", "write(StringBuilder,CidrInet6Network)",
                     "write(StringBuilder,long,long,int)", "write(StringBuilder,String)",
                     "write(byte[],int,long,long,int)"))),
             Map.entry(HostNameFormat.class, union(reads("HostName", "HostNameValue"), Set.of("allowIdn()",
-                    "violation(HostName)", "write(StringBuilder,HostName)", "write(StringBuilder,String)"))),
-            Map.entry(HostFormat.class, union(reads("Host", "HostValue"), Set.of("write(StringBuilder,Host)",
-                    "write(StringBuilder,int)", "write(StringBuilder,long,long)", "write(StringBuilder,String)"))),
+                    "isWritable(HostName)", "write(StringBuilder,HostName)", "write(StringBuilder,String)"))),
+            Map.entry(HostFormat.class, union(reads("Host", "HostValue"), Set.of("isWritable(Host)", "isWritable(int)",
+                    "isWritable(long,long)", "write(StringBuilder,Host)", "write(StringBuilder,int)",
+                    "write(StringBuilder,long,long)", "write(StringBuilder,String)"))),
             Map.entry(HostPortFormat.class, union(reads("HostPort", "HostPortValue"), Set.of("allowIdn()",
-                    "allowNoPort()", "minPort()", "maxPort()", "violation(HostPort)", "write(StringBuilder,HostPort)",
-                    "write(StringBuilder,int,int)", "write(StringBuilder,long,long,int)",
-                    "write(StringBuilder,String)"))),
+                    "allowNoPort()", "minPort()", "maxPort()", "isWritable(HostPort)", "isWritable(int,int)",
+                    "isWritable(long,long,int)", "write(StringBuilder,HostPort)", "write(StringBuilder,int,int)",
+                    "write(StringBuilder,long,long,int)", "write(StringBuilder,String)"))),
             Map.entry(MailboxFormat.class, union(reads("Mailbox", "MailboxValue"), Set.of("allowDotAtomDomain()",
-                    "allowInternationalized()", "minLength()", "maxLength()", "write(StringBuilder,Mailbox)",
-                    "write(StringBuilder,String)"))),
+                    "allowInternationalized()", "minLength()", "maxLength()", "isWritable(Mailbox)",
+                    "write(StringBuilder,Mailbox)", "write(StringBuilder,String)"))),
             Map.entry(IriFormat.class, union(reads("Iri", "IriValue"), Set.of("grammar()", "minLength()",
-                    "maxLength()", "schemes()", "allowRelative()", "allowFragment()", "violation(Iri)",
+                    "maxLength()", "schemes()", "allowRelative()", "allowFragment()", "isWritable(Iri)",
                     "write(StringBuilder,Iri)", "write(StringBuilder,String)"))),
             Map.entry(UriTemplateFormat.class, union(characters(reads("UriTemplate", "UriTemplateValue")), Set.of(
-                    "minLength()", "maxLength()", "maxLevel()", "violation(UriTemplate)",
+                    "minLength()", "maxLength()", "maxLevel()", "isWritable(UriTemplate)",
                     "write(StringBuilder,UriTemplate)", "write(StringBuilder,String)"))));
 
     private static final Set<String> REFUSALS = Set.of("readRefusal(ReadRefusal)", "writeRefusal(WriteRefusal)",
@@ -74,19 +78,20 @@ class FormatSurfaceTest {
             Map.entry(MacAddressFormat.Builder.class, union(REFUSALS, Set.of("width(Width)"))),
             Map.entry(Inet4AddressFormat.Builder.class, union(REFUSALS, Set.of("within(List)", "excluding(List)"))),
             Map.entry(Inet6AddressFormat.Builder.class, union(REFUSALS, Set.of("within(List)", "excluding(List)"))),
-            Map.entry(CidrInet4NetworkFormat.Builder.class, union(REFUSALS, Set.of("minPrefix(int)", "maxPrefix(int)",
-                    "within(List)", "excluding(List)"))),
-            Map.entry(CidrInet6NetworkFormat.Builder.class, union(REFUSALS, Set.of("minPrefix(int)", "maxPrefix(int)",
+            Map.entry(CidrInet4NetworkFormat.Builder.class, union(REFUSALS, Set.of("minPrefix(long)",
+                    "maxPrefix(long)", "within(List)", "excluding(List)"))),
+            Map.entry(CidrInet6NetworkFormat.Builder.class, union(REFUSALS, Set.of("minPrefix(long)",
+                    "maxPrefix(long)",
                     "within(List)", "excluding(List)"))),
             Map.entry(HostNameFormat.Builder.class, union(REFUSALS, Set.of("allowIdn(boolean)"))),
             Map.entry(HostFormat.Builder.class, REFUSALS),
             Map.entry(HostPortFormat.Builder.class, union(REFUSALS, Set.of("allowIdn(boolean)", "allowNoPort(boolean)",
                     "minPort(int)", "maxPort(int)"))),
             Map.entry(MailboxFormat.Builder.class, union(REFUSALS, Set.of("allowDotAtomDomain(boolean)",
-                    "allowInternationalized(boolean)", "minLength(int)", "maxLength(int)"))),
-            Map.entry(IriFormat.Builder.class, union(REFUSALS, Set.of("grammar(Grammar)", "minLength(int)",
-                    "maxLength(int)", "schemes(Collection)", "allowRelative(boolean)", "allowFragment(boolean)"))),
-            Map.entry(UriTemplateFormat.Builder.class, union(REFUSALS, Set.of("minLength(int)", "maxLength(int)",
+                    "allowInternationalized(boolean)", "minLength(long)", "maxLength(long)"))),
+            Map.entry(IriFormat.Builder.class, union(REFUSALS, Set.of("grammar(Grammar)", "minLength(long)",
+                    "maxLength(long)", "schemes(Collection)", "allowRelative(boolean)", "allowFragment(boolean)"))),
+            Map.entry(UriTemplateFormat.Builder.class, union(REFUSALS, Set.of("minLength(long)", "maxLength(long)",
                     "maxLevel(int)"))));
 
     /**
@@ -178,6 +183,79 @@ class FormatSurfaceTest {
                         assertEquals(RuntimeException.class, method.getReturnType(), method::toString);
                         assertTrue(Modifier.isAbstract(method.getModifiers()), method::toString);
                     }
+                }
+            }
+        }
+    }
+
+    /**
+     * Each type a format reads, and the {@code String} it reads as given, has exactly one read of the whole text, one
+     * of a range and one write to a {@link StringBuilder}, in the plain shapes a binder looks for by signature.
+     */
+    @Test
+    void eachTypeHasOneReadOfEachShapeAndOneWrite() {
+        for (Class<?> format : FORMATS.keySet()) {
+            Set<Class<?>> types = new HashSet<>();
+            for (Method method : format.getMethods()) {
+                if (method.getName().startsWith("read") && !method.getName().equals("readValue")
+                        && List.of(method.getParameterTypes()).equals(List.of(CharSequence.class))) {
+                    types.add(method.getReturnType());
+                }
+            }
+            assertTrue(types.contains(String.class), format::toString);
+            assertTrue(types.size() >= 2, format::toString);
+            for (Class<?> type : types) {
+                String where = format.getSimpleName() + " of " + type.getSimpleName();
+                assertEquals(1, count(format, type, CharSequence.class), where);
+                assertEquals(1, count(format, type, CharSequence.class, int.class, int.class), where);
+                assertEquals(1, count(format, void.class, StringBuilder.class, type), where);
+            }
+        }
+    }
+
+    private static long count(Class<?> format, Class<?> returned, Class<?>... parameters) {
+        return Arrays.stream(format.getMethods())
+                .filter(method -> !Modifier.isStatic(method.getModifiers()) && method.getReturnType() == returned
+                        && List.of(method.getParameterTypes()).equals(List.of(parameters)))
+                .count();
+    }
+
+    /** No format checks a value by {@code violation}: {@code isWritable} answers whether its write would succeed. */
+    @Test
+    void aValueIsCheckedByIsWritableAndNoneByViolation() {
+        for (Class<?> format : FORMATS.keySet()) {
+            boolean writable = false;
+            for (Method method : format.getMethods()) {
+                assertFalse(method.getName().equals("violation"), method::toString);
+                if (method.getName().equals("isWritable")) {
+                    assertEquals(boolean.class, method.getReturnType(), method::toString);
+                    writable = true;
+                }
+            }
+            assertTrue(writable, format::toString);
+        }
+    }
+
+    /**
+     * Every method of a {@code ReadRefusal} and a {@code WriteRefusal} is handed the format that refused, typed as that
+     * format, once: after what was read or written and before why, which is the first enum it is handed.
+     */
+    @Test
+    void eachRefusalMethodIsHandedItsFormatBeforeWhy() {
+        for (Class<?> format : FORMATS.keySet()) {
+            for (Class<?> nested : format.getDeclaredClasses()) {
+                if (!nested.getSimpleName().endsWith("Refusal")) {
+                    continue;
+                }
+                for (Method method : nested.getDeclaredMethods()) {
+                    if (Modifier.isStatic(method.getModifiers())) {
+                        continue;
+                    }
+                    List<Class<?>> parameters = List.of(method.getParameterTypes());
+                    assertEquals(1, parameters.stream().filter(type -> type == format).count(), method::toString);
+                    int at = parameters.indexOf(format);
+                    assertTrue(at > 0 && parameters.get(at + 1).isEnum(), method::toString);
+                    assertTrue(parameters.subList(0, at).stream().noneMatch(Class::isEnum), method::toString);
                 }
             }
         }

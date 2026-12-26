@@ -20,6 +20,25 @@ is this port's own.
 - **A write's refusal is handed what the write was asked to write**: the value, its parts or the text, a number of
   the parts an `int`'s widened to `long`, nothing boxed. A mailbox, a reference and a template hand the text they
   hold. The library's own refusal holds nothing of it.
+- **Every refusal is handed the format that refused**, typed as that format, after what was read or written and
+  before the reason, constraint or limit, so that a caller's refusal reads the options back from it. Each method of
+  every `ReadRefusal` and `WriteRefusal` takes it. `MacAddressFormat`'s refusals no longer take the width in bits,
+  which is the format's `width()`. `IriFormat`'s and `UriTemplateFormat`'s `throwing()` take no grammar or level,
+  and word their exceptions from the format they are handed.
+- **Figures and length options are `long`.** A `length` refusal is handed its bound as a `long`, and a template's
+  `constraint` its level. `minLength` and `maxLength` of the mailbox, reference and template formats, and `minPrefix`
+  and `maxPrefix` of the network formats, take a `long`. Ports and `maxLevel` stay `int`.
+- **`isWritable` replaces `violation`.** Each format's `isWritable(value)`, and `isWritable(parts...)` where it
+  writes parts, answers whether that write would succeed; it never throws, answers false for null and calls no
+  refusal. `MacAddressFormat`, `MailboxFormat` and `HostFormat` have it too. `violation` is removed.
+- **An accessor answers what holds in the format.** `maxLength()` answers the bound in force as a `long`, the
+  default until one is given, and `minLength()` the least in force, 0 until one is given. `minPrefix()` and
+  `maxPrefix()` answer an `OptionalLong`, and `within()`, `excluding()` and `IriFormat.schemes()` an `Optional` of
+  the list, empty until given.
+- **A value function that answers null is refused.** `readValue` and `tryReadValue` throw a `NullPointerException`
+  that names the function, where `readValue` returned null and `tryReadValue` answered empty.
+- **A builder's message names the format**: `schemes is empty, so the format would admit nothing`, and the same of
+  `within`.
 
 ## 1.0.1 - 2026-12-17
 

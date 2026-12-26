@@ -32,7 +32,8 @@ public interface IriValue<T> {
      *   <li>the fragment follows the {@code #} at {@code fragmentAt} up to {@code to}.</li>
      * </ul>
      *
-     * What it returns, null included, is the read's result.
+     * What it returns is the read's result, and must not be null: a read throws a {@link NullPointerException} naming
+     * the function where it is.
      */
     T of(CharSequence text, int from, int to, int schemeEnd, int userinfoEnd, int hostFrom, int hostTo,
             Iri.Host.Kind hostKind, int portAt, int pathFrom, int queryAt, int fragmentAt);

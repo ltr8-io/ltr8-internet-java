@@ -15,7 +15,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.Random;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
@@ -49,6 +48,11 @@ class LengthBoundTest {
 
         /** The reads of a format of the text, a null option left unset. */
         Reads reads(Integer min, Integer max) {
+            return figures(min == null ? null : (long) min, max == null ? null : (long) max);
+        }
+
+        /** As {@link #reads}, of figures a builder takes as a {@code long}. */
+        Reads figures(Long min, Long max) {
             return switch (this) {
                 case URI -> reference(IriFormat.builder().grammar(Iri.Grammar.URI), min, max);
                 case IRI -> reference(IriFormat.builder(), min, max);
@@ -78,7 +82,7 @@ class LengthBoundTest {
             };
         }
 
-        private static Reads reference(IriFormat.Builder builder, Integer min, Integer max) {
+        private static Reads reference(IriFormat.Builder builder, Long min, Long max) {
             if (min != null) {
                 builder.minLength(min);
             }
@@ -316,31 +320,62 @@ class LengthBoundTest {
         assertEquals("maxLength is set without allowDotAtomDomain, where each side of the '@' has its own bound",
                 assertThrows(IllegalArgumentException.class, MailboxFormat.builder().maxLength(1_024)::build)
                         .getMessage());
-        assertEquals(OptionalInt.empty(), MailboxFormat.STANDARD.minLength());
-        assertEquals(OptionalInt.empty(), MailboxFormat.STANDARD.maxLength());
+        assertEquals(0, MailboxFormat.STANDARD.minLength());
+        assertEquals(1_024, MailboxFormat.STANDARD.maxLength());
         // 64 octets, 253 and the @, and beyond ASCII more, though never near the other form's bound by its own rule
         String longest = "a".repeat(64) + "@" + ("b".repeat(63) + ".").repeat(3) + "b".repeat(61);
         assertTrue(MailboxFormat.STANDARD.isValid(longest));
         assertEquals("LOCAL_PART_TOO_LONG -1", answer(() -> MailboxFormat.STANDARD.readMailbox("a".repeat(2_000) + "@b")));
     }
 
+    /** Each bound is the one in force: what was given, else the default, 0 for a minimum. */
     @Test
     void aFormatGivesTheLengthsItHolds() {
         MailboxFormat any = MailboxFormat.builder().allowDotAtomDomain(true).build();
-        assertEquals(List.of(0, 1_024), List.of(any.minLength().orElseThrow(), any.maxLength().orElseThrow()));
+        assertEquals(0, any.minLength());
+        assertEquals(1_024, any.maxLength());
         MailboxFormat set = MailboxFormat.builder().maxLength(20).allowDotAtomDomain(true).minLength(6).build();
-        assertEquals(List.of(6, 20), List.of(set.minLength().orElseThrow(), set.maxLength().orElseThrow()));
+        assertEquals(6, set.minLength());
+        assertEquals(20, set.maxLength());
+        assertEquals(3, MailboxFormat.builder().allowDotAtomDomain(true).minLength(3).build().minLength());
         for (IriFormat unset : List.of(IriFormat.builder().grammar(Iri.Grammar.URI).build(), IriFormat.STANDARD)) {
-            assertEquals(List.of(0, 8_192), List.of(unset.minLength(), unset.maxLength()));
+            assertEquals(0, unset.minLength());
+            assertEquals(8_192, unset.maxLength());
         }
         IriFormat.Builder builder = IriFormat.builder().grammar(Iri.Grammar.URI).minLength(6).maxLength(20);
         IriFormat reference = builder.build();
         builder.minLength(7).maxLength(21).build();
-        assertEquals(List.of(6, 20), List.of(reference.minLength(), reference.maxLength()));
-        assertEquals(List.of(0, 8_192), List.of(UriTemplateFormat.STANDARD.minLength(),
-                UriTemplateFormat.STANDARD.maxLength()));
+        assertEquals(6, reference.minLength());
+        assertEquals(20, reference.maxLength());
+        assertEquals(0, UriTemplateFormat.STANDARD.minLength());
+        assertEquals(8_192, UriTemplateFormat.STANDARD.maxLength());
         UriTemplateFormat template = UriTemplateFormat.builder().minLength(6).maxLength(20).build();
-        assertEquals(List.of(6, 20), List.of(template.minLength(), template.maxLength()));
+        assertEquals(6, template.minLength());
+        assertEquals(20, template.maxLength());
+    }
+
+    /** A length is a {@code long}, and one beyond an {@code int} is refused as one just past the range is. */
+    @Test
+    void aFigureBeyondAnIntIsRefusedAsAnyOutOfRange() {
+        long past = Integer.MAX_VALUE + 1L;
+        for (Format format : Format.values()) {
+            String range = ", and is from " + format.least + " to " + 8 * format.bound;
+            assertEquals("maxLength is " + past + range, refusedFigures(format, null, past));
+            assertEquals("maxLength is " + Long.MAX_VALUE + range, refusedFigures(format, null, Long.MAX_VALUE));
+            assertEquals("maxLength is " + Long.MIN_VALUE + range, refusedFigures(format, null, Long.MIN_VALUE));
+            assertEquals("minLength is negative: " + Long.MIN_VALUE, refusedFigures(format, Long.MIN_VALUE, null));
+            assertEquals("minLength, " + past + ", is greater than maxLength, " + format.bound,
+                    refusedFigures(format, past, null));
+            Reads most = format.figures(8L * format.bound, 8L * format.bound);
+            assertTrue(most.isValid(format.of(8 * format.bound)));
+        }
+        assertEquals("maxLength is set without allowDotAtomDomain, where each side of the '@' has its own bound",
+                assertThrows(IllegalArgumentException.class, MailboxFormat.builder().maxLength(past)::build)
+                        .getMessage());
+    }
+
+    private static String refusedFigures(Format format, Long min, Long max) {
+        return assertThrows(IllegalArgumentException.class, () -> format.figures(min, max)).getMessage();
     }
 
     /** The caller's own refusal is told of a length in both forms of text. */
@@ -348,52 +383,52 @@ class LengthBoundTest {
     void aRefusalIsToldOfALength() {
         IriFormat.ReadRefusal reference = new IriFormat.ReadRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, IriSyntaxException.Reason reason,
-                    int index) {
+            public RuntimeException syntax(CharSequence text, int from, int to, IriFormat format,
+                    IriSyntaxException.Reason reason, int index) {
                 return new Told(reason + " " + index);
             }
 
             @Override
-            public RuntimeException length(CharSequence text, int from, int to,
-                    IriConstraintException.Constraint constraint, int bound) {
+            public RuntimeException length(CharSequence text, int from, int to, IriFormat format,
+                    IriConstraintException.Constraint constraint, long bound) {
                 return new Told(text + " " + from + " " + to + " " + constraint + " " + bound);
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to,
+            public RuntimeException constraint(CharSequence text, int from, int to, IriFormat format,
                     IriConstraintException.Constraint constraint, int schemeEnd) {
                 return new Told(constraint.name());
             }
         };
         MailboxFormat.ReadRefusal mailbox = new MailboxFormat.ReadRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, MailboxSyntaxException.Reason reason,
-                    int index) {
+            public RuntimeException syntax(CharSequence text, int from, int to, MailboxFormat format,
+                    MailboxSyntaxException.Reason reason, int index) {
                 return new Told(reason + " " + index);
             }
 
             @Override
-            public RuntimeException length(CharSequence text, int from, int to,
-                    MailboxConstraintException.Constraint constraint, int bound) {
+            public RuntimeException length(CharSequence text, int from, int to, MailboxFormat format,
+                    MailboxConstraintException.Constraint constraint, long bound) {
                 return new Told(text + " " + from + " " + to + " " + constraint + " " + bound);
             }
         };
         UriTemplateFormat.ReadRefusal template = new UriTemplateFormat.ReadRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence t, int from, int to, UriTemplateSyntaxException.Reason reason,
-                    int index) {
+            public RuntimeException syntax(CharSequence t, int from, int to, UriTemplateFormat format,
+                    UriTemplateSyntaxException.Reason reason, int index) {
                 return new Told(reason + " " + index);
             }
 
             @Override
-            public RuntimeException length(CharSequence t, int from, int to,
-                    UriTemplateConstraintException.Constraint constraint, int bound) {
+            public RuntimeException length(CharSequence t, int from, int to, UriTemplateFormat format,
+                    UriTemplateConstraintException.Constraint constraint, long bound) {
                 return new Told(t + " " + from + " " + to + " " + constraint + " " + bound);
             }
 
             @Override
-            public RuntimeException constraint(CharSequence t, int from, int to,
-                    UriTemplateConstraintException.Constraint constraint, int level) {
+            public RuntimeException constraint(CharSequence t, int from, int to, UriTemplateFormat format,
+                    UriTemplateConstraintException.Constraint constraint, long level) {
                 return new Told(constraint.name());
             }
         };
@@ -460,8 +495,9 @@ class LengthBoundTest {
         IriConstraintException refused = assertThrows(IriConstraintException.class, () -> whole.readIri(expanded));
         assertEquals(IriConstraintException.Constraint.ALLOW_FRAGMENT, refused.constraint());
         assertEquals("CHARACTER 40021", answer(() -> longer.readIri(expanded + "^")));
-        assertEquals(Optional.empty(), longer.violation(iri));
-        assertEquals(Optional.empty(), standard.violation(iri));
+        // A write is judged as the format's read: the standard format refuses the text's length.
+        assertTrue(longer.isWritable(iri));
+        assertFalse(standard.isWritable(iri));
 
         String mailbox = name + "@" + name;
         assertEquals(mailbox, Mailbox.value().of(mailbox, 0, mailbox.length(), 20_000).toString());

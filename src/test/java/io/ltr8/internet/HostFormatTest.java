@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.Inet6Address;
 import java.net.InetAddress;
@@ -100,6 +101,7 @@ class HostFormatTest {
         Inet6Address scoped = Inet6Address.getByAddress(null, any.getAddress(), 3);
         StringBuilder sink = new StringBuilder("kept");
         assertThrows(IllegalArgumentException.class, () -> HostFormat.STANDARD.write(sink, new Host.Address(scoped)));
+        assertFalse(HostFormat.STANDARD.isWritable(new Host.Address(scoped)));
         assertEquals(HostSyntaxException.Reason.ZONE_IDENTIFIER, assertThrows(HostSyntaxException.class,
                 () -> HostFormat.STANDARD.write(sink, "fe80::1%eth0")).reason());
         assertEquals("kept", sink.toString());
@@ -109,14 +111,21 @@ class HostFormatTest {
     void aFormatThrowsWhatItsRefusalsAnswerAndItsQuietReadsCallNone() {
         RuntimeException answered = new RuntimeException();
         int[] at = new int[1];
-        HostFormat format = HostFormat.builder().readRefusal((text, from, to, reason, index) -> {
+        Object[] handed = new Object[2];
+        HostFormat format = HostFormat.builder().readRefusal((text, from, to, refusing, reason, index) -> {
             at[0] = index;
+            handed[0] = refusing;
             return answered;
-        }).writeRefusal((text, reason, index) -> answered).build();
+        }).writeRefusal((text, refusing, reason, index) -> {
+            handed[1] = refusing;
+            return answered;
+        }).build();
         assertSame(answered, assertThrows(RuntimeException.class, () -> format.readHost("[::1]x", 0, 6)));
         assertSame(answered, assertThrows(RuntimeException.class, () -> format.write(new StringBuilder(), "a..b")));
+        assertSame(format, handed[0], "the read's refusal is handed the format that refused");
+        assertSame(format, handed[1], "the write's refusal is handed the format that refused");
         assertFalse(format.isValid("a..b"));
-        assertFalse(HostFormat.builder().readRefusal((text, from, to, reason, index) -> {
+        assertFalse(HostFormat.builder().readRefusal((text, from, to, refusing, reason, index) -> {
             throw new AssertionError("a quiet read called the refusal");
         }).build().isValid("[::1"));
         assertEquals(Optional.empty(), format.tryReadValue("1.2.3.256", HostValue.of((text, from, to, idn) -> 0,
@@ -124,5 +133,18 @@ class HostFormatTest {
                     throw new AssertionError("a value made of a host refused");
                 }, (high, low) -> 0)));
         assertEquals(Optional.of("[::1]"), format.tryReadString("[::1]"));
+    }
+
+    /** The format has no option to refuse a host, so every host is writable but an IPv6 address with a scope. */
+    @Test
+    void everyHostButAScopedAddressIsWritable() {
+        for (String text : List.of("example.com", "b\u00FCcher.example", "192.0.2.1", "[2001:db8::1]", "::1",
+                "fe80::1")) {
+            Host host = HostFormat.STANDARD.readHost(text);
+            assertTrue(HostFormat.STANDARD.isWritable(host), text);
+        }
+        assertTrue(HostFormat.STANDARD.isWritable(0xC0000201));
+        assertTrue(HostFormat.STANDARD.isWritable(0x20010DB800000000L, 1));
+        assertFalse(HostFormat.STANDARD.isWritable(null));
     }
 }

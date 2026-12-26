@@ -60,21 +60,20 @@ class NameAndReferenceFormatTest {
 
     /** Whatever the options, and not only where the one that asks of the name is set. */
     @Test
-    void theViolationOfNoNameIsRefused() {
+    void noNameIsWritable() {
         for (HostNameFormat format : List.of(HostNameFormat.STANDARD, ASCII_NAMES)) {
-            assertEquals("name", assertThrows(NullPointerException.class, () -> format.violation(null)).getMessage());
+            assertFalse(format.isWritable(null));
         }
     }
 
     @Test
-    void aHostNameConstraintIsTheViolationOfTheNameRefused() {
+    void aNameTheFormatRefusesIsNotWritable() {
         HostNameConstraintException thrown = assertThrows(HostNameConstraintException.class,
                 () -> ASCII_NAMES.readHostName("xn--bcher-kva.example"));
         assertEquals(HostNameConstraintException.Constraint.ALLOW_IDN, thrown.constraint());
-        assertEquals(Optional.of(HostNameConstraintException.Constraint.ALLOW_IDN),
-                ASCII_NAMES.violation(HostNameFormat.STANDARD.readHostName("b\u00FCcher.example")));
-        assertEquals(Optional.empty(), ASCII_NAMES.violation(HostNameFormat.STANDARD.readHostName("example.com")));
-        assertThrows(NullPointerException.class, () -> ASCII_NAMES.violation(null));
+        assertFalse(ASCII_NAMES.isWritable(HostNameFormat.STANDARD.readHostName("b\u00FCcher.example")));
+        assertTrue(ASCII_NAMES.isWritable(HostNameFormat.STANDARD.readHostName("example.com")));
+        assertFalse(ASCII_NAMES.isWritable(null));
     }
 
     @Test
@@ -102,18 +101,20 @@ class NameAndReferenceFormatTest {
         assertTrue(WEB.isValid("hTtPs://example.com/"));
         assertEquals(IriConstraintException.Constraint.SCHEMES, refRefused(WEB_REFERENCE, "foo/bar"));
         assertEquals(IriConstraintException.Constraint.SCHEMES, refRefused(WEB_REFERENCE, "http://a.example/"));
-        assertEquals(List.of("http", "HTTPS"), WEB.schemes());
+        assertEquals(Optional.of(List.of("http", "HTTPS")), WEB.schemes());
     }
 
     @Test
-    void aReferenceConstraintIsTheViolationOfTheReferenceRefused() {
+    void aReferenceTheFormatRefusesIsNotWritable() {
         IriConstraintException thrown = assertThrows(IriConstraintException.class,
                 () -> WEB.readIri("ftp://example.com/"));
         assertEquals(IriConstraintException.Constraint.SCHEMES, thrown.constraint());
-        assertEquals(Optional.of(IriConstraintException.Constraint.ALLOW_RELATIVE),
-                WEB.violation(URI_FORMAT.readIri("foo")));
-        assertEquals(Optional.empty(), WEB.violation(URI_FORMAT.readIri("http://h/")));
-        assertThrows(NullPointerException.class, () -> WEB.violation(null));
+        Iri relative = URI_FORMAT.readIri("foo");
+        assertFalse(WEB.isWritable(relative));
+        assertEquals(IriConstraintException.Constraint.ALLOW_RELATIVE, assertThrows(IriConstraintException.class,
+                () -> WEB.write(new StringBuilder(), relative)).constraint());
+        assertTrue(WEB.isWritable(URI_FORMAT.readIri("http://h/")));
+        assertFalse(WEB.isWritable(null));
     }
 
     @Test
@@ -129,7 +130,7 @@ class NameAndReferenceFormatTest {
     @Test
     void theReferenceFormatsOfAGrammarAloneSetNoOption() {
         for (IriFormat format : List.of(URI_FORMAT, IriFormat.STANDARD)) {
-            assertEquals(List.of(), format.schemes());
+            assertEquals(Optional.empty(), format.schemes());
             assertTrue(format.allowRelative() && format.allowFragment());
             assertTrue(format.isValid("foo/bar#x"));
             assertTrue(format.isValid("ftp://example.com/#"));
@@ -142,10 +143,10 @@ class NameAndReferenceFormatTest {
     void anOptionGivenTwiceIsTheSecondAndAnEmptyListAdmitsNoSchemeAndBuildsNoFormat() {
         IriFormat format = IriFormat.builder().grammar(Iri.Grammar.URI).schemes(List.of("ftp"))
                 .schemes(List.of("gopher")).allowRelative(false).allowRelative(true).build();
-        assertEquals(List.of("gopher"), format.schemes());
+        assertEquals(Optional.of(List.of("gopher")), format.schemes());
         assertTrue(format.isValid("gopher://h/") && !format.isValid("ftp://h/"));
-        assertEquals(List.of(), IriFormat.builder().build().schemes());
-        assertEquals("schemes is empty, so the parser would admit nothing", assertThrows(
+        assertEquals(Optional.empty(), IriFormat.builder().build().schemes());
+        assertEquals("schemes is empty, so the format would admit nothing", assertThrows(
                 IllegalArgumentException.class, () -> IriFormat.builder().schemes(List.of()).build()).getMessage());
         assertThrows(NullPointerException.class, () -> IriFormat.builder().schemes(Arrays.asList("http", null)));
     }

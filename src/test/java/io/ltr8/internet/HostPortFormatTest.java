@@ -4,8 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.ltr8.internet.HostPortConstraintException.Constraint;
+import java.net.Inet6Address;
+import java.net.InetAddress;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -141,50 +145,86 @@ class HostPortFormatTest {
         assertThrows(IllegalArgumentException.class, () -> HostPortFormat.STANDARD.write(sink, 0, 65536));
         assertThrows(IllegalArgumentException.class, () -> HostPortFormat.STANDARD.write(sink, 0, 0, -2));
         assertEquals("kept", sink.toString());
-        assertEquals(Optional.of(Constraint.MAX_PORT), BOUNDED.violation(HostPort.of(ldh, 8080)));
-        assertEquals(Optional.empty(), BOUNDED.violation(HostPort.of(ldh, 443)));
+        assertFalse(BOUNDED.isWritable(HostPort.of(ldh, 8080)));
+        assertTrue(BOUNDED.isWritable(HostPort.of(ldh, 443)));
+        assertFalse(BOUNDED.isWritable(HostPort.of(idn, 80)));
+        assertFalse(BOUNDED.isWritable(HostPort.of(ldh)));
+        assertFalse(BOUNDED.isWritable(0, 79));
+        assertTrue(BOUNDED.isWritable(0, 80));
+        assertFalse(BOUNDED.isWritable(0, 0, 1024));
+        assertTrue(BOUNDED.isWritable(0, 0, 1023));
+        assertFalse(HostPortFormat.STANDARD.isWritable(0, 65536));
+        assertFalse(HostPortFormat.STANDARD.isWritable(0, -2));
+        assertFalse(HostPortFormat.STANDARD.isWritable(0, 0, -2));
+        assertTrue(HostPortFormat.STANDARD.isWritable(0, -1));
+        assertTrue(HostPortFormat.STANDARD.isWritable(0, 0, 65535));
+        assertFalse(HostPortFormat.STANDARD.isWritable(null));
+    }
+
+    @Test
+    void anAddressWithAScopeIsNotWritable() throws Exception {
+        Inet6Address scoped = Inet6Address.getByAddress(null, InetAddress.getByName("fe80::1").getAddress(), 3);
+        HostPort value = HostPort.of(new Host.Address(scoped), 80);
+        assertFalse(HostPortFormat.STANDARD.isWritable(value));
+        StringBuilder sink = new StringBuilder("kept");
+        assertThrows(IllegalArgumentException.class, () -> HostPortFormat.STANDARD.write(sink, value));
+        assertEquals("kept", sink.toString());
+        assertTrue(HostPortFormat.STANDARD.isWritable(HostPortFormat.STANDARD.readHostPort("[fe80::1]:80")));
     }
 
     @Test
     void aFormatThrowsWhatItsRefusalsAnswerAndItsQuietReadsCallNone() {
         RuntimeException answered = new RuntimeException();
+        List<Object> formats = new ArrayList<>();
         HostPortFormat format = HostPortFormat.builder().maxPort(1023)
                 .readRefusal(new HostPortFormat.ReadRefusal() {
                     @Override
-                    public RuntimeException syntax(CharSequence text, int from, int to,
+                    public RuntimeException syntax(CharSequence text, int from, int to, HostPortFormat format,
                             HostPortSyntaxException.Reason reason, int index) {
+                        formats.add(format);
                         return answered;
                     }
 
                     @Override
-                    public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint) {
+                    public RuntimeException constraint(CharSequence text, int from, int to, HostPortFormat format,
+                            Constraint constraint) {
+                        formats.add(format);
                         return answered;
                     }
                 })
                 .writeRefusal(new HostPortFormat.WriteRefusal() {
                     @Override
-                    public RuntimeException syntax(CharSequence text, HostPortSyntaxException.Reason reason,
-                            int index) {
+                    public RuntimeException syntax(CharSequence text, HostPortFormat format,
+                            HostPortSyntaxException.Reason reason, int index) {
+                        formats.add(format);
                         return answered;
                     }
 
                     @Override
-                    public RuntimeException constraint(CharSequence text, Constraint constraint) {
+                    public RuntimeException constraint(CharSequence text, HostPortFormat format,
+                            Constraint constraint) {
+                        formats.add(format);
                         return answered;
                     }
 
                     @Override
-                    public RuntimeException constraint(HostPort hostPort, Constraint constraint) {
+                    public RuntimeException constraint(HostPort hostPort, HostPortFormat format,
+                            Constraint constraint) {
+                        formats.add(format);
                         return answered;
                     }
 
                     @Override
-                    public RuntimeException constraint(long address, long port, Constraint constraint) {
+                    public RuntimeException constraint(long address, long port, HostPortFormat format,
+                            Constraint constraint) {
+                        formats.add(format);
                         return answered;
                     }
 
                     @Override
-                    public RuntimeException constraint(long high, long low, long port, Constraint constraint) {
+                    public RuntimeException constraint(long high, long low, long port, HostPortFormat format,
+                            Constraint constraint) {
+                        formats.add(format);
                         return answered;
                     }
                 }).build();
@@ -192,6 +232,15 @@ class HostPortFormatTest {
         assertSame(answered, assertThrows(RuntimeException.class, () -> format.readHostPort("::1")));
         assertSame(answered, assertThrows(RuntimeException.class, () -> format.write(new StringBuilder(), 0, 8080)));
         assertSame(answered, assertThrows(RuntimeException.class, () -> format.write(new StringBuilder(), "::1")));
+        assertSame(answered, assertThrows(RuntimeException.class, () -> format.write(new StringBuilder(), "a:8080")));
+        assertSame(answered, assertThrows(RuntimeException.class, () -> format.write(new StringBuilder(),
+                HostPort.of(HostNameFormat.STANDARD.readHostName("a"), 8080))));
+        assertSame(answered, assertThrows(RuntimeException.class, () -> format.write(new StringBuilder(), 0, 0,
+                8080)));
+        assertEquals(7, formats.size());
+        for (Object handed : formats) {
+            assertSame(format, handed, "each refusal is handed the format that refused");
+        }
         assertFalse(format.isValid("example.com:8080"));
         assertEquals(Optional.empty(), format.tryReadValue("example.com:8080", PARTS));
         assertEquals(Optional.empty(), format.tryReadString("::1"));

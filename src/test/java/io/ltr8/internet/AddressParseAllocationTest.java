@@ -56,26 +56,26 @@ class AddressParseAllocationTest {
     private static final Inet6AddressValue<Object> V6_VALUE = (high, low) -> Boolean.TRUE;
     private static final Inet4AddressFormat.ReadRefusal V4_REFUSAL = new Inet4AddressFormat.ReadRefusal() {
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to,
+        public RuntimeException syntax(CharSequence text, int from, int to, Inet4AddressFormat format,
                 InternetAddressSyntaxException.Reason reason, int index) {
             return HELD;
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to,
+        public RuntimeException constraint(CharSequence text, int from, int to, Inet4AddressFormat format,
                 InternetAddressConstraintException.Constraint constraint, int address) {
             return HELD;
         }
     };
     private static final Inet6AddressFormat.ReadRefusal V6_REFUSAL = new Inet6AddressFormat.ReadRefusal() {
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to,
+        public RuntimeException syntax(CharSequence text, int from, int to, Inet6AddressFormat format,
                 InternetAddressSyntaxException.Reason reason, int index) {
             return HELD;
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to,
+        public RuntimeException constraint(CharSequence text, int from, int to, Inet6AddressFormat format,
                 InternetAddressConstraintException.Constraint constraint, long high, long low) {
             return HELD;
         }
@@ -90,14 +90,14 @@ class AddressParseAllocationTest {
     private static final Inet4AddressFormat V4_VALID = Inet4AddressFormat.builder()
             .readRefusal(new Inet4AddressFormat.ReadRefusal() {
                 @Override
-                public RuntimeException syntax(CharSequence text, int from, int to,
+                public RuntimeException syntax(CharSequence text, int from, int to, Inet4AddressFormat format,
                         InternetAddressSyntaxException.Reason reason, int index) {
                     AllocationProbe.refused(reason, index);
                     return HELD;
                 }
 
                 @Override
-                public RuntimeException constraint(CharSequence text, int from, int to,
+                public RuntimeException constraint(CharSequence text, int from, int to, Inet4AddressFormat format,
                         InternetAddressConstraintException.Constraint constraint, int address) {
                     AllocationProbe.refused(constraint, -1);
                     return HELD;
@@ -106,14 +106,14 @@ class AddressParseAllocationTest {
     private static final Inet6AddressFormat V6_VALID = Inet6AddressFormat.builder()
             .readRefusal(new Inet6AddressFormat.ReadRefusal() {
                 @Override
-                public RuntimeException syntax(CharSequence text, int from, int to,
+                public RuntimeException syntax(CharSequence text, int from, int to, Inet6AddressFormat format,
                         InternetAddressSyntaxException.Reason reason, int index) {
                     AllocationProbe.refused(reason, index);
                     return HELD;
                 }
 
                 @Override
-                public RuntimeException constraint(CharSequence text, int from, int to,
+                public RuntimeException constraint(CharSequence text, int from, int to, Inet6AddressFormat format,
                         InternetAddressConstraintException.Constraint constraint, long high, long low) {
                     AllocationProbe.refused(constraint, -1);
                     return HELD;
@@ -156,26 +156,26 @@ class AddressParseAllocationTest {
     private static final CidrInet6NetworkValue<Object> NET6_VALUE = (high, low, prefixLength) -> Boolean.TRUE;
     private static final CidrInet4NetworkFormat.ReadRefusal NET4_REFUSAL = new CidrInet4NetworkFormat.ReadRefusal() {
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, CidrSyntaxException.Reason reason,
-                int index) {
+        public RuntimeException syntax(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+                CidrSyntaxException.Reason reason, int index) {
             return HELD;
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to,
+        public RuntimeException constraint(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
                 CidrConstraintException.Constraint constraint, int address, int prefixLength) {
             return HELD;
         }
     };
     private static final CidrInet6NetworkFormat.ReadRefusal NET6_REFUSAL = new CidrInet6NetworkFormat.ReadRefusal() {
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, CidrSyntaxException.Reason reason,
-                int index) {
+        public RuntimeException syntax(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
+                CidrSyntaxException.Reason reason, int index) {
             return HELD;
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to,
+        public RuntimeException constraint(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
                 CidrConstraintException.Constraint constraint, long high, long low, int prefixLength) {
             return HELD;
         }
@@ -187,14 +187,14 @@ class AddressParseAllocationTest {
     private static final CidrInet4NetworkFormat NET4_VALID = CidrInet4NetworkFormat.builder()
             .readRefusal(new CidrInet4NetworkFormat.ReadRefusal() {
                 @Override
-                public RuntimeException syntax(CharSequence text, int from, int to,
+                public RuntimeException syntax(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
                         CidrSyntaxException.Reason reason, int index) {
                     AllocationProbe.refused(reason, index);
                     return HELD;
                 }
 
                 @Override
-                public RuntimeException constraint(CharSequence text, int from, int to,
+                public RuntimeException constraint(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
                         CidrConstraintException.Constraint constraint, int address, int prefixLength) {
                     AllocationProbe.refused(constraint, -1);
                     return HELD;
@@ -203,14 +203,14 @@ class AddressParseAllocationTest {
     private static final CidrInet6NetworkFormat NET6_VALID = CidrInet6NetworkFormat.builder()
             .readRefusal(new CidrInet6NetworkFormat.ReadRefusal() {
                 @Override
-                public RuntimeException syntax(CharSequence text, int from, int to,
+                public RuntimeException syntax(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
                         CidrSyntaxException.Reason reason, int index) {
                     AllocationProbe.refused(reason, index);
                     return HELD;
                 }
 
                 @Override
-                public RuntimeException constraint(CharSequence text, int from, int to,
+                public RuntimeException constraint(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
                         CidrConstraintException.Constraint constraint, long high, long low, int prefixLength) {
                     AllocationProbe.refused(constraint, -1);
                     return HELD;
@@ -234,14 +234,14 @@ class AddressParseAllocationTest {
     private static final MacAddressFormat EUI48_FORMAT = MacAddressFormat.STANDARD;
     private static final MacAddressFormat EUI64_FORMAT = MacAddressFormat.builder().width(Width.EUI_64).build();
     private static final MacAddressValue<Object> MAC_VALUE = address -> Boolean.TRUE;
-    private static final MacAddressFormat.ReadRefusal MAC_REFUSAL = (text, from, to, bits, reason, index) -> HELD;
+    private static final MacAddressFormat.ReadRefusal MAC_REFUSAL = (text, from, to, format, reason, index) -> HELD;
     private static final byte[] MAC_BYTES = MAC_IN_BUFFER.getBytes(StandardCharsets.US_ASCII);
     private static final byte[] EUI64_BYTES = EUI64_IN_BUFFER.getBytes(StandardCharsets.US_ASCII);
     private static final MacAddressFormat MAC_BOUND = MacAddressFormat.builder().readRefusal(MAC_REFUSAL).build();
     private static final MacAddressFormat EUI64_BOUND = MacAddressFormat.builder().width(Width.EUI_64)
             .readRefusal(MAC_REFUSAL).build();
     private static final MacAddressFormat MAC_VALID = MacAddressFormat.builder()
-            .readRefusal((text, from, to, bits, reason, index) -> {
+            .readRefusal((text, from, to, format, reason, index) -> {
                 AllocationProbe.refused(reason, index);
                 return HELD;
             }).build();

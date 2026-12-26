@@ -45,11 +45,11 @@ public final class HostFormat {
         this.writeRefusal = builder.writeRefusal;
         ReadRefusal read = readRefusal;
         this.throwing = (text, from, to, reason, index) -> {
-            throw read.syntax(text, from, to, reason, index);
+            throw read.syntax(text, from, to, this, reason, index);
         };
         WriteRefusal write = writeRefusal;
         this.writing = (text, from, to, reason, index) -> {
-            throw write.syntax(text, reason, index);
+            throw write.syntax(text, this, reason, index);
         };
     }
 
@@ -91,14 +91,15 @@ public final class HostFormat {
 
     /**
      * What {@code value} makes of the host {@code [from, to)} of {@code text} names: one of its methods is called once
-     * for a text admitted, and none for one refused; what it returns or throws is the read's, null included.
+     * for a text admitted, and none for one refused; what it returns or throws is the read's, but for null, which the
+     * read refuses with a {@link NullPointerException} naming the function.
      *
      * @throws RuntimeException what the format's {@link ReadRefusal} answers, where the text is refused
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if {@code text} or {@code value} is null
      */
     public <T> T readValue(CharSequence text, int from, int to, HostValue<T> value) {
-        return HostGrammar.read(text, from, to, Formats.value(value), throwing);
+        return Formats.answered(HostGrammar.read(text, from, to, Formats.value(value), throwing), "HostValue");
     }
 
     /**
@@ -106,7 +107,7 @@ public final class HostFormat {
      * name's range counts octets.
      */
     public <T> T readValue(byte[] text, int from, int to, HostValue<T> value) {
-        return HostGrammar.read(text, from, to, Formats.value(value), throwing);
+        return Formats.answered(HostGrammar.read(text, from, to, Formats.value(value), throwing), "HostValue");
     }
 
     /** As {@link #readString(CharSequence, int, int)}, of the whole of {@code text}. */
@@ -148,10 +149,11 @@ public final class HostFormat {
 
     /**
      * What {@link #readValue(CharSequence, int, int, HostValue)} would answer, or empty where it would refuse the text;
-     * a value function's null is empty too. The refusal is not called.
+     * a value function's null is a {@link NullPointerException} naming the function, as there. The refusal is not
+     * called.
      */
     public <T> Optional<T> tryReadValue(CharSequence text, int from, int to, HostValue<T> value) {
-        return Formats.optional(HostGrammar.read(text, from, to, Formats.value(value), Formats.QUIET));
+        return Formats.optional(HostGrammar.read(text, from, to, Formats.value(value), Formats.QUIET), "HostValue");
     }
 
     public Optional<String> tryReadString(CharSequence text) {
@@ -175,6 +177,37 @@ public final class HostFormat {
     /** As {@link #isValid(CharSequence, int, int)}, of the octets {@code [from, to)} of {@code text}, as UTF-8. */
     public boolean isValid(byte[] text, int from, int to) {
         return HostGrammar.read(text, from, to, HostValues.ADMITTED, Formats.QUIET) != Formats.REFUSED;
+    }
+
+    /**
+     * Whether {@link #write(StringBuilder, Host)} would write {@code host}: true for every host but an IPv6 address
+     * with a scope, since the format has no option to refuse one; it is here so that every format of the family has the
+     * check. It never throws, and answers false for null; it calls no refusal.
+     */
+    public boolean isWritable(Host host) {
+        return switch (host) {
+            case null -> false;
+            case Host.Address(Inet6Address address) ->
+                    address.getScopeId() == 0 && address.getScopedInterface() == null;
+            default -> true;
+        };
+    }
+
+    /**
+     * Whether {@link #write(StringBuilder, int)} would write the IPv4 address of the bits {@code address}: always,
+     * since the format has no option to refuse one. It never throws, calls no refusal, and allocates nothing.
+     */
+    public boolean isWritable(int address) {
+        return true;
+    }
+
+    /**
+     * Whether {@link #write(StringBuilder, long, long)} would write the IPv6 address of the halves {@code high} and
+     * {@code low}: always, since the format has no option to refuse one. It never throws, calls no refusal, and
+     * allocates nothing.
+     */
+    public boolean isWritable(long high, long low) {
+        return true;
     }
 
     /**
@@ -239,9 +272,9 @@ public final class HostFormat {
     /**
      * What a read of a {@link HostFormat} throws in place of a host it refuses: the format is built with one, and
      * throws what it answers, so that the caller owns the refusal's type and its wording. It is given what the read
-     * was, the sequence and the range, and why it refused, and answers the exception to throw, which must not be null.
-     * It is called only where a read refuses, and never by a {@code tryRead} or {@link #isValid}. The sequence must
-     * not be retained past the call.
+     * was, the sequence and the range, the format that refused, and why it refused, and answers the exception to throw,
+     * which must not be null. It is called only where a read refuses, and never by a {@code tryRead} or
+     * {@link #isValid}. The sequence must not be retained past the call.
      */
     @FunctionalInterface
     public interface ReadRefusal {
@@ -252,7 +285,7 @@ public final class HostFormat {
          * @param reason what was wrong, as {@link HostSyntaxException#reason()} says it
          * @param index where, as {@link HostSyntaxException#index()} says it: into {@code text}
          */
-        RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index);
+        RuntimeException syntax(CharSequence text, int from, int to, HostFormat format, Reason reason, int index);
 
         /**
          * The refusal a format reads with where it is given none: a {@link HostSyntaxException}, with what it is given
@@ -265,13 +298,14 @@ public final class HostFormat {
 
     /**
      * What a write of a {@link HostFormat} throws in place of a {@code String} it refuses, which the format's read
-     * refuses: it answers the exception to throw, which must not be null, and the sink is then as it was.
+     * refuses: it is handed the text, the format that refused and why, and answers the exception to throw, which must
+     * not be null; the sink is then as it was.
      */
     @FunctionalInterface
     public interface WriteRefusal {
 
         /** The exception for {@code text}, which the read refuses for {@code reason} at {@code index} into it. */
-        RuntimeException syntax(CharSequence text, Reason reason, int index);
+        RuntimeException syntax(CharSequence text, HostFormat format, Reason reason, int index);
 
         /** The refusal a format writes with where it is given none: a {@link HostSyntaxException}. */
         static WriteRefusal throwing() {

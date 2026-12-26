@@ -4,8 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.ltr8.internet.UriTemplateConstraintException.Constraint;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -70,9 +72,10 @@ class UriTemplateFormatTest {
             }
         }
         assertEquals(4, UriTemplateFormat.STANDARD.maxLevel());
-        assertEquals(8_192, UriTemplateFormat.STANDARD.maxLength());
-        assertEquals(1, LEVEL2.minLength());
-        assertEquals(30, LEVEL2.maxLength());
+        assertEquals(8_192L, UriTemplateFormat.STANDARD.maxLength());
+        assertEquals(0L, UriTemplateFormat.STANDARD.minLength());
+        assertEquals(1L, LEVEL2.minLength());
+        assertEquals(30L, LEVEL2.maxLength());
     }
 
     /** What a read of a range from {@code offset} came to, its index counted from the range's start, no message. */
@@ -113,56 +116,79 @@ class UriTemplateFormatTest {
         assertEquals(UriTemplateSyntaxException.Reason.UNCLOSED_EXPRESSION, assertThrows(
                 UriTemplateSyntaxException.class, () -> UriTemplateFormat.STANDARD.write(sink, "{x")).reason());
         assertEquals("kept", sink.toString());
-        assertEquals(Optional.of(Constraint.MAX_LEVEL), LEVEL2.violation(level4));
-        assertEquals(Optional.empty(), UriTemplateFormat.STANDARD.violation(level4));
+        assertFalse(LEVEL2.isWritable(level4));
+        assertTrue(UriTemplateFormat.STANDARD.isWritable(level4));
+        assertTrue(LEVEL2.isWritable(UriTemplateFormat.STANDARD.readUriTemplate("{x}")));
+        assertFalse(UriTemplateFormat.builder().maxLength(3).build().isWritable(
+                UriTemplateFormat.STANDARD.readUriTemplate("{xy}")), "a longer text than the format's maximum");
+        assertFalse(LEVEL2.isWritable(null));
     }
 
     @Test
     void aFormatThrowsWhatItsRefusalsAnswerAndItsQuietReadsCallNone() {
         RuntimeException answered = new RuntimeException();
-        int[] level = new int[1];
-        UriTemplateFormat format = UriTemplateFormat.builder().maxLevel(1)
+        long[] level = new long[2];
+        List<Object> formats = new ArrayList<>();
+        UriTemplateFormat format = UriTemplateFormat.builder().maxLevel(1).maxLength(10)
                 .readRefusal(new UriTemplateFormat.ReadRefusal() {
                     @Override
-                    public RuntimeException syntax(CharSequence text, int from, int to,
+                    public RuntimeException syntax(CharSequence text, int from, int to, UriTemplateFormat format,
                             UriTemplateSyntaxException.Reason reason, int index) {
+                        formats.add(format);
                         return answered;
                     }
 
                     @Override
-                    public RuntimeException length(CharSequence text, int from, int to, Constraint constraint,
-                            int bound) {
+                    public RuntimeException length(CharSequence text, int from, int to, UriTemplateFormat format,
+                            Constraint constraint, long bound) {
+                        level[1] = bound;
+                        formats.add(format);
                         return answered;
                     }
 
                     @Override
-                    public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint,
-                            int found) {
+                    public RuntimeException constraint(CharSequence text, int from, int to, UriTemplateFormat format,
+                            Constraint constraint, long found) {
                         level[0] = found;
+                        formats.add(format);
                         return answered;
                     }
                 })
                 .writeRefusal(new UriTemplateFormat.WriteRefusal() {
                     @Override
-                    public RuntimeException syntax(CharSequence text, UriTemplateSyntaxException.Reason reason,
-                            int index) {
+                    public RuntimeException syntax(CharSequence text, UriTemplateFormat format,
+                            UriTemplateSyntaxException.Reason reason, int index) {
+                        formats.add(format);
                         return answered;
                     }
 
                     @Override
-                    public RuntimeException length(CharSequence text, Constraint constraint, int bound) {
+                    public RuntimeException length(CharSequence text, UriTemplateFormat format, Constraint constraint,
+                            long bound) {
+                        formats.add(format);
                         return answered;
                     }
 
                     @Override
-                    public RuntimeException constraint(CharSequence text, Constraint constraint, int found) {
+                    public RuntimeException constraint(CharSequence text, UriTemplateFormat format,
+                            Constraint constraint, long found) {
+                        formats.add(format);
                         return answered;
                     }
                 }).build();
         assertSame(answered, assertThrows(RuntimeException.class, () -> format.readUriTemplate("{+x}")));
-        assertEquals(2, level[0]);
+        assertEquals(2L, level[0]);
         assertSame(answered, assertThrows(RuntimeException.class, () -> format.readUriTemplate("{x")));
+        assertSame(answered, assertThrows(RuntimeException.class, () -> format.readUriTemplate("{abcdefghij}")));
+        assertEquals(10L, level[1]);
         assertSame(answered, assertThrows(RuntimeException.class, () -> format.write(new StringBuilder(), "{+x}")));
+        assertSame(answered, assertThrows(RuntimeException.class, () -> format.write(new StringBuilder(), "{x")));
+        assertSame(answered, assertThrows(RuntimeException.class, () -> format.write(new StringBuilder(),
+                "{abcdefghij}")));
+        assertEquals(6, formats.size());
+        for (Object handed : formats) {
+            assertSame(format, handed, "each refusal is handed the format that refused");
+        }
         assertFalse(format.isValid("{+x}"));
         assertEquals(Optional.empty(), format.tryReadValue("{+x}", (text, from, to, found) -> {
             throw new AssertionError("a value made of a template refused");
@@ -171,5 +197,8 @@ class UriTemplateFormatTest {
         assertThrows(IllegalArgumentException.class, () -> UriTemplateFormat.builder().maxLevel(5).build());
         assertThrows(IllegalArgumentException.class, () -> UriTemplateFormat.builder().minLength(3).maxLength(2)
                 .build());
+        assertEquals("maxLength is 4294967296, and is from 0 to 65536", assertThrows(IllegalArgumentException.class,
+                () -> UriTemplateFormat.builder().maxLength(1L << 32).build()).getMessage(),
+                "a long beyond an int is refused, not cut to one");
     }
 }

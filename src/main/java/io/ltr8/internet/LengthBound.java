@@ -21,7 +21,7 @@ final class LengthBound {
     }
 
     /** Refuses lengths that admit no text of the format, whose shortest is {@code least}, and one past the most. */
-    static void check(int minLength, int maxLength, int least, int defaultMaximum) {
+    static void check(long minLength, long maxLength, int least, int defaultMaximum) {
         if (minLength < 0) {
             throw new IllegalArgumentException("minLength is negative: " + minLength);
         }
@@ -32,6 +32,14 @@ final class LengthBound {
         if (minLength > maxLength) {
             throw new IllegalArgumentException("minLength, " + minLength + ", is greater than maxLength, " + maxLength);
         }
+    }
+
+    /**
+     * A bound as an {@code int}: itself where {@link #check} has admitted it, and otherwise the nearest {@code int},
+     * for a builder that refuses it on another ground first.
+     */
+    static int narrow(long bound) {
+        return (int) Math.max(Integer.MIN_VALUE, Math.min(Integer.MAX_VALUE, bound));
     }
 
     /** Whether {@code [from, to)} of {@code text}, a {@link CharSequence} or octets, is more than {@code max}. */

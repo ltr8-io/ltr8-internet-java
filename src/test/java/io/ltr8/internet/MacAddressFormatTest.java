@@ -136,17 +136,40 @@ class MacAddressFormatTest {
         RuntimeException read = new RuntimeException("read");
         RuntimeException write = new RuntimeException("write");
         int[] handed = new int[3];
+        Object[] formats = new Object[2];
         MacAddressFormat format = MacAddressFormat.builder().width(Width.EUI_64)
-                .readRefusal((text, from, to, bits, reason, index) -> {
-                    handed[0] = bits;
+                .readRefusal((text, from, to, refusing, reason, index) -> {
+                    handed[0] = refusing.width().bits();
                     handed[1] = from;
                     handed[2] = index;
+                    formats[0] = refusing;
                     return read;
                 })
-                .writeRefusal((text, bits, reason, index) -> write).build();
+                .writeRefusal((text, refusing, reason, index) -> {
+                    formats[1] = refusing;
+                    return write;
+                }).build();
         assertSame(read, assertThrows(RuntimeException.class, () -> format.readBytes("xx00-00-5E-00", 2, 13)));
         assertArrayEquals(new int[] {64, 2, 13}, handed);
         assertSame(write, assertThrows(RuntimeException.class, () -> format.write(new StringBuilder(), "00")));
+        assertSame(format, formats[0], "the read's refusal is handed the format, which carries the width");
+        assertSame(format, formats[1], "the write's refusal is handed the format, which carries the width");
+    }
+
+    @Test
+    void anAddressIsWritableExactlyWhereItHasTheFormatsWidth() {
+        assertTrue(MacAddressFormat.STANDARD.isWritable(new byte[6]));
+        assertFalse(MacAddressFormat.STANDARD.isWritable(new byte[8]));
+        assertTrue(EUI64.isWritable(new byte[8]));
+        assertFalse(EUI64.isWritable(new byte[6]));
+        assertFalse(MacAddressFormat.STANDARD.isWritable(null));
+        assertFalse(EUI64.isWritable(null));
+        assertTrue(MacAddressFormat.STANDARD.isWritable(0xFFFF_FFFF_FFFFL));
+        assertFalse(MacAddressFormat.STANDARD.isWritable(1L << 48));
+        assertFalse(MacAddressFormat.STANDARD.isWritable(-1L));
+        assertTrue(EUI64.isWritable(-1L));
+        assertEquals(Width.EUI_48, MacAddressFormat.STANDARD.width());
+        assertEquals(Width.EUI_64, EUI64.width());
     }
 
     @Test
@@ -168,8 +191,11 @@ class MacAddressFormatTest {
         assertEquals(0, calls[0]);
         assertEquals(0x00005E005301L, format.readValue("00-00-5e-00-53-01", counted));
         assertEquals(1, calls[0]);
-        assertEquals(Optional.empty(), format.tryReadValue("00-00-5E-00-53-01", address -> null),
-                "a value function's null is answered empty");
+        assertEquals("MacAddressValue answered null, which no read answers", assertThrows(NullPointerException.class,
+                () -> format.tryReadValue("00-00-5E-00-53-01", address -> null)).getMessage(),
+                "a value function's null is refused, as a read refuses it");
+        assertEquals("MacAddressValue answered null, which no read answers", assertThrows(NullPointerException.class,
+                () -> format.readValue("00-00-5E-00-53-01", address -> null)).getMessage());
         assertTrue(format.isValid("00-00-5E-00-53-01"));
     }
 

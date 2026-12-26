@@ -29,8 +29,8 @@ class FormatParseAllocationTest {
     private static final byte[] MAC_BYTES = MAC_IN_BUFFER.getBytes(StandardCharsets.US_ASCII);
     private static final String MAC_REFUSED = "00-00-5E-00-53-0G";
     private static final MacAddressFormat MAC_HELD = MacAddressFormat.builder()
-            .readRefusal((text, from, to, bits, reason, index) -> HELD)
-            .writeRefusal((text, bits, reason, index) -> HELD).build();
+            .readRefusal((text, from, to, format, reason, index) -> HELD)
+            .writeRefusal((text, format, reason, index) -> HELD).build();
     private static final MacAddressValue<Object> MAC_NOTHING = address -> Boolean.TRUE;
 
     private static final String V4 = "192.0.2.1";
@@ -43,13 +43,13 @@ class FormatParseAllocationTest {
     private static final Inet4AddressFormat V4_HELD = Inet4AddressFormat.builder()
             .within(List.of(CidrInet4Network.parse("192.0.2.0/24"))).readRefusal(new Inet4AddressFormat.ReadRefusal() {
                 @Override
-                public RuntimeException syntax(CharSequence text, int from, int to,
+                public RuntimeException syntax(CharSequence text, int from, int to, Inet4AddressFormat format,
                         InternetAddressSyntaxException.Reason reason, int index) {
                     return HELD;
                 }
 
                 @Override
-                public RuntimeException constraint(CharSequence text, int from, int to,
+                public RuntimeException constraint(CharSequence text, int from, int to, Inet4AddressFormat format,
                         InternetAddressConstraintException.Constraint constraint, int address) {
                     return HELD;
                 }
@@ -395,6 +395,49 @@ class FormatParseAllocationTest {
                 .writeRefusal(HeldWriteRefusals.template(HELD)).build();
         ledger.none("template", refused(() -> levelOne.write(ROOM, A_TEMPLATE)));
         ledger.none("MAC address's String", refused(() -> MAC_HELD.write(ROOM, MAC_REFUSED)));
+    }
+
+    /**
+     * A check of whether a write would succeed allocates nothing where the write's own judging allocates nothing: of
+     * parts, of a host name, and of a value that is its text. Of a JDK address, and of a network, it copies the octets,
+     * as the write does, and no more.
+     */
+    @Test
+    void isWritable() {
+        AllocationProbe.Ledger ledger = new AllocationProbe.Ledger("isWritable");
+        ledger.none("MAC address's number", () -> sink = MacAddressFormat.STANDARD.isWritable(0x00005E005301L));
+        ledger.none("MAC address's number, too wide", () -> sink = MacAddressFormat.STANDARD.isWritable(-1L));
+        byte[] six = {0, 0, 0x5E, 0, 0x53, 1};
+        ledger.none("MAC address's octets", () -> sink = MacAddressFormat.STANDARD.isWritable(six));
+        ledger.none("IPv4 bits", () -> sink = V4_FORMAT.isWritable(0xC0000201));
+        ledger.none("IPv4 bits refused", () -> sink = V4_FORMAT.isWritable(0xC6336401));
+        ledger.atMost("IPv4 address: its octets, which the JDK copies", () -> sink = V4_FORMAT.isWritable(V4_ADDRESS),
+                24);
+        ledger.none("IPv6 halves", () -> sink = V6_FORMAT.isWritable(0x20010DB800000000L, 1L));
+        ledger.none("IPv6 halves refused", () -> sink = V6_FORMAT.isWritable(0x20010DB900000000L, 1L));
+        ledger.atMost("IPv6 address: its octets, which the JDK copies", () -> sink = V6_FORMAT.isWritable(V6_ADDRESS),
+                32);
+        ledger.none("IPv4 network's parts", () -> sink = CIDR4_FORMAT.isWritable(0x0A000000, 8));
+        ledger.none("IPv4 network's parts refused", () -> sink = CIDR4_FORMAT.isWritable(0x0A000000, 33));
+        CidrInet4Network network4 = CidrInet4Network.parse(CIDR4);
+        ledger.atMost("IPv4 network: its prefix's octets, which it copies",
+                () -> sink = CIDR4_FORMAT.isWritable(network4), 24);
+        ledger.none("IPv6 network's parts", () -> sink = CIDR6_FORMAT.isWritable(0x20010DB800000000L, 0L, 32));
+        CidrInet6Network network6 = CidrInet6Network.parse(CIDR6);
+        ledger.atMost("IPv6 network: its prefix's octets, which it copies",
+                () -> sink = CIDR6_FORMAT.isWritable(network6), 32);
+        ledger.none("host name", () -> sink = NAME_FORMAT.isWritable(LDH));
+        ledger.none("host of a name", () -> sink = HostFormat.STANDARD.isWritable(HOST_NAME));
+        ledger.none("host of an IPv6 address", () -> sink = HostFormat.STANDARD.isWritable(HOST_IPV6));
+        ledger.none("host's IPv4 bits", () -> sink = HostFormat.STANDARD.isWritable(0xC0000201));
+        ledger.none("host's IPv6 halves", () -> sink = HostFormat.STANDARD.isWritable(1L, 2L));
+        ledger.none("host and port", () -> sink = HOST_PORT_FORMAT.isWritable(NAME_PORT));
+        ledger.none("host and port's parts", () -> sink = HOST_PORT_FORMAT.isWritable(0x0A000001, 8080));
+        ledger.none("host and port's IPv6 parts", () -> sink = HOST_PORT_FORMAT.isWritable(1L, 2L, 8080));
+        ledger.none("mailbox", () -> sink = MAILBOX_FORMAT.isWritable(A_MAILBOX));
+        ledger.none("reference", () -> sink = REFERENCE_FORMAT.isWritable(A_REFERENCE));
+        ledger.none("template", () -> sink = TEMPLATE_FORMAT.isWritable(A_TEMPLATE));
+        ledger.none("null", () -> sink = TEMPLATE_FORMAT.isWritable(null));
     }
 
     private static InetAddress inet(byte[] octets) {

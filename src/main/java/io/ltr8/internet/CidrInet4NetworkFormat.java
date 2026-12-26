@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.OptionalLong;
 
 /**
  * Reads an IPv4 network and writes it, under one set of options: from {@link #builder()}. Immutable, and as safe to
@@ -40,6 +41,10 @@ public final class CidrInet4NetworkFormat {
     private final CidrNetworkParser<CidrInet4Network, CidrInet4Network> parser;
     private final Networks within;
     private final Networks excluding;
+    private final OptionalLong minPrefix;
+    private final OptionalLong maxPrefix;
+    private final Optional<List<CidrInet4Network>> withinGiven;
+    private final Optional<List<CidrInet4Network>> excludingGiven;
     private final ReadRefusal readRefusal;
     private final WriteRefusal writeRefusal;
     /** {@link #readRefusal} as the read behind every form calls it, made once so that a read captures nothing. */
@@ -49,13 +54,19 @@ public final class CidrInet4NetworkFormat {
 
     private CidrInet4NetworkFormat(Builder builder) {
         CidrNetworkParser.Builder<CidrInet4Network, CidrInet4Network> options = CidrInet4Network.parser()
-                .excluding(builder.excluding);
-        builder.minPrefix.ifPresent(options::minPrefix);
-        builder.maxPrefix.ifPresent(options::maxPrefix);
+                .excluding(builder.excluding != null ? builder.excluding : List.of());
+        CidrNetworkParser.checkPrefixBound(AddressFamily.IPV4, "minPrefix", builder.minPrefix);
+        CidrNetworkParser.checkPrefixBound(AddressFamily.IPV4, "maxPrefix", builder.maxPrefix);
+        builder.minPrefix.ifPresent(bound -> options.minPrefix((int) bound));
+        builder.maxPrefix.ifPresent(bound -> options.maxPrefix((int) bound));
         if (builder.within != null) {
             options.within(builder.within);
         }
         this.parser = options.build();
+        this.minPrefix = builder.minPrefix;
+        this.maxPrefix = builder.maxPrefix;
+        this.withinGiven = Optional.ofNullable(builder.within);
+        this.excludingGiven = Optional.ofNullable(builder.excluding);
         this.within = new Networks(AddressFamily.IPV4, parser.within());
         this.excluding = new Networks(AddressFamily.IPV4, parser.excluding());
         this.readRefusal = builder.readRefusal;
@@ -64,26 +75,26 @@ public final class CidrInet4NetworkFormat {
         this.throwing = new CidrInet4NetworkRefusal<>() {
             @Override
             public Object syntax(CharSequence text, int from, int to, Reason reason, int index) {
-                throw read.syntax(text, from, to, reason, index);
+                throw read.syntax(text, from, to, CidrInet4NetworkFormat.this, reason, index);
             }
 
             @Override
             public Object constraint(CharSequence text, int from, int to, Constraint constraint, int address,
                     int prefixLength) {
-                throw read.constraint(text, from, to, constraint, address, prefixLength);
+                throw read.constraint(text, from, to, CidrInet4NetworkFormat.this, constraint, address, prefixLength);
             }
         };
         WriteRefusal write = writeRefusal;
         this.writing = new CidrInet4NetworkRefusal<>() {
             @Override
             public Object syntax(CharSequence text, int from, int to, Reason reason, int index) {
-                throw write.syntax(text, reason, index);
+                throw write.syntax(text, CidrInet4NetworkFormat.this, reason, index);
             }
 
             @Override
             public Object constraint(CharSequence text, int from, int to, Constraint constraint, int address,
                     int prefixLength) {
-                throw write.constraint(text, constraint);
+                throw write.constraint(text, CidrInet4NetworkFormat.this, constraint);
             }
         };
     }
@@ -93,21 +104,24 @@ public final class CidrInet4NetworkFormat {
         return new Builder();
     }
 
-    public OptionalInt minPrefix() {
-        return parser.minPrefix();
+    /** The shortest prefix length admitted, as given; empty where it was not given. */
+    public OptionalLong minPrefix() {
+        return minPrefix;
     }
 
-    public OptionalInt maxPrefix() {
-        return parser.maxPrefix();
+    /** The longest prefix length admitted, as given; empty where it was not given. */
+    public OptionalLong maxPrefix() {
+        return maxPrefix;
     }
 
-    /** The networks given for {@code within}; empty where it is unset, no format holding an empty list. */
-    public List<CidrInet4Network> within() {
-        return parser.within();
+    /** The networks given for {@code within}, as given; empty where it was not given. */
+    public Optional<List<CidrInet4Network>> within() {
+        return withinGiven;
     }
 
-    public List<CidrInet4Network> excluding() {
-        return parser.excluding();
+    /** The networks given for {@code excluding}, as given; empty where it was not given, which excludes none. */
+    public Optional<List<CidrInet4Network>> excluding() {
+        return excludingGiven;
     }
 
     /** As {@link #readCidrInet4Network(CharSequence, int, int)}, of the whole of {@code text}. */
@@ -144,20 +158,20 @@ public final class CidrInet4NetworkFormat {
     /**
      * What {@code value} makes of the address's bits and the prefix length of the network {@code [from, to)} of
      * {@code text} names, if the options admit it. The options are judged before {@code value} is called, so it is
-     * called once for a text admitted and never for one refused; what it returns or throws is the read's, null
-     * included.
+     * called once for a text admitted and never for one refused; what it returns or throws is the read's, but for null,
+     * which the read refuses with a {@link NullPointerException} naming the function.
      *
      * @throws RuntimeException what the format's {@link ReadRefusal} answers, where the text is refused
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if {@code text} or {@code value} is null
      */
     public <T> T readValue(CharSequence text, int from, int to, CidrInet4NetworkValue<T> value) {
-        return parser.read(text, from, to, Formats.value(value), throwing);
+        return Formats.answered(parser.read(text, from, to, Formats.value(value), throwing), "CidrInet4NetworkValue");
     }
 
     /** As {@link #readValue(CharSequence, int, int, CidrInet4NetworkValue)}, of the octets {@code [from, to)}. */
     public <T> T readValue(byte[] text, int from, int to, CidrInet4NetworkValue<T> value) {
-        return parser.read(text, from, to, Formats.value(value), throwing);
+        return Formats.answered(parser.read(text, from, to, Formats.value(value), throwing), "CidrInet4NetworkValue");
     }
 
     /** As {@link #readString(CharSequence, int, int)}, of the whole of {@code text}. */
@@ -199,10 +213,12 @@ public final class CidrInet4NetworkFormat {
 
     /**
      * What {@link #readValue(CharSequence, int, int, CidrInet4NetworkValue)} would answer, or empty where it would
-     * refuse the text; a value function's null is empty too. The refusal is not called.
+     * refuse the text; a value function's null is a {@link NullPointerException} naming the function, as there. The
+     * refusal is not called.
      */
     public <T> Optional<T> tryReadValue(CharSequence text, int from, int to, CidrInet4NetworkValue<T> value) {
-        return Formats.optional(parser.read(text, from, to, Formats.value(value), Formats.QUIET));
+        return Formats.optional(parser.read(text, from, to, Formats.value(value), Formats.QUIET),
+                "CidrInet4NetworkValue");
     }
 
     public Optional<String> tryReadString(CharSequence text) {
@@ -228,20 +244,22 @@ public final class CidrInet4NetworkFormat {
         return parser.read(text, from, to, ADMITTED, Formats.QUIET) != Formats.REFUSED;
     }
 
-    /** The first option {@code network} breaks, or empty where every one admits it, and so where it is written. */
-    public Optional<Constraint> violation(CidrInet4Network network) {
-        return violation(bits(Objects.requireNonNull(network, "network")), network.prefixLength());
+    /**
+     * Whether {@link #write(StringBuilder, CidrInet4Network)} would write {@code network}: true exactly where every
+     * option admits it. It never throws, and answers false for null; it calls neither refusal.
+     */
+    public boolean isWritable(CidrInet4Network network) {
+        return network != null && judge(bits(network), network.prefixLength()) == null;
     }
 
     /**
-     * The first option the network of the bits {@code address} and of {@code prefixLength} breaks, as
-     * {@link CidrInet4NetworkValue#of} is handed them.
-     *
-     * @throws IllegalArgumentException if {@code prefixLength} is outside 0 to 32
+     * Whether {@link #write(StringBuilder, int, int)} would write the network of the bits {@code address} and of
+     * {@code prefixLength}, as {@link CidrInet4NetworkValue#of} is handed them: true exactly where the prefix length is
+     * 0 to 32 and every option admits the network. It never throws, calls neither refusal, and allocates nothing.
      */
-    public Optional<Constraint> violation(int address, int prefixLength) {
-        checkPrefixLength(prefixLength);
-        return Optional.ofNullable(judge(address, prefixLength));
+    public boolean isWritable(int address, int prefixLength) {
+        return prefixLength >= 0 && prefixLength <= CidrInet4Network.FAMILY_BITS
+                && judge(address, prefixLength) == null;
     }
 
     /**
@@ -257,7 +275,7 @@ public final class CidrInet4NetworkFormat {
         int address = bits(Objects.requireNonNull(network, "network"));
         Constraint broken = judge(address, network.prefixLength());
         if (broken != null) {
-            throw writeRefusal.constraint(network, broken);
+            throw writeRefusal.constraint(network, this, broken);
         }
         InternetAddress.writePrefixLength(network.prefixLength(), sink, InternetAddress.writeIpv4(address,
                 (Object) sink, 0));
@@ -312,7 +330,7 @@ public final class CidrInet4NetworkFormat {
         checkPrefixLength(prefixLength);
         Constraint broken = judge(address, prefixLength);
         if (broken != null) {
-            throw writeRefusal.constraint((long) address, prefixLength, broken);
+            throw writeRefusal.constraint((long) address, prefixLength, this, broken);
         }
     }
 
@@ -349,9 +367,10 @@ public final class CidrInet4NetworkFormat {
     /**
      * What a read of a {@link CidrInet4NetworkFormat} throws in place of a network it refuses: the format is built with
      * one, and throws what it answers, so that the caller owns the refusal's type and its wording. Each method is given
-     * what the read was, the sequence and the range, and why it refused, and answers the exception to throw, which must
-     * not be null. It is called only where a read refuses, and never by a {@code tryRead} or {@link #isValid}. The
-     * sequence must not be retained past the call. No method has a default, so that a refusal answers each kind itself.
+     * what the read was, the sequence and the range, the format that refused, and why it refused, and answers the
+     * exception to throw, which must not be null. It is called only where a read refuses, and never by a
+     * {@code tryRead} or {@link #isValid}. The sequence must not be retained past the call. No method has a default, so
+     * that a refusal answers each kind itself.
      */
     public interface ReadRefusal {
 
@@ -361,13 +380,15 @@ public final class CidrInet4NetworkFormat {
          * @param reason what was wrong, as {@link CidrSyntaxException#reason()} says it
          * @param index where, as {@link CidrSyntaxException#index()} says it: into {@code text}
          */
-        RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index);
+        RuntimeException syntax(CharSequence text, int from, int to, CidrInet4NetworkFormat format, Reason reason,
+                int index);
 
         /**
          * The exception for {@code [from, to)} of {@code text}, the network of the bits {@code address} and of
          * {@code prefixLength}, which breaks {@code constraint}, the first in judging order it breaks.
          */
-        RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, int address,
+        RuntimeException constraint(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+                Constraint constraint, int address,
                 int prefixLength);
 
         /**
@@ -393,19 +414,20 @@ public final class CidrInet4NetworkFormat {
          * The exception for {@code text}, a {@code String} written, which the format's read refuses for
          * {@code reason} at {@code index}, an index into {@code text}.
          */
-        RuntimeException syntax(CharSequence text, Reason reason, int index);
+        RuntimeException syntax(CharSequence text, CidrInet4NetworkFormat format, Reason reason, int index);
 
         /** The exception for {@code network}, a write of a network, which breaks {@code constraint}. */
-        RuntimeException constraint(CidrInet4Network network, Constraint constraint);
+        RuntimeException constraint(CidrInet4Network network, CidrInet4NetworkFormat format, Constraint constraint);
 
         /**
          * The exception for the network of the bits {@code address} and of {@code prefixLength}, a write of its parts
          * or into octets, which breaks {@code constraint}; each is an {@code int}'s, widened.
          */
-        RuntimeException constraint(long address, long prefixLength, Constraint constraint);
+        RuntimeException constraint(long address, long prefixLength, CidrInet4NetworkFormat format,
+                Constraint constraint);
 
         /** The exception for {@code text}, a {@code String} written that names a network, which breaks the constraint. */
-        RuntimeException constraint(CharSequence text, Constraint constraint);
+        RuntimeException constraint(CharSequence text, CidrInet4NetworkFormat format, Constraint constraint);
 
         /**
          * The refusal a format writes with where it is given none: a {@link CidrSyntaxException} or a
@@ -423,26 +445,27 @@ public final class CidrInet4NetworkFormat {
      */
     public static final class Builder {
 
-        private OptionalInt minPrefix = OptionalInt.empty();
-        private OptionalInt maxPrefix = OptionalInt.empty();
+        private OptionalLong minPrefix = OptionalLong.empty();
+        private OptionalLong maxPrefix = OptionalLong.empty();
         /** Null where unset. */
         private List<CidrInet4Network> within;
-        private List<CidrInet4Network> excluding = List.of();
+        /** Null where unset. */
+        private List<CidrInet4Network> excluding;
         private ReadRefusal readRefusal = ReadRefusal.throwing();
         private WriteRefusal writeRefusal = WriteRefusal.throwing();
 
         private Builder() {
         }
 
-        /** The shortest prefix length admitted. */
-        public Builder minPrefix(int prefixLength) {
-            minPrefix = OptionalInt.of(prefixLength);
+        /** The shortest prefix length admitted, in bits. */
+        public Builder minPrefix(long prefixLength) {
+            minPrefix = OptionalLong.of(prefixLength);
             return this;
         }
 
-        /** The longest prefix length admitted. */
-        public Builder maxPrefix(int prefixLength) {
-            maxPrefix = OptionalInt.of(prefixLength);
+        /** The longest prefix length admitted, in bits. */
+        public Builder maxPrefix(long prefixLength) {
+            maxPrefix = OptionalLong.of(prefixLength);
             return this;
         }
 

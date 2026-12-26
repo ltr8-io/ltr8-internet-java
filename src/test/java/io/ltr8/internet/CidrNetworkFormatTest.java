@@ -4,12 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.ltr8.internet.CidrConstraintException.Constraint;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.OptionalInt;
+import java.util.OptionalLong;
 import java.util.SplittableRandom;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
@@ -128,9 +130,14 @@ class CidrNetworkFormatTest {
                         assertEquals(network, format.readCidrInet6Network(text), text));
             }
         }
-        assertEquals(OptionalInt.of(8), FOUR.minPrefix());
-        assertEquals(OptionalInt.of(64), SIX.maxPrefix());
-        assertEquals(OptionalInt.empty(), CidrInet6NetworkFormat.STANDARD.minPrefix());
+        assertEquals(OptionalLong.of(8), FOUR.minPrefix());
+        assertEquals(OptionalLong.of(64), SIX.maxPrefix());
+        assertEquals(OptionalLong.empty(), CidrInet6NetworkFormat.STANDARD.minPrefix());
+        assertEquals(OptionalLong.empty(), CidrInet4NetworkFormat.STANDARD.maxPrefix());
+        assertEquals(Optional.of(List.of(CidrInet4Network.parse("10.0.0.0/8"))), FOUR.within());
+        assertEquals(Optional.of(List.of(CidrInet6Network.parse("2001:db8:1::/48"))), SIX.excluding());
+        assertEquals(Optional.empty(), CidrInet4NetworkFormat.STANDARD.within());
+        assertEquals(Optional.empty(), CidrInet6NetworkFormat.STANDARD.excluding());
     }
 
     /**
@@ -173,51 +180,71 @@ class CidrNetworkFormatTest {
                 () -> SIX.write(new byte[60], 0, 0x20010DB900000000L, 0, 32)).constraint());
         assertThrows(IllegalArgumentException.class, () -> CidrInet4NetworkFormat.STANDARD.write(sink, 0, 33));
         assertThrows(IllegalArgumentException.class, () -> CidrInet6NetworkFormat.STANDARD.write(sink, 0, 0, -1));
-        assertThrows(IllegalArgumentException.class, () -> CidrInet6NetworkFormat.STANDARD.violation(0, 0, 129));
         assertEquals("kept", sink.toString());
-        assertEquals(Optional.of(Constraint.ZERO_HOST_BITS), CidrInet4NetworkFormat.STANDARD.violation(1, 31));
-        assertEquals(Optional.empty(), FOUR.violation(CidrInet4Network.parse("10.2.0.0/16")));
-        assertEquals(Optional.of(Constraint.WITHIN), SIX.violation(CidrInet6Network.parse("2001:db9::/32")));
+        assertFalse(CidrInet6NetworkFormat.STANDARD.isWritable(0, 0, 129));
+        assertFalse(CidrInet6NetworkFormat.STANDARD.isWritable(0, 0, -1));
+        assertFalse(CidrInet4NetworkFormat.STANDARD.isWritable(0, 33));
+        assertFalse(CidrInet4NetworkFormat.STANDARD.isWritable(0, -1));
+        assertTrue(CidrInet6NetworkFormat.STANDARD.isWritable(0, 0, 128));
+        assertTrue(CidrInet4NetworkFormat.STANDARD.isWritable(0, 32));
+        assertFalse(CidrInet4NetworkFormat.STANDARD.isWritable(1, 31), "host bits set");
+        assertTrue(FOUR.isWritable(CidrInet4Network.parse("10.2.0.0/16")));
+        assertFalse(FOUR.isWritable(0x0A000000, 31));
+        assertFalse(SIX.isWritable(CidrInet6Network.parse("2001:db9::/32")));
+        assertTrue(SIX.isWritable(0x20010DB800020000L, 0, 48));
+        assertFalse(SIX.isWritable(0x20010DB800010000L, 0, 48));
+        assertFalse(FOUR.isWritable(null));
+        assertFalse(SIX.isWritable(null));
     }
 
     @Test
     void aFormatThrowsWhatItsRefusalsAnswerAndItsQuietReadsCallNone() {
         RuntimeException answered = new RuntimeException();
         int[] handed = new int[2];
+        List<Object> formats = new ArrayList<>();
         CidrInet4NetworkFormat format = CidrInet4NetworkFormat.builder().maxPrefix(24)
                 .readRefusal(new CidrInet4NetworkFormat.ReadRefusal() {
                     @Override
-                    public RuntimeException syntax(CharSequence text, int from, int to,
+                    public RuntimeException syntax(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
                             CidrSyntaxException.Reason reason, int index) {
                         throw new AssertionError("refused as syntax");
                     }
 
                     @Override
-                    public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint,
-                            int address, int prefixLength) {
+                    public RuntimeException constraint(CharSequence text, int from, int to,
+                            CidrInet4NetworkFormat format, Constraint constraint, int address, int prefixLength) {
                         handed[0] = address;
                         handed[1] = prefixLength;
+                        formats.add(format);
                         return answered;
                     }
                 })
                 .writeRefusal(new CidrInet4NetworkFormat.WriteRefusal() {
                     @Override
-                    public RuntimeException syntax(CharSequence text, CidrSyntaxException.Reason reason, int index) {
+                    public RuntimeException syntax(CharSequence text, CidrInet4NetworkFormat format,
+                            CidrSyntaxException.Reason reason, int index) {
+                        formats.add(format);
                         return answered;
                     }
 
                     @Override
-                    public RuntimeException constraint(CidrInet4Network network, Constraint constraint) {
+                    public RuntimeException constraint(CidrInet4Network network, CidrInet4NetworkFormat format,
+                            Constraint constraint) {
+                        formats.add(format);
                         return answered;
                     }
 
                     @Override
-                    public RuntimeException constraint(long address, long prefixLength, Constraint constraint) {
+                    public RuntimeException constraint(long address, long prefixLength, CidrInet4NetworkFormat format,
+                            Constraint constraint) {
+                        formats.add(format);
                         return answered;
                     }
 
                     @Override
-                    public RuntimeException constraint(CharSequence text, Constraint constraint) {
+                    public RuntimeException constraint(CharSequence text, CidrInet4NetworkFormat format,
+                            Constraint constraint) {
+                        formats.add(format);
                         return answered;
                     }
                 }).build();
@@ -226,6 +253,14 @@ class CidrNetworkFormatTest {
         assertEquals(25, handed[1]);
         assertSame(answered, assertThrows(RuntimeException.class, () -> format.write(new StringBuilder(), 0, 25)));
         assertSame(answered, assertThrows(RuntimeException.class, () -> format.write(new StringBuilder(), "x")));
+        assertSame(answered, assertThrows(RuntimeException.class, () -> format.write(new StringBuilder(),
+                "10.0.0.0/25")));
+        assertSame(answered, assertThrows(RuntimeException.class, () -> format.write(new StringBuilder(),
+                CidrInet4Network.parse("10.0.0.0/25"))));
+        assertEquals(5, formats.size());
+        for (Object handedFormat : formats) {
+            assertSame(format, handedFormat, "each refusal is handed the format that refused");
+        }
         assertFalse(format.isValid("10.0.0.0/25"));
         assertFalse(format.isValid("10.0.0.0/2x"));
         assertEquals(Optional.empty(), format.tryReadValue("10.0.0.0/25", (address, prefixLength) -> {
@@ -236,9 +271,15 @@ class CidrNetworkFormatTest {
 
     @Test
     void theBuilderRefusesIncoherentOptions() {
-        assertThrows(IllegalArgumentException.class, () -> CidrInet4NetworkFormat.builder().minPrefix(33).build());
+        assertEquals("minPrefix 33 is outside 0-32, the prefix lengths of an IPv4 network", assertThrows(
+                IllegalArgumentException.class, () -> CidrInet4NetworkFormat.builder().minPrefix(33).build())
+                .getMessage());
+        assertEquals("maxPrefix 4294967424 is outside 0-128, the prefix lengths of an IPv6 network", assertThrows(
+                IllegalArgumentException.class, () -> CidrInet6NetworkFormat.builder().maxPrefix(0x1_0000_0080L)
+                        .build()).getMessage(), "a long beyond an int is refused, not cut to one");
         assertThrows(IllegalArgumentException.class, () -> CidrInet6NetworkFormat.builder().minPrefix(64)
                 .maxPrefix(32).build());
-        assertThrows(IllegalArgumentException.class, () -> CidrInet6NetworkFormat.builder().within(List.of()).build());
+        assertEquals("within is empty, so the format would admit nothing", assertThrows(IllegalArgumentException.class,
+                () -> CidrInet6NetworkFormat.builder().within(List.of()).build()).getMessage());
     }
 }

@@ -4,9 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.ltr8.internet.IriConstraintException.Constraint;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.SplittableRandom;
@@ -87,9 +89,14 @@ class IriFormatTest {
             }
         }
         assertEquals(Iri.Grammar.IRI, IriFormat.STANDARD.grammar());
-        assertEquals(8_192, IriFormat.STANDARD.maxLength());
-        assertEquals(List.of("https", "mailto"), NARROW.schemes());
-        assertEquals(2, NARROW.minLength());
+        assertEquals(8_192L, IriFormat.STANDARD.maxLength());
+        assertEquals(40L, NARROW.maxLength());
+        assertEquals(Optional.of(List.of("https", "mailto")), NARROW.schemes());
+        assertEquals(Optional.empty(), IriFormat.STANDARD.schemes());
+        assertEquals(2L, NARROW.minLength());
+        assertEquals(0L, IriFormat.STANDARD.minLength());
+        assertEquals(true, IriFormat.STANDARD.allowRelative());
+        assertEquals(true, IriFormat.STANDARD.allowFragment());
         assertEquals(false, NARROW.allowRelative());
         assertEquals(false, NARROW.allowFragment());
     }
@@ -137,55 +144,80 @@ class IriFormatTest {
         assertEquals(Constraint.MAX_LENGTH, assertThrows(IriConstraintException.class,
                 () -> NARROW.write(sink, "https://x/" + "a".repeat(40))).constraint());
         assertEquals("kept", sink.toString());
-        assertEquals(Optional.of(Constraint.SCHEMES), NARROW.violation(URI.readIri("ftp://x")));
-        assertEquals(Optional.empty(), NARROW.violation(URI.readIri("HTTPS://x")), "a scheme is folded");
+        assertFalse(NARROW.isWritable(URI.readIri("ftp://x")));
+        assertTrue(NARROW.isWritable(URI.readIri("HTTPS://x")), "a scheme is folded");
+        assertFalse(URI.isWritable(international), "a reference read under another grammar");
+        assertTrue(IriFormat.STANDARD.isWritable(international));
+        assertFalse(NARROW.isWritable(URI.readIri("https://x/" + "a".repeat(40))), "a longer text");
+        assertFalse(NARROW.isWritable(null));
     }
 
     @Test
     void aFormatThrowsWhatItsRefusalsAnswerAndItsQuietReadsCallNone() {
         RuntimeException answered = new RuntimeException();
         int[] schemeEnd = {-2};
-        IriFormat format = IriFormat.builder().allowRelative(false)
+        long[] bound = {-2};
+        List<Object> formats = new ArrayList<>();
+        IriFormat format = IriFormat.builder().allowRelative(false).maxLength(20)
                 .readRefusal(new IriFormat.ReadRefusal() {
                     @Override
-                    public RuntimeException syntax(CharSequence text, int from, int to,
+                    public RuntimeException syntax(CharSequence text, int from, int to, IriFormat format,
                             IriSyntaxException.Reason reason, int index) {
+                        formats.add(format);
                         return answered;
                     }
 
                     @Override
-                    public RuntimeException length(CharSequence text, int from, int to, Constraint constraint,
-                            int bound) {
+                    public RuntimeException length(CharSequence text, int from, int to, IriFormat format,
+                            Constraint constraint, long figure) {
+                        bound[0] = figure;
+                        formats.add(format);
                         return answered;
                     }
 
                     @Override
-                    public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint,
-                            int end) {
+                    public RuntimeException constraint(CharSequence text, int from, int to, IriFormat format,
+                            Constraint constraint, int end) {
                         schemeEnd[0] = end;
+                        formats.add(format);
                         return answered;
                     }
                 })
                 .writeRefusal(new IriFormat.WriteRefusal() {
                     @Override
-                    public RuntimeException syntax(CharSequence text, IriSyntaxException.Reason reason, int index) {
+                    public RuntimeException syntax(CharSequence text, IriFormat format,
+                            IriSyntaxException.Reason reason, int index) {
+                        formats.add(format);
                         return answered;
                     }
 
                     @Override
-                    public RuntimeException length(CharSequence text, Constraint constraint, int bound) {
+                    public RuntimeException length(CharSequence text, IriFormat format, Constraint constraint,
+                            long figure) {
+                        formats.add(format);
                         return answered;
                     }
 
                     @Override
-                    public RuntimeException constraint(CharSequence text, Constraint constraint, int end) {
+                    public RuntimeException constraint(CharSequence text, IriFormat format, Constraint constraint,
+                            int end) {
+                        formats.add(format);
                         return answered;
                     }
                 }).build();
         assertSame(answered, assertThrows(RuntimeException.class, () -> format.readIri("/a")));
         assertEquals(-1, schemeEnd[0]);
         assertSame(answered, assertThrows(RuntimeException.class, () -> format.readIri("a b")));
+        assertSame(answered, assertThrows(RuntimeException.class, () -> format.readIri("a:" + "b".repeat(20))));
+        assertEquals(20L, bound[0]);
         assertSame(answered, assertThrows(RuntimeException.class, () -> format.write(new StringBuilder(), "/a")));
+        assertSame(answered, assertThrows(RuntimeException.class, () -> format.write(new StringBuilder(), "a b")));
+        assertSame(answered, assertThrows(RuntimeException.class, () -> format.write(new StringBuilder(),
+                "a:" + "b".repeat(20))));
+        assertEquals(6, formats.size());
+        for (Object handed : formats) {
+            assertSame(format, handed, "each refusal is handed the format that refused");
+        }
         assertFalse(format.isValid("/a"));
         assertEquals(Optional.empty(), format.tryReadValue("/a", (text, from, to, se, ue, hf, ht, kind, pa, pf, qa,
                 fa) -> {
@@ -194,5 +226,8 @@ class IriFormatTest {
         assertEquals(Optional.of("a:"), format.tryReadString("a:"));
         assertThrows(IllegalArgumentException.class, () -> IriFormat.builder().schemes(List.of()).build());
         assertThrows(IllegalArgumentException.class, () -> IriFormat.builder().maxLength(65_537).build());
+        assertEquals("minLength is negative: -4294967296", assertThrows(IllegalArgumentException.class,
+                () -> IriFormat.builder().minLength(-(1L << 32)).build()).getMessage(),
+                "a long beyond an int is refused, not cut to one");
     }
 }

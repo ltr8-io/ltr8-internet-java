@@ -51,24 +51,24 @@ public final class HostNameFormat {
         this.throwing = new HostNameRefusal<>() {
             @Override
             public Object syntax(CharSequence text, int from, int to, Reason reason, int index) {
-                throw read.syntax(text, from, to, reason, index);
+                throw read.syntax(text, from, to, HostNameFormat.this, reason, index);
             }
 
             @Override
             public Object constraint(CharSequence text, int from, int to, Constraint constraint) {
-                throw read.constraint(text, from, to, constraint);
+                throw read.constraint(text, from, to, HostNameFormat.this, constraint);
             }
         };
         WriteRefusal write = writeRefusal;
         this.writing = new HostNameRefusal<>() {
             @Override
             public Object syntax(CharSequence text, int from, int to, Reason reason, int index) {
-                throw write.syntax(text, reason, index);
+                throw write.syntax(text, HostNameFormat.this, reason, index);
             }
 
             @Override
             public Object constraint(CharSequence text, int from, int to, Constraint constraint) {
-                throw write.constraint(text, constraint);
+                throw write.constraint(text, HostNameFormat.this, constraint);
             }
         };
     }
@@ -117,15 +117,16 @@ public final class HostNameFormat {
 
     /**
      * What {@code value} makes of the range and kind of the host name {@code [from, to)} of {@code text} spells, if the
-     * options admit it. The options are judged before {@code value} is called, so it is called once for a text
-     * admitted and never for one refused; what it returns or throws is the read's, null included.
+     * options admit it. The options are judged before {@code value} is called, so it is called once for a text admitted
+     * and never for one refused; what it returns or throws is the read's, but for null, which the read refuses with a
+     * {@link NullPointerException} naming the function.
      *
      * @throws RuntimeException what the format's {@link ReadRefusal} answers, where the text is refused
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if {@code text} or {@code value} is null
      */
     public <T> T readValue(CharSequence text, int from, int to, HostNameValue<T> value) {
-        return parser.read(text, from, to, Formats.value(value), throwing);
+        return Formats.answered(parser.read(text, from, to, Formats.value(value), throwing), "HostNameValue");
     }
 
     /**
@@ -133,7 +134,7 @@ public final class HostNameFormat {
      * the value function is handed the octets, and its range counts them.
      */
     public <T> T readValue(byte[] text, int from, int to, HostNameValue<T> value) {
-        return parser.read(text, from, to, Formats.value(value), throwing);
+        return Formats.answered(parser.read(text, from, to, Formats.value(value), throwing), "HostNameValue");
     }
 
     /** As {@link #readString(CharSequence, int, int)}, of the whole of {@code text}. */
@@ -175,10 +176,11 @@ public final class HostNameFormat {
 
     /**
      * What {@link #readValue(CharSequence, int, int, HostNameValue)} would answer, or empty where it would refuse the
-     * text; a value function's null is empty too. The refusal is not called.
+     * text; a value function's null is a {@link NullPointerException} naming the function, as there. The refusal is not
+     * called.
      */
     public <T> Optional<T> tryReadValue(CharSequence text, int from, int to, HostNameValue<T> value) {
-        return Formats.optional(parser.read(text, from, to, Formats.value(value), Formats.QUIET));
+        return Formats.optional(parser.read(text, from, to, Formats.value(value), Formats.QUIET), "HostNameValue");
     }
 
     public Optional<String> tryReadString(CharSequence text) {
@@ -204,9 +206,12 @@ public final class HostNameFormat {
         return parser.read(text, from, to, ADMITTED, Formats.QUIET) != Formats.REFUSED;
     }
 
-    /** The first option {@code name} breaks, or empty where every one admits it, and so where it is written. */
-    public Optional<Constraint> violation(HostName name) {
-        return parser.violation(name);
+    /**
+     * Whether {@link #write(StringBuilder, HostName)} would write {@code name}: true exactly where every option admits
+     * it. It never throws, and answers false for null; it calls neither refusal, and allocates nothing.
+     */
+    public boolean isWritable(HostName name) {
+        return name != null && (!name.isIdn() || parser.allowIdn());
     }
 
     /**
@@ -221,7 +226,7 @@ public final class HostNameFormat {
         Formats.sink(sink);
         Objects.requireNonNull(name, "name");
         if (name.isIdn() && !parser.allowIdn()) {
-            throw writeRefusal.constraint(name, Constraint.ALLOW_IDN);
+            throw writeRefusal.constraint(name, this, Constraint.ALLOW_IDN);
         }
         sink.append(name.unicode());
     }
@@ -243,9 +248,10 @@ public final class HostNameFormat {
     /**
      * What a read of a {@link HostNameFormat} throws in place of a name it refuses: the format is built with one, and
      * throws what it answers, so that the caller owns the refusal's type and its wording. Each method is given what the
-     * read was, the sequence and the range, and why it refused, and answers the exception to throw, which must not be
-     * null. It is called only where a read refuses, and never by a {@code tryRead} or {@link #isValid}. The sequence
-     * must not be retained past the call. No method has a default, so that a refusal answers each kind itself.
+     * read was, the sequence and the range, the format that refused, and why it refused, and answers the exception to
+     * throw, which must not be null. It is called only where a read refuses, and never by a {@code tryRead} or
+     * {@link #isValid}. The sequence must not be retained past the call. No method has a default, so that a refusal
+     * answers each kind itself.
      */
     public interface ReadRefusal {
 
@@ -255,10 +261,10 @@ public final class HostNameFormat {
          * @param reason what was wrong, as {@link HostSyntaxException#reason()} says it
          * @param index where, as {@link HostSyntaxException#index()} says it: into {@code text}
          */
-        RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index);
+        RuntimeException syntax(CharSequence text, int from, int to, HostNameFormat format, Reason reason, int index);
 
         /** The exception for {@code [from, to)} of {@code text}, a host name, which breaks {@code constraint}. */
-        RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint);
+        RuntimeException constraint(CharSequence text, int from, int to, HostNameFormat format, Constraint constraint);
 
         /**
          * The refusal a format reads with where it is given none: a {@link HostSyntaxException} or a
@@ -272,9 +278,9 @@ public final class HostNameFormat {
     /**
      * What a write of a {@link HostNameFormat} throws in place of a value it refuses: the format is built with one, and
      * throws what it answers, which must not be null. A write refuses where the format's read would refuse the text it
-     * would write. Each method is handed what the write was asked to write, the name or the text, beside why it
-     * refused. It is called only where a write refuses, and the sink is then as it was. No method has a default, so
-     * that a refusal answers each kind itself.
+     * would write. Each method is handed what the write was asked to write, the name or the text, then the format that
+     * refused, then why it refused. It is called only where a write refuses, and the sink is then as it was. No method
+     * has a default, so that a refusal answers each kind itself.
      */
     public interface WriteRefusal {
 
@@ -282,13 +288,13 @@ public final class HostNameFormat {
          * The exception for {@code text}, a {@code String} written, which the format's read refuses for
          * {@code reason} at {@code index}, an index into {@code text}.
          */
-        RuntimeException syntax(CharSequence text, Reason reason, int index);
+        RuntimeException syntax(CharSequence text, HostNameFormat format, Reason reason, int index);
 
         /** The exception for {@code name}, a write of a name, which breaks {@code constraint}. */
-        RuntimeException constraint(HostName name, Constraint constraint);
+        RuntimeException constraint(HostName name, HostNameFormat format, Constraint constraint);
 
         /** The exception for {@code text}, a {@code String} written that names a host name, which breaks the constraint. */
-        RuntimeException constraint(CharSequence text, Constraint constraint);
+        RuntimeException constraint(CharSequence text, HostNameFormat format, Constraint constraint);
 
         /**
          * The refusal a format writes with where it is given none: a {@link HostSyntaxException} or a

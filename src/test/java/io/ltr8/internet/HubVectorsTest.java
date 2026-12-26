@@ -24,6 +24,7 @@ import java.util.SequencedMap;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.IntUnaryOperator;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
@@ -159,10 +160,12 @@ class HubVectorsTest {
 
     /**
      * The entry points of one case's format, and how its value is seen, written by the value's own text and by the
-     * format, and judged by the format's options; each null where there is none.
+     * format where the suite states the text written, judged writable by the format, written by it whatever the text,
+     * and read back from that text by it; each null where there is none.
      */
     private record Reader(Reads reads, Function<Object, Object> value, Function<Object, String> writer,
-            Function<Object, String> formatWriter, Function<Object, Optional<? extends Enum<?>>> violation) {
+            Function<Object, String> formatWriter, Predicate<Object> writable, Function<Object, String> write,
+            Function<String, Object> reread) {
     }
 
     /** The format's write of a value into a sink, as a {@code String}: {@code write(StringBuilder, value)}. */
@@ -428,12 +431,11 @@ class HubVectorsTest {
                 && !c.refused().constraint().endsWith("_length")) {
             read = unconstrained(c, text);
         }
-        if (read != null && reader.violation() != null) {
-            Optional<String> broken = reader.violation().apply(read).map(Enum::name);
-            String expected = c.refused() == null ? null : constant(c.refused().constraint());
-            if (!Objects.equals(broken.orElse(null), expected)) {
-                differences.add(HubSuite.differs("the format's violation", expected, broken));
-            }
+        if (read != null && reader.writable() != null && reader.writable().test(read) != accepts) {
+            differences.add("the format's isWritable answered " + !accepts + ", expected " + answer(c));
+        }
+        if (read != null && accepts && reader.write() != null) {
+            differences.addAll(writeRule(reader, read));
         }
         if (read != null && accepts && reader.writer() != null) {
             String written = reader.writer().apply(read);
@@ -448,6 +450,30 @@ class HubVectorsTest {
             }
         }
         return differences;
+    }
+
+    /**
+     * The write rule over a value the format's own read answered: the format writes it, and reads what it wrote back
+     * to an equal value.
+     */
+    private static List<String> writeRule(Reader reader, Object read) {
+        String written;
+        try {
+            written = reader.write().apply(read);
+        } catch (RuntimeException e) {
+            return List.of("the format refused to write the value it read: " + e);
+        }
+        Object back;
+        try {
+            back = reader.reread().apply(written);
+        } catch (RuntimeException e) {
+            return List.of("the format refused the text it wrote, " + HubSuite.describe(written) + ": " + e);
+        }
+        Object expected = reader.value().apply(read);
+        Object seen = reader.value().apply(back);
+        return Objects.equals(expected, seen) ? List.of()
+                : List.of(HubSuite.differs("the read of the text written, " + HubSuite.describe(written), expected,
+                        seen));
     }
 
     /**
@@ -522,7 +548,7 @@ class HubVectorsTest {
     }
 
     /**
-     * The value a text refused by an option names, read with none, for {@code violation()} to judge: a refusal holds
+     * The value a text refused by an option names, read with none, for {@code isWritable} to judge: a refusal holds
      * nothing of the text, and so not the value either. A network is read with host bits admitted, as the value types'
      * statics read it, since zero host bits is a rule the format judges.
      */
@@ -577,13 +603,13 @@ class HubVectorsTest {
                     format::isValid);
             Inet4AddressFormat own = formats.readRefusal(new Inet4AddressFormat.ReadRefusal() {
                 @Override
-                public RuntimeException syntax(CharSequence text, int from, int to,
+                public RuntimeException syntax(CharSequence text, int from, int to, Inet4AddressFormat format,
                         InternetAddressSyntaxException.Reason reason, int index) {
                     return new Answered(new Refused(reason.name(), index));
                 }
 
                 @Override
-                public RuntimeException constraint(CharSequence text, int from, int to,
+                public RuntimeException constraint(CharSequence text, int from, int to, Inet4AddressFormat format,
                         InternetAddressConstraintException.Constraint constraint, int address) {
                     return new Answered(new Constrained(constraint.name()));
                 }
@@ -595,7 +621,9 @@ class HubVectorsTest {
             reads.string("format", format::readString, format::readString, format::readString,
                     format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
             return new Reader(reads, v -> hex(((InetAddress) v).getAddress()), HubVectorsTest::addressText,
-                    written((sink, v) -> format.write(sink, (Inet4Address) v)), v -> format.violation((Inet4Address) v));
+                    written((sink, v) -> format.write(sink, (Inet4Address) v)),
+                    v -> format.isWritable((Inet4Address) v) && format.isWritable(bits((Inet4Address) v)),
+                    written((sink, v) -> format.write(sink, (Inet4Address) v)), format::readInet4Address);
         }
         Inet6AddressFormat.Builder formats = Inet6AddressFormat.builder();
         if (c.option("within") != null) {
@@ -610,13 +638,13 @@ class HubVectorsTest {
                 format::isValid);
         Inet6AddressFormat own = formats.readRefusal(new Inet6AddressFormat.ReadRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to,
+            public RuntimeException syntax(CharSequence text, int from, int to, Inet6AddressFormat format,
                     InternetAddressSyntaxException.Reason reason, int index) {
                 return new Answered(new Refused(reason.name(), index));
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to,
+            public RuntimeException constraint(CharSequence text, int from, int to, Inet6AddressFormat format,
                     InternetAddressConstraintException.Constraint constraint, long high, long low) {
                 return new Answered(new Constrained(constraint.name()));
             }
@@ -628,7 +656,9 @@ class HubVectorsTest {
         reads.string("format", format::readString, format::readString, format::readString,
                 format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
         return new Reader(reads, v -> hex(((InetAddress) v).getAddress()), HubVectorsTest::addressText,
-                written((sink, v) -> format.write(sink, (Inet6Address) v)), v -> format.violation((Inet6Address) v));
+                written((sink, v) -> format.write(sink, (Inet6Address) v)), v -> format.isWritable((Inet6Address) v)
+                        && format.isWritable(high((InetAddress) v), low((InetAddress) v)),
+                written((sink, v) -> format.write(sink, (Inet6Address) v)), format::readInet6Address);
     }
 
     private static Object networkValue(Object network) {
@@ -659,7 +689,7 @@ class HubVectorsTest {
                     CidrInet6Network::tryParse, CidrInet6Network::tryParse, CidrInet6Network::isWellFormed,
                     CidrInet6Network::isWellFormed);
         }
-        return new Reader(reads, HubVectorsTest::networkValue, v -> ((CidrNetwork) v).text(), null, null);
+        return new Reader(reads, HubVectorsTest::networkValue, v -> ((CidrNetwork) v).text(), null, null, null, null);
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"}) // as address(): a network of the other family is build()'s to refuse
@@ -675,13 +705,13 @@ class HubVectorsTest {
                     format::isValid, format::isValid, format::isValid);
             CidrInet4NetworkFormat own = formats.readRefusal(new CidrInet4NetworkFormat.ReadRefusal() {
                 @Override
-                public RuntimeException syntax(CharSequence text, int from, int to, CidrSyntaxException.Reason reason,
-                        int index) {
+                public RuntimeException syntax(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+                        CidrSyntaxException.Reason reason, int index) {
                     return new Answered(new Refused(reason.name(), index));
                 }
 
                 @Override
-                public RuntimeException constraint(CharSequence text, int from, int to,
+                public RuntimeException constraint(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
                         CidrConstraintException.Constraint constraint, int address, int prefixLength) {
                     return new Answered(new Constrained(constraint.name()));
                 }
@@ -695,7 +725,9 @@ class HubVectorsTest {
                     format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
             return new Reader(reads, HubVectorsTest::networkValue, v -> ((CidrNetwork) v).text(),
                     written((sink, v) -> format.write(sink, (CidrInet4Network) v)),
-                    v -> format.violation((CidrInet4Network) v));
+                    v -> format.isWritable((CidrInet4Network) v) && format.isWritable((int) low(((CidrNetwork) v)
+                            .prefix()), ((CidrNetwork) v).prefixLength()),
+                    written((sink, v) -> format.write(sink, (CidrInet4Network) v)), format::readCidrInet4Network);
         }
         CidrInet6NetworkFormat.Builder formats = CidrInet6NetworkFormat.builder();
         networkOptions(c, formats::minPrefix, formats::maxPrefix, n -> formats.within((List) n),
@@ -706,13 +738,13 @@ class HubVectorsTest {
                 format::isValid, format::isValid, format::isValid);
         CidrInet6NetworkFormat own = formats.readRefusal(new CidrInet6NetworkFormat.ReadRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, CidrSyntaxException.Reason reason,
-                    int index) {
+            public RuntimeException syntax(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
+                    CidrSyntaxException.Reason reason, int index) {
                 return new Answered(new Refused(reason.name(), index));
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to,
+            public RuntimeException constraint(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
                     CidrConstraintException.Constraint constraint, long high, long low, int prefixLength) {
                 return new Answered(new Constrained(constraint.name()));
             }
@@ -726,13 +758,15 @@ class HubVectorsTest {
                 format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
         return new Reader(reads, HubVectorsTest::networkValue, v -> ((CidrNetwork) v).text(),
                 written((sink, v) -> format.write(sink, (CidrInet6Network) v)),
-                v -> format.violation((CidrInet6Network) v));
+                v -> format.isWritable((CidrInet6Network) v) && format.isWritable(high(((CidrNetwork) v).prefix()),
+                        low(((CidrNetwork) v).prefix()), ((CidrNetwork) v).prefixLength()),
+                written((sink, v) -> format.write(sink, (CidrInet6Network) v)), format::readCidrInet6Network);
     }
 
     /** The case's network options, given to a format's builder as they are to a parser's. */
     @SuppressWarnings({"unchecked", "rawtypes"}) // as address(): a network of the other family is build()'s to refuse
-    private static void networkOptions(Case c, java.util.function.IntConsumer minPrefix,
-            java.util.function.IntConsumer maxPrefix, java.util.function.Consumer within,
+    private static void networkOptions(Case c, java.util.function.LongConsumer minPrefix,
+            java.util.function.LongConsumer maxPrefix, java.util.function.Consumer within,
             java.util.function.Consumer excluding) {
         if (c.option("min_prefix") != null) {
             minPrefix.accept(bound(c.option("min_prefix")));
@@ -748,10 +782,40 @@ class HubVectorsTest {
         }
     }
 
-    /** A bound the suite gives may be beyond an {@code int}; any such is outside the range every option admits. */
-    private static int bound(Object bound) {
+    /** A length or prefix bound the suite gives, which a builder takes as a {@code long}. */
+    private static long bound(Object bound) {
+        return HubSuite.longValue(bound);
+    }
+
+    /**
+     * A port or a level the suite gives, which a builder takes as an {@code int}: one beyond an {@code int} is outside
+     * the range every such option admits.
+     */
+    private static int intBound(Object bound) {
         long value = HubSuite.longValue(bound);
         return (int) Math.max(Integer.MIN_VALUE, Math.min(Integer.MAX_VALUE, value));
+    }
+
+    private static int bits(InetAddress address) {
+        return (int) low(address.getAddress());
+    }
+
+    private static long high(InetAddress address) {
+        return high(address.getAddress());
+    }
+
+    private static long low(InetAddress address) {
+        return low(address.getAddress());
+    }
+
+    /** The first eight of 16 octets as a number; of four, zero. */
+    private static long high(byte[] octets) {
+        return octets.length == 16 ? new BigInteger(1, octets).shiftRight(64).longValue() : 0;
+    }
+
+    /** The last eight octets, or all of fewer, as a number. */
+    private static long low(byte[] octets) {
+        return new BigInteger(1, octets).longValue();
     }
 
     @SuppressWarnings("rawtypes")
@@ -777,7 +841,7 @@ class HubVectorsTest {
                 (t, f, e) -> new Seen(hex(format.readLong(t, f, e), octets)),
                 t -> mapped(format.tryReadLong(t), octets), (t, f, e) -> mapped(format.tryReadLong(t, f, e), octets),
                 format::isValid, format::isValid, format::isValid);
-        MacAddressFormat ownFormat = formats.readRefusal((text, from, to, bits, reason, index) ->
+        MacAddressFormat ownFormat = formats.readRefusal((text, from, to, refusing, reason, index) ->
                 new Answered(new Refused(reason.name(), index))).build();
         MacAddressValue<Object> seen = address -> new Seen(hex(address, octets));
         reads.format("format own", t -> ownFormat.readValue(t, seen), (t, f, e) -> ownFormat.readValue(t, f, e, seen),
@@ -787,7 +851,8 @@ class HubVectorsTest {
         reads.string("format", format::readString, format::readString, format::readString, format::tryReadString,
                 format::tryReadString, (sink, text) -> format.write(sink, (String) text));
         return new Reader(reads, v -> hex((byte[]) v), null, written((sink, v) -> format.write(sink, (byte[]) v)),
-                null);
+                v -> format.isWritable((byte[]) v) && format.isWritable(low((byte[]) v)),
+                written((sink, v) -> format.write(sink, (byte[]) v)), format::readBytes);
     }
 
     private static Optional<Seen> mapped(java.util.OptionalLong address, int octets) {
@@ -846,13 +911,13 @@ class HubVectorsTest {
                 format::tryReadHostName, format::tryReadHostName, format::isValid, format::isValid, format::isValid);
         HostNameFormat own = formats.readRefusal(new HostNameFormat.ReadRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, HostSyntaxException.Reason reason,
-                    int index) {
+            public RuntimeException syntax(CharSequence text, int from, int to, HostNameFormat format,
+                    HostSyntaxException.Reason reason, int index) {
                 return new Answered(new Refused(reason.name(), index));
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to,
+            public RuntimeException constraint(CharSequence text, int from, int to, HostNameFormat format,
                     HostNameConstraintException.Constraint constraint) {
                 return new Answered(new Constrained(constraint.name()));
             }
@@ -865,14 +930,15 @@ class HubVectorsTest {
         reads.string("format", format::readString, format::readString, format::readString,
                 format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
         return new Reader(reads, v -> nameValue((HostName) v, false), v -> ((HostName) v).text(),
-                written((sink, v) -> format.write(sink, (HostName) v)), v -> format.violation((HostName) v));
+                written((sink, v) -> format.write(sink, (HostName) v)), v -> format.isWritable((HostName) v),
+                written((sink, v) -> format.write(sink, (HostName) v)), format::readHostName);
     }
 
     private static Reader host(Reads reads) {
         HostFormat format = HostFormat.STANDARD;
         reads.format("format", format::readHost, format::readHost, format::readHost, format::tryReadHost,
                 format::tryReadHost, format::isValid, format::isValid, format::isValid);
-        HostFormat own = HostFormat.builder().readRefusal((text, from, to, reason, index) ->
+        HostFormat own = HostFormat.builder().readRefusal((text, from, to, refusing, reason, index) ->
                 new Answered(new Refused(reason.name(), index))).build();
         HostValue<Object> seen = HostValue.of(
                 (text, from, to, idn) -> new Seen(nameValue(HostName.value().of(text, from, to, idn), true)),
@@ -884,7 +950,8 @@ class HubVectorsTest {
         reads.string("format", format::readString, format::readString, format::readString,
                 format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
         return new Reader(reads, HubVectorsTest::hostValue, v -> ((Host) v).text(),
-                written((sink, v) -> format.write(sink, (Host) v)), null);
+                written((sink, v) -> format.write(sink, (Host) v)), v -> format.isWritable((Host) v),
+                written((sink, v) -> format.write(sink, (Host) v)), format::readHost);
     }
 
     private static Reader mailbox(Case c, Reads reads) {
@@ -902,14 +969,14 @@ class HubVectorsTest {
                 format::tryReadMailbox, format::tryReadMailbox, format::isValid, format::isValid, format::isValid);
         MailboxFormat own = formats.readRefusal(new MailboxFormat.ReadRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, MailboxSyntaxException.Reason reason,
-                    int index) {
+            public RuntimeException syntax(CharSequence text, int from, int to, MailboxFormat format,
+                    MailboxSyntaxException.Reason reason, int index) {
                 return new Answered(new Refused(reason.name(), index));
             }
 
             @Override
-            public RuntimeException length(CharSequence text, int from, int to,
-                    MailboxConstraintException.Constraint constraint, int bound) {
+            public RuntimeException length(CharSequence text, int from, int to, MailboxFormat format,
+                    MailboxConstraintException.Constraint constraint, long bound) {
                 return new Answered(new Constrained(constraint.name()));
             }
         }).build();
@@ -920,8 +987,9 @@ class HubVectorsTest {
                 (t, f, e) -> own.tryReadValue(t, f, e, seen), own::isValid, own::isValid, own::isValid);
         reads.string("format", format::readString, format::readString, format::readString,
                 format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
-        // The suite states no written text of a mailbox, which is its text: the format's write is held by its test.
-        return new Reader(reads, v -> mailboxValue((Mailbox) v), null, null, null);
+        // The suite states no written text of a mailbox, which is its text: the write rule holds it to its read.
+        return new Reader(reads, v -> mailboxValue((Mailbox) v), null, null, v -> format.isWritable((Mailbox) v),
+                written((sink, v) -> format.write(sink, (Mailbox) v)), format::readMailbox);
     }
 
     private static Object mailboxValue(Mailbox mailbox) {
@@ -938,27 +1006,27 @@ class HubVectorsTest {
             formats.maxLength(bound(c.option("max_length")));
         }
         if (c.option("max_level") != null) {
-            formats.maxLevel(bound(c.option("max_level")));
+            formats.maxLevel(intBound(c.option("max_level")));
         }
         UriTemplateFormat format = formats.build();
         reads.format("format", format::readUriTemplate, format::readUriTemplate, null, format::tryReadUriTemplate,
                 format::tryReadUriTemplate, format::isValid, format::isValid, null);
         UriTemplateFormat own = formats.readRefusal(new UriTemplateFormat.ReadRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to,
+            public RuntimeException syntax(CharSequence text, int from, int to, UriTemplateFormat format,
                     UriTemplateSyntaxException.Reason reason, int index) {
                 return new Answered(new Refused(reason.name(), index));
             }
 
             @Override
-            public RuntimeException length(CharSequence text, int from, int to,
-                    UriTemplateConstraintException.Constraint constraint, int bound) {
+            public RuntimeException length(CharSequence text, int from, int to, UriTemplateFormat format,
+                    UriTemplateConstraintException.Constraint constraint, long bound) {
                 return new Answered(new Constrained(constraint.name()));
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to,
-                    UriTemplateConstraintException.Constraint constraint, int level) {
+            public RuntimeException constraint(CharSequence text, int from, int to, UriTemplateFormat format,
+                    UriTemplateConstraintException.Constraint constraint, long level) {
                 return new Answered(new Constrained(constraint.name()));
             }
         }).build();
@@ -969,9 +1037,10 @@ class HubVectorsTest {
                 own::isValid, null);
         reads.string("format", format::readString, format::readString, null, format::tryReadString,
                 format::tryReadString, (sink, text) -> format.write(sink, (String) text));
-        // The suite states no written text of a template, which is its text: the format's write is held by its test.
+        // The suite states no written text of a template, which is its text: the write rule holds it to its read.
         return new Reader(reads, v -> Map.of("level", BigInteger.valueOf(((UriTemplate) v).level()), "variables",
-                ((UriTemplate) v).variables()), null, null, v -> format.violation((UriTemplate) v));
+                ((UriTemplate) v).variables()), null, null, v -> format.isWritable((UriTemplate) v),
+                written((sink, v) -> format.write(sink, (UriTemplate) v)), format::readUriTemplate);
     }
 
     /**
@@ -1051,23 +1120,23 @@ class HubVectorsTest {
             formats.allowNoPort((Boolean) c.option("allow_no_port"));
         }
         if (c.option("min_port") != null) {
-            formats.minPort(bound(c.option("min_port")));
+            formats.minPort(intBound(c.option("min_port")));
         }
         if (c.option("max_port") != null) {
-            formats.maxPort(bound(c.option("max_port")));
+            formats.maxPort(intBound(c.option("max_port")));
         }
         HostPortFormat format = formats.build();
         reads.format("format", format::readHostPort, format::readHostPort, format::readHostPort,
                 format::tryReadHostPort, format::tryReadHostPort, format::isValid, format::isValid, format::isValid);
         HostPortFormat own = formats.readRefusal(new HostPortFormat.ReadRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, HostPortSyntaxException.Reason reason,
-                    int index) {
+            public RuntimeException syntax(CharSequence text, int from, int to, HostPortFormat format,
+                    HostPortSyntaxException.Reason reason, int index) {
                 return new Answered(new Refused(reason.name(), index));
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to,
+            public RuntimeException constraint(CharSequence text, int from, int to, HostPortFormat format,
                     HostPortConstraintException.Constraint constraint) {
                 return new Answered(new Constrained(constraint.name()));
             }
@@ -1081,7 +1150,18 @@ class HubVectorsTest {
                 format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
         return new Reader(reads, v -> hostPortValue(hostValue(((HostPort) v).host()), ((HostPort) v).port().orElse(-1)),
                 v -> ((HostPort) v).text(), written((sink, v) -> format.write(sink, (HostPort) v)),
-                v -> format.violation((HostPort) v));
+                v -> format.isWritable((HostPort) v) && partsWritable(format, (HostPort) v),
+                written((sink, v) -> format.write(sink, (HostPort) v)), format::readHostPort);
+    }
+
+    /** A host and port as the format's write by parts judges it, where its host is an address; a name has none. */
+    private static boolean partsWritable(HostPortFormat format, HostPort hostPort) {
+        int port = hostPort.port().orElse(-1);
+        return switch (hostPort.host()) {
+            case Host.Address(Inet4Address address) -> format.isWritable(bits(address), port);
+            case Host.Address(Inet6Address address) -> format.isWritable(high(address), low(address), port);
+            default -> true;
+        };
     }
 
     private static Object hostPortValue(Object host, int port) {
@@ -1130,19 +1210,19 @@ class HubVectorsTest {
                 format::tryReadIri, format::isValid, format::isValid, format::isValid);
         IriFormat own = formats.readRefusal(new IriFormat.ReadRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, IriSyntaxException.Reason reason,
-                    int index) {
+            public RuntimeException syntax(CharSequence text, int from, int to, IriFormat format,
+                    IriSyntaxException.Reason reason, int index) {
                 return new Answered(new Refused(reason.name(), index));
             }
 
             @Override
-            public RuntimeException length(CharSequence text, int from, int to,
-                    IriConstraintException.Constraint constraint, int bound) {
+            public RuntimeException length(CharSequence text, int from, int to, IriFormat format,
+                    IriConstraintException.Constraint constraint, long bound) {
                 return new Answered(new Constrained(constraint.name()));
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to,
+            public RuntimeException constraint(CharSequence text, int from, int to, IriFormat format,
                     IriConstraintException.Constraint constraint, int schemeEnd) {
                 return new Answered(new Constrained(constraint.name()));
             }
@@ -1155,8 +1235,9 @@ class HubVectorsTest {
                 (t, f, e) -> own.tryReadValue(t, f, e, seen), own::isValid, own::isValid, own::isValid);
         reads.string("format", format::readString, format::readString, format::readString,
                 format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
-        // The suite states no written text of a reference, which is its text: the format's write is held by its test.
-        return new Reader(reads, v -> referenceValue((Iri) v), null, null, v -> format.violation((Iri) v));
+        // The suite states no written text of a reference, which is its text: the write rule holds it to its read.
+        return new Reader(reads, v -> referenceValue((Iri) v), null, null, v -> format.isWritable((Iri) v),
+                written((sink, v) -> format.write(sink, (Iri) v)), format::readIri);
     }
 
     private static Object referenceValue(Iri iri) {

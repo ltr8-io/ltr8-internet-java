@@ -339,7 +339,7 @@ final class IriReferenceParser<T> {
         public IriReferenceParser<T> build() {
             LengthBound.check(minLength, maxLength, 0, LengthBound.REFERENCE);
             if (schemes != null && schemes.isEmpty()) {
-                throw new IllegalArgumentException("schemes is empty, so the parser would admit nothing");
+                throw new IllegalArgumentException("schemes is empty, so the format would admit nothing");
             }
             return new IriReferenceParser<>(this);
         }

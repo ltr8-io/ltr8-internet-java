@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.OptionalLong;
 
 /**
  * Reads a network of one family, judges it against the options, and answers with the value function and the refusal it
@@ -281,7 +282,7 @@ final class CidrNetworkParser<N extends CidrNetwork, T> {
             return;
         }
         if (within.isEmpty()) {
-            throw new IllegalArgumentException("within is empty, so the parser would admit nothing");
+            throw new IllegalArgumentException("within is empty, so the format would admit nothing");
         }
         checkFamily(family, "within", within);
     }
@@ -405,10 +406,17 @@ final class CidrNetworkParser<N extends CidrNetwork, T> {
         }
 
         private void checkBound(String option, OptionalInt bound) {
-            if (bound.isPresent() && (bound.getAsInt() < 0 || bound.getAsInt() > family.bits())) {
-                throw new IllegalArgumentException(option + " " + bound.getAsInt() + " is outside 0-" + family.bits()
-                        + ", the prefix lengths of an " + family.label + " network");
+            if (bound.isPresent()) {
+                checkPrefixBound(family, option, OptionalLong.of(bound.getAsInt()));
             }
+        }
+    }
+
+    /** Refuses a prefix bound outside 0 to the family's width, naming {@code option}. */
+    static void checkPrefixBound(AddressFamily family, String option, OptionalLong bound) {
+        if (bound.isPresent() && (bound.getAsLong() < 0 || bound.getAsLong() > family.bits())) {
+            throw new IllegalArgumentException(option + " " + bound.getAsLong() + " is outside 0-" + family.bits()
+                    + ", the prefix lengths of an " + family.label + " network");
         }
     }
 }

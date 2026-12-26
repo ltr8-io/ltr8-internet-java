@@ -10,7 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.OptionalInt;
+import java.util.OptionalLong;
 import java.util.Random;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -137,8 +137,8 @@ class AdmitOracleTest {
             for (Supplier<CidrInet4NetworkFormat.Builder> options : NET4_OPTIONS) {
                 CidrInet4NetworkFormat format = options.get().build();
                 CidrInet4NetworkFormat recorded = options.get().readRefusal(RECORDING).build();
-                Options judged = new Options(format.minPrefix(), format.maxPrefix(), format.within(),
-                        format.excluding());
+                Options judged = new Options(format.minPrefix(), format.maxPrefix(),
+                        format.within().orElse(List.of()), format.excluding().orElse(List.of()));
                 for (List<String> padding : PADDING) {
                     agree(text, padding, sequence -> cidrJudge(judged, AddressFamily.IPV4, sequence),
                             (input, from, to) -> recorded(() -> input instanceof byte[] octets
@@ -160,8 +160,8 @@ class AdmitOracleTest {
             for (Supplier<CidrInet6NetworkFormat.Builder> options : NET6_OPTIONS) {
                 CidrInet6NetworkFormat format = options.get().build();
                 CidrInet6NetworkFormat recorded = options.get().readRefusal(RECORDING).build();
-                Options judged = new Options(format.minPrefix(), format.maxPrefix(), format.within(),
-                        format.excluding());
+                Options judged = new Options(format.minPrefix(), format.maxPrefix(),
+                        format.within().orElse(List.of()), format.excluding().orElse(List.of()));
                 for (List<String> padding : PADDING) {
                     agree(text, padding, sequence -> cidrJudge(judged, AddressFamily.IPV6, sequence),
                             (input, from, to) -> recorded(() -> input instanceof byte[] octets
@@ -365,7 +365,7 @@ class AdmitOracleTest {
             return "syntax " + InternetAddressSyntaxException.Reason.values()[AddressGrammar.reason(scanned)] + " at "
                     + AddressGrammar.index(scanned);
         }
-        String constraint = constraint(format.within(), format.excluding(), octets);
+        String constraint = constraint(format.within().orElse(List.of()), format.excluding().orElse(List.of()), octets);
         return (constraint == null ? "value " : "constraint " + constraint + " ") + (int) Networks.low(octets);
     }
 
@@ -376,7 +376,7 @@ class AdmitOracleTest {
             return "syntax " + InternetAddressSyntaxException.Reason.values()[AddressGrammar.reason(scanned)] + " at "
                     + AddressGrammar.index(scanned);
         }
-        String constraint = constraint(format.within(), format.excluding(), octets);
+        String constraint = constraint(format.within().orElse(List.of()), format.excluding().orElse(List.of()), octets);
         return (constraint == null ? "value " : "constraint " + constraint + " ") + Networks.high(octets) + " "
                 + Networks.low(octets);
     }
@@ -390,7 +390,7 @@ class AdmitOracleTest {
     }
 
     /** A network format's options, as its judge reads them. */
-    private record Options(OptionalInt minPrefix, OptionalInt maxPrefix, List<? extends CidrNetwork> within,
+    private record Options(OptionalLong minPrefix, OptionalLong maxPrefix, List<? extends CidrNetwork> within,
             List<? extends CidrNetwork> excluding) {
     }
 
@@ -413,10 +413,10 @@ class AdmitOracleTest {
         if (!network.hostBitsAreZero()) {
             return "ZERO_HOST_BITS";
         }
-        if (options.minPrefix().isPresent() && network.prefixLength() < options.minPrefix().getAsInt()) {
+        if (options.minPrefix().isPresent() && network.prefixLength() < options.minPrefix().getAsLong()) {
             return "MIN_PREFIX";
         }
-        if (options.maxPrefix().isPresent() && network.prefixLength() > options.maxPrefix().getAsInt()) {
+        if (options.maxPrefix().isPresent() && network.prefixLength() > options.maxPrefix().getAsLong()) {
             return "MAX_PREFIX";
         }
         if (!options.within().isEmpty() && options.within().stream().noneMatch(n -> n.contains(network))) {
@@ -490,49 +490,63 @@ class AdmitOracleTest {
         }
 
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to,
+        public RuntimeException syntax(CharSequence text, int from, int to, Inet4AddressFormat format,
                 InternetAddressSyntaxException.Reason reason, int index) {
             check(text, from, to);
             return new Recorded("syntax " + reason + " at " + index);
         }
 
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, CidrSyntaxException.Reason reason,
-                int index) {
+        public RuntimeException syntax(CharSequence text, int from, int to, Inet6AddressFormat format,
+                InternetAddressSyntaxException.Reason reason, int index) {
             check(text, from, to);
             return new Recorded("syntax " + reason + " at " + index);
         }
 
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, int bits,
-                MacAddressSyntaxException.Reason reason, int index) {
+        public RuntimeException syntax(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+                CidrSyntaxException.Reason reason, int index) {
             check(text, from, to);
-            return new Recorded("syntax " + bits + " " + reason + " at " + index);
+            return new Recorded("syntax " + reason + " at " + index);
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to,
+        public RuntimeException syntax(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
+                CidrSyntaxException.Reason reason, int index) {
+            check(text, from, to);
+            return new Recorded("syntax " + reason + " at " + index);
+        }
+
+        @Override
+        public RuntimeException syntax(CharSequence text, int from, int to, MacAddressFormat format,
+                MacAddressSyntaxException.Reason reason, int index) {
+            check(text, from, to);
+            return new Recorded("syntax " + format.width().bits() + " " + reason + " at " + index);
+        }
+
+        @Override
+        public RuntimeException constraint(CharSequence text, int from, int to, Inet4AddressFormat format,
                 InternetAddressConstraintException.Constraint constraint, int address) {
             check(text, from, to);
             return new Recorded("constraint " + constraint + " " + address);
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to,
+        public RuntimeException constraint(CharSequence text, int from, int to, Inet6AddressFormat format,
                 InternetAddressConstraintException.Constraint constraint, long high, long low) {
             check(text, from, to);
             return new Recorded("constraint " + constraint + " " + high + " " + low);
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to,
+        public RuntimeException constraint(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
                 CidrConstraintException.Constraint constraint, int address, int prefixLength) {
             check(text, from, to);
             return new Recorded("constraint " + constraint + " " + address + " " + prefixLength);
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to,
+        public RuntimeException constraint(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
                 CidrConstraintException.Constraint constraint, long high, long low, int prefixLength) {
             check(text, from, to);
             return new Recorded("constraint " + constraint + " " + high + " " + low + " " + prefixLength);

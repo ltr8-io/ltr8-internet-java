@@ -4,12 +4,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.ltr8.internet.MailboxConstraintException.Constraint;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.SplittableRandom;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
@@ -88,9 +89,10 @@ class MailboxFormatTest {
         }
         assertEquals(true, WIDE.allowDotAtomDomain());
         assertEquals(true, WIDE.allowInternationalized());
-        assertEquals(OptionalInt.of(4), WIDE.minLength());
-        assertEquals(OptionalInt.of(40), WIDE.maxLength());
-        assertEquals(OptionalInt.empty(), MailboxFormat.STANDARD.maxLength());
+        assertEquals(4L, WIDE.minLength());
+        assertEquals(40L, WIDE.maxLength());
+        assertEquals(0L, MailboxFormat.STANDARD.minLength());
+        assertEquals(1_024L, MailboxFormat.STANDARD.maxLength());
     }
 
     /** What a read of a range from {@code offset} came to, its index counted from the range's start, no message. */
@@ -135,50 +137,71 @@ class MailboxFormatTest {
         assertEquals(Constraint.MIN_LENGTH, assertThrows(MailboxConstraintException.class,
                 () -> WIDE.write(sink, MailboxFormat.STANDARD.readMailbox("a@b"))).constraint());
         assertEquals("kept", sink.toString());
+        assertFalse(MailboxFormat.STANDARD.isWritable(dotAtom), "a mailbox read under allowDotAtomDomain");
+        assertFalse(MailboxFormat.STANDARD.isWritable(internationalized));
+        assertTrue(WIDE.isWritable(dotAtom));
+        assertFalse(WIDE.isWritable(MailboxFormat.STANDARD.readMailbox("a@b")), "shorter than the minimum");
+        assertTrue(MailboxFormat.STANDARD.isWritable(MailboxFormat.STANDARD.readMailbox("a@b")));
+        assertFalse(MailboxFormat.STANDARD.isWritable(null));
     }
 
     @Test
     void aFormatThrowsWhatItsRefusalsAnswerAndItsQuietReadsCallNone() {
         RuntimeException answered = new RuntimeException();
-        int[] bound = new int[1];
+        long[] bound = new long[1];
+        List<Object> formats = new ArrayList<>();
         MailboxFormat format = MailboxFormat.builder().allowDotAtomDomain(true).maxLength(10)
                 .readRefusal(new MailboxFormat.ReadRefusal() {
                     @Override
-                    public RuntimeException syntax(CharSequence text, int from, int to,
+                    public RuntimeException syntax(CharSequence text, int from, int to, MailboxFormat format,
                             MailboxSyntaxException.Reason reason, int index) {
+                        formats.add(format);
                         return answered;
                     }
 
                     @Override
-                    public RuntimeException length(CharSequence text, int from, int to, Constraint constraint,
-                            int most) {
+                    public RuntimeException length(CharSequence text, int from, int to, MailboxFormat format,
+                            Constraint constraint, long most) {
                         bound[0] = most;
+                        formats.add(format);
                         return answered;
                     }
                 })
                 .writeRefusal(new MailboxFormat.WriteRefusal() {
                     @Override
-                    public RuntimeException syntax(CharSequence text, MailboxSyntaxException.Reason reason,
-                            int index) {
+                    public RuntimeException syntax(CharSequence text, MailboxFormat format,
+                            MailboxSyntaxException.Reason reason, int index) {
+                        formats.add(format);
                         return answered;
                     }
 
                     @Override
-                    public RuntimeException length(CharSequence text, Constraint constraint, int most) {
+                    public RuntimeException length(CharSequence text, MailboxFormat format, Constraint constraint,
+                            long most) {
+                        formats.add(format);
                         return answered;
                     }
                 }).build();
         assertSame(answered, assertThrows(RuntimeException.class, () -> format.readMailbox("user@example.com")));
-        assertEquals(10, bound[0]);
+        assertEquals(10L, bound[0]);
         assertSame(answered, assertThrows(RuntimeException.class, () -> format.readMailbox("@b")));
         assertSame(answered, assertThrows(RuntimeException.class, () -> format.write(new StringBuilder(), "@b")));
         assertSame(answered, assertThrows(RuntimeException.class,
                 () -> format.write(new StringBuilder(), "user@example.com")));
+        assertEquals(4, formats.size());
+        for (Object handed : formats) {
+            assertSame(format, handed, "each refusal is handed the format that refused");
+        }
         assertFalse(format.isValid("user@example.com"));
         assertEquals(Optional.empty(), format.tryReadValue("@b", (text, from, to, at) -> {
             throw new AssertionError("a value made of a mailbox refused");
         }));
         assertEquals(Optional.of("u@b"), format.tryReadString("u@b"));
         assertThrows(IllegalArgumentException.class, () -> MailboxFormat.builder().maxLength(10).build());
+        assertEquals("maxLength is 4294967296, and is from 1 to 8192", assertThrows(IllegalArgumentException.class,
+                () -> MailboxFormat.builder().allowDotAtomDomain(true).maxLength(1L << 32).build()).getMessage(),
+                "a long beyond an int is refused, not cut to one");
+        assertTrue(assertThrows(IllegalArgumentException.class, () -> MailboxFormat.builder().maxLength(1L << 32)
+                .build()).getMessage().contains("allowDotAtomDomain"), "the option it needs is named first");
     }
 }

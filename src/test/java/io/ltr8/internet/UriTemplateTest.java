@@ -530,9 +530,8 @@ class UriTemplateTest {
         assertEquals("the template is a Level 3 template, above the maximum, 2", e.getMessage());
         assertFalse(two.isValid("{x,y}"));
         assertEquals(Optional.empty(), two.tryReadUriTemplate("{x,y}"));
-        assertEquals(Optional.of(UriTemplateConstraintException.Constraint.MAX_LEVEL),
-                two.violation(FORMAT.readUriTemplate("{x*}")));
-        assertEquals(Optional.empty(), two.violation(FORMAT.readUriTemplate("{#x}")));
+        assertFalse(two.isWritable(FORMAT.readUriTemplate("{x*}")));
+        assertTrue(two.isWritable(FORMAT.readUriTemplate("{#x}")));
         assertThrows(UriTemplateSyntaxException.class, () -> two.readUriTemplate("{x"));
         assertThrows(IllegalArgumentException.class, () -> UriTemplateFormat.builder().maxLevel(0).build());
         assertThrows(IllegalArgumentException.class, () -> UriTemplateFormat.builder().maxLevel(5).build());

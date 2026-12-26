@@ -39,6 +39,8 @@ public final class Inet6AddressFormat {
     private final InternetAddressParser<Inet6Address, CidrInet6Network, Inet6Address> parser;
     private final Networks within;
     private final Networks excluding;
+    private final Optional<List<CidrInet6Network>> withinGiven;
+    private final Optional<List<CidrInet6Network>> excludingGiven;
     private final ReadRefusal readRefusal;
     private final WriteRefusal writeRefusal;
     /** {@link #readRefusal} as the read behind every form calls it, made once so that a read captures nothing. */
@@ -48,11 +50,13 @@ public final class Inet6AddressFormat {
 
     private Inet6AddressFormat(Builder builder) {
         InternetAddressParser.Builder<Inet6Address, CidrInet6Network, Inet6Address> options =
-                InternetAddress.ipv6Parser().excluding(builder.excluding);
+                InternetAddress.ipv6Parser().excluding(builder.excluding != null ? builder.excluding : List.of());
         if (builder.within != null) {
             options.within(builder.within);
         }
         this.parser = options.build();
+        this.withinGiven = Optional.ofNullable(builder.within);
+        this.excludingGiven = Optional.ofNullable(builder.excluding);
         this.within = new Networks(AddressFamily.IPV6, parser.within());
         this.excluding = new Networks(AddressFamily.IPV6, parser.excluding());
         this.readRefusal = builder.readRefusal;
@@ -61,26 +65,26 @@ public final class Inet6AddressFormat {
         this.throwing = new Inet6AddressRefusal<>() {
             @Override
             public Object syntax(CharSequence text, int from, int to, Reason reason, int index) {
-                throw read.syntax(text, from, to, reason, index);
+                throw read.syntax(text, from, to, Inet6AddressFormat.this, reason, index);
             }
 
             @Override
             public Object constraint(CharSequence text, int from, int to, Constraint constraint, long high,
                     long low) {
-                throw read.constraint(text, from, to, constraint, high, low);
+                throw read.constraint(text, from, to, Inet6AddressFormat.this, constraint, high, low);
             }
         };
         WriteRefusal write = writeRefusal;
         this.writing = new Inet6AddressRefusal<>() {
             @Override
             public Object syntax(CharSequence text, int from, int to, Reason reason, int index) {
-                throw write.syntax(text, reason, index);
+                throw write.syntax(text, Inet6AddressFormat.this, reason, index);
             }
 
             @Override
             public Object constraint(CharSequence text, int from, int to, Constraint constraint, long high,
                     long low) {
-                throw write.constraint(text, constraint);
+                throw write.constraint(text, Inet6AddressFormat.this, constraint);
             }
         };
     }
@@ -90,13 +94,14 @@ public final class Inet6AddressFormat {
         return new Builder();
     }
 
-    /** The networks given for {@code within}; empty where it is unset, no format holding an empty list. */
-    public List<CidrInet6Network> within() {
-        return parser.within();
+    /** The networks given for {@code within}, as given; empty where it was not given. */
+    public Optional<List<CidrInet6Network>> within() {
+        return withinGiven;
     }
 
-    public List<CidrInet6Network> excluding() {
-        return parser.excluding();
+    /** The networks given for {@code excluding}, as given; empty where it was not given, which excludes none. */
+    public Optional<List<CidrInet6Network>> excluding() {
+        return excludingGiven;
     }
 
     /** As {@link #readInet6Address(CharSequence, int, int)}, of the whole of {@code text}. */
@@ -134,19 +139,20 @@ public final class Inet6AddressFormat {
     /**
      * What {@code value} makes of the halves of the address {@code [from, to)} of {@code text} names, if the options
      * admit it. The options are judged before {@code value} is called, so it is called once for a text admitted and
-     * never for one refused; what it returns or throws is the read's, null included.
+     * never for one refused; what it returns or throws is the read's, but for null, which the read refuses with a
+     * {@link NullPointerException} naming the function.
      *
      * @throws RuntimeException what the format's {@link ReadRefusal} answers, where the text is refused
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if {@code text} or {@code value} is null
      */
     public <T> T readValue(CharSequence text, int from, int to, Inet6AddressValue<T> value) {
-        return parser.read(text, from, to, Formats.value(value), throwing);
+        return Formats.answered(parser.read(text, from, to, Formats.value(value), throwing), "Inet6AddressValue");
     }
 
     /** As {@link #readValue(CharSequence, int, int, Inet6AddressValue)}, of the octets {@code [from, to)}. */
     public <T> T readValue(byte[] text, int from, int to, Inet6AddressValue<T> value) {
-        return parser.read(text, from, to, Formats.value(value), throwing);
+        return Formats.answered(parser.read(text, from, to, Formats.value(value), throwing), "Inet6AddressValue");
     }
 
     /** As {@link #readString(CharSequence, int, int)}, of the whole of {@code text}. */
@@ -188,10 +194,11 @@ public final class Inet6AddressFormat {
 
     /**
      * What {@link #readValue(CharSequence, int, int, Inet6AddressValue)} would answer, or empty where it would refuse
-     * the text; a value function's null is empty too. The refusal is not called.
+     * the text; a value function's null is a {@link NullPointerException} naming the function, as there. The refusal is
+     * not called.
      */
     public <T> Optional<T> tryReadValue(CharSequence text, int from, int to, Inet6AddressValue<T> value) {
-        return Formats.optional(parser.read(text, from, to, Formats.value(value), Formats.QUIET));
+        return Formats.optional(parser.read(text, from, to, Formats.value(value), Formats.QUIET), "Inet6AddressValue");
     }
 
     public Optional<String> tryReadString(CharSequence text) {
@@ -217,18 +224,25 @@ public final class Inet6AddressFormat {
         return parser.read(text, from, to, ADMITTED, Formats.QUIET) != Formats.REFUSED;
     }
 
-    /** The first option {@code address} breaks, or empty where every one admits it, and so where it is written. */
-    public Optional<Constraint> violation(Inet6Address address) {
-        byte[] octets = Objects.requireNonNull(address, "address").getAddress();
-        return violation(Networks.high(octets), Networks.low(octets));
+    /**
+     * Whether {@link #write(StringBuilder, Inet6Address)} would write {@code address}: true exactly where it has no
+     * scope and every option admits it. It never throws, and answers false for null; it calls neither refusal.
+     */
+    public boolean isWritable(Inet6Address address) {
+        if (address == null || address.getScopeId() != 0 || address.getScopedInterface() != null) {
+            return false;
+        }
+        byte[] octets = address.getAddress();
+        return judge(Networks.high(octets), Networks.low(octets)) == null;
     }
 
     /**
-     * The first option the address of the halves {@code high} and {@code low} breaks, as {@link Inet6AddressValue#of}
-     * is handed them.
+     * Whether {@link #write(StringBuilder, long, long)} would write the address of the halves {@code high} and
+     * {@code low}, as {@link Inet6AddressValue#of} is handed them: true exactly where every option admits it. It never
+     * throws, calls neither refusal, and allocates nothing.
      */
-    public Optional<Constraint> violation(long high, long low) {
-        return Optional.ofNullable(judge(high, low));
+    public boolean isWritable(long high, long low) {
+        return judge(high, low) == null;
     }
 
     /**
@@ -250,7 +264,7 @@ public final class Inet6AddressFormat {
         long low = Networks.low(octets);
         Constraint broken = judge(high, low);
         if (broken != null) {
-            throw writeRefusal.constraint(address, broken);
+            throw writeRefusal.constraint(address, this, broken);
         }
         InternetAddress.writeIpv6(high, low, (Object) sink, 0);
     }
@@ -267,7 +281,7 @@ public final class Inet6AddressFormat {
         Formats.sink(sink);
         Constraint broken = judge(high, low);
         if (broken != null) {
-            throw writeRefusal.constraint(high, low, broken);
+            throw writeRefusal.constraint(high, low, this, broken);
         }
         InternetAddress.writeIpv6(high, low, (Object) sink, 0);
     }
@@ -299,7 +313,7 @@ public final class Inet6AddressFormat {
         Objects.requireNonNull(destination, "destination");
         Constraint broken = judge(high, low);
         if (broken != null) {
-            throw writeRefusal.constraint(high, low, broken);
+            throw writeRefusal.constraint(high, low, this, broken);
         }
         return InternetAddress.writeIpv6(high, low, destination, offset);
     }
@@ -314,9 +328,10 @@ public final class Inet6AddressFormat {
     /**
      * What a read of an {@link Inet6AddressFormat} throws in place of an address it refuses: the format is built with
      * one, and throws what it answers, so that the caller owns the refusal's type and its wording. Each method is given
-     * what the read was, the sequence and the range, and why it refused, and answers the exception to throw, which must
-     * not be null. It is called only where a read refuses, and never by a {@code tryRead} or {@link #isValid}. The
-     * sequence must not be retained past the call. No method has a default, so that a refusal answers each kind itself.
+     * what the read was, the sequence and the range, the format that refused, and why it refused, and answers the
+     * exception to throw, which must not be null. It is called only where a read refuses, and never by a
+     * {@code tryRead} or {@link #isValid}. The sequence must not be retained past the call. No method has a default, so
+     * that a refusal answers each kind itself.
      */
     public interface ReadRefusal {
 
@@ -326,13 +341,15 @@ public final class Inet6AddressFormat {
          * @param reason what was wrong, as {@link InternetAddressSyntaxException#reason()} says it
          * @param index where, as {@link InternetAddressSyntaxException#index()} says it: into {@code text}
          */
-        RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index);
+        RuntimeException syntax(CharSequence text, int from, int to, Inet6AddressFormat format, Reason reason,
+                int index);
 
         /**
          * The exception for {@code [from, to)} of {@code text}, the address of the halves {@code high} and {@code low},
-         * which breaks {@code constraint}, the first option in judging order it breaks.
+         * which breaks {@code constraint}, the first option of {@code format} in judging order it breaks.
          */
-        RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, long high, long low);
+        RuntimeException constraint(CharSequence text, int from, int to, Inet6AddressFormat format,
+                Constraint constraint, long high, long low);
 
         /**
          * The refusal a format reads with where it is given none: an {@link InternetAddressSyntaxException} or an
@@ -347,8 +364,8 @@ public final class Inet6AddressFormat {
      * What a write of an {@link Inet6AddressFormat} throws in place of a value it refuses: the format is built with
      * one, and throws what it answers, which must not be null. A write refuses where the format's read would refuse the
      * text it would write. Each method is handed what the write was asked to write, the address, its halves or the
-     * text, beside why it refused. It is called only where a write refuses, and the sink is then as it was. No method
-     * has a default, so that a refusal answers each kind itself.
+     * text, then the format that refused, then why it refused. It is called only where a write refuses, and the sink is
+     * then as it was. No method has a default, so that a refusal answers each kind itself.
      */
     public interface WriteRefusal {
 
@@ -356,19 +373,19 @@ public final class Inet6AddressFormat {
          * The exception for {@code text}, a {@code String} written, which the format's read refuses for
          * {@code reason} at {@code index}, an index into {@code text}.
          */
-        RuntimeException syntax(CharSequence text, Reason reason, int index);
+        RuntimeException syntax(CharSequence text, Inet6AddressFormat format, Reason reason, int index);
 
         /** The exception for {@code address}, a write of an address, which breaks {@code constraint}. */
-        RuntimeException constraint(Inet6Address address, Constraint constraint);
+        RuntimeException constraint(Inet6Address address, Inet6AddressFormat format, Constraint constraint);
 
         /**
          * The exception for the address of the halves {@code high} and {@code low}, a write of its halves or into
          * octets, which breaks {@code constraint}.
          */
-        RuntimeException constraint(long high, long low, Constraint constraint);
+        RuntimeException constraint(long high, long low, Inet6AddressFormat format, Constraint constraint);
 
         /** The exception for {@code text}, a {@code String} written that names an address, which breaks the constraint. */
-        RuntimeException constraint(CharSequence text, Constraint constraint);
+        RuntimeException constraint(CharSequence text, Inet6AddressFormat format, Constraint constraint);
 
         /**
          * The refusal a format writes with where it is given none: an {@link InternetAddressSyntaxException} or an
@@ -388,7 +405,8 @@ public final class Inet6AddressFormat {
 
         /** Null where unset. */
         private List<CidrInet6Network> within;
-        private List<CidrInet6Network> excluding = List.of();
+        /** Null where unset. */
+        private List<CidrInet6Network> excluding;
         private ReadRefusal readRefusal = ReadRefusal.throwing();
         private WriteRefusal writeRefusal = WriteRefusal.throwing();
 

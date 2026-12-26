@@ -43,7 +43,7 @@ public final class MacAddressFormat {
             this.octets = octets;
         }
 
-        /** The width in bits, 48 or 64, as a {@link ReadRefusal} is handed it. */
+        /** The width in bits, 48 or 64. */
         public int bits() {
             return octets * 8;
         }
@@ -68,7 +68,7 @@ public final class MacAddressFormat {
         this.writeRefusal = builder.writeRefusal;
         ReadRefusal refusal = readRefusal;
         this.throwing = (text, from, to, bits, reason, index) -> {
-            throw refusal.syntax(text, from, to, bits, reason, index);
+            throw refusal.syntax(text, from, to, this, reason, index);
         };
     }
 
@@ -77,6 +77,7 @@ public final class MacAddressFormat {
         return new Builder();
     }
 
+    /** The width read and written: what was given, else {@link Width#EUI_48}. */
     public Width width() {
         return width;
     }
@@ -136,19 +137,20 @@ public final class MacAddressFormat {
 
     /**
      * What {@code value} makes of the address {@code [from, to)} of {@code text} names, as a number. It is called once,
-     * for a text admitted, and never for one refused; what it returns or throws is the read's, null included.
+     * for a text admitted, and never for one refused; what it returns or throws is the read's, but for null, which the
+     * read refuses with a {@link NullPointerException} naming the function.
      *
      * @throws RuntimeException what the format's {@link ReadRefusal} answers, where the text is refused
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if {@code text} or {@code value} is null
      */
     public <T> T readValue(CharSequence text, int from, int to, MacAddressValue<T> value) {
-        return read(text, from, to, Formats.value(value));
+        return Formats.answered(read(text, from, to, Formats.value(value)), "MacAddressValue");
     }
 
     /** As {@link #readValue(CharSequence, int, int, MacAddressValue)}, of the octets {@code [from, to)}. */
     public <T> T readValue(byte[] text, int from, int to, MacAddressValue<T> value) {
-        return read(text, from, to, Formats.value(value));
+        return Formats.answered(read(text, from, to, Formats.value(value)), "MacAddressValue");
     }
 
     /** As {@link #readString(CharSequence, int, int)}, of the whole of {@code text}. */
@@ -199,10 +201,11 @@ public final class MacAddressFormat {
 
     /**
      * What {@link #readValue(CharSequence, int, int, MacAddressValue)} would answer, or empty where it would refuse the
-     * text; a value function's null is empty too. The refusal is not called.
+     * text; a value function's null is a {@link NullPointerException} naming the function, as there. The refusal is not
+     * called.
      */
     public <T> Optional<T> tryReadValue(CharSequence text, int from, int to, MacAddressValue<T> value) {
-        return Formats.optional(quiet(text, from, to, Formats.value(value)));
+        return Formats.optional(quiet(text, from, to, Formats.value(value)), "MacAddressValue");
     }
 
     public Optional<String> tryReadString(CharSequence text) {
@@ -227,6 +230,22 @@ public final class MacAddressFormat {
     /** As {@link #isValid(CharSequence, int, int)}, of the octets {@code [from, to)} of {@code text}. */
     public boolean isValid(byte[] text, int from, int to) {
         return quiet(text, from, to, ADMITTED) != Formats.REFUSED;
+    }
+
+    /**
+     * Whether {@link #write(StringBuilder, byte[])} would write the address whose octets are {@code octets}: true
+     * exactly where it has the format's width. It never throws, and answers false for null; it allocates nothing.
+     */
+    public boolean isWritable(byte[] octets) {
+        return octets != null && octets.length == width.octets;
+    }
+
+    /**
+     * Whether {@link #write(StringBuilder, long)} would write the address whose number is {@code address}: true exactly
+     * where it has no bit set above the format's width. It never throws, and allocates nothing.
+     */
+    public boolean isWritable(long address) {
+        return width == Width.EUI_64 || address >>> 48 == 0;
     }
 
     /**
@@ -273,7 +292,7 @@ public final class MacAddressFormat {
         Objects.requireNonNull(text, "text");
         long refused = MacAddress.scan(text, 0, text.length(), width.octets);
         if (refused != -1L) {
-            throw writeRefusal.syntax(text, width.bits(), MacAddress.reason(refused), (int) refused);
+            throw writeRefusal.syntax(text, this, MacAddress.reason(refused), (int) refused);
         }
         sink.append(text);
     }
@@ -350,20 +369,20 @@ public final class MacAddressFormat {
     /**
      * What a read of a {@link MacAddressFormat} throws in place of an address it refuses: the format is built with one,
      * and throws what it answers, so that the caller owns the refusal's type and its wording. It is given what the read
-     * was, the sequence and the range, and why it refused, and answers the exception to throw, which must not be null.
-     * It is called only where a read refuses, and never by a {@code tryRead} or {@link #isValid}. The sequence must not
-     * be retained past the call.
+     * was, the sequence and the range, the format that refused, whose {@link #width()} the text is not of, and why it
+     * refused, and answers the exception to throw, which must not be null. It is called only where a read refuses, and
+     * never by a {@code tryRead} or {@link #isValid}. The sequence must not be retained past the call.
      */
     @FunctionalInterface
     public interface ReadRefusal {
 
         /**
-         * The exception for {@code [from, to)} of {@code text}, which is not an address of {@code bits}, 48 or 64.
+         * The exception for {@code [from, to)} of {@code text}, which is not an address of the width of {@code format}.
          *
          * @param reason what was wrong, as {@link MacAddressSyntaxException#reason()} says it
          * @param index where, as {@link MacAddressSyntaxException#index()} says it: into {@code text}
          */
-        RuntimeException syntax(CharSequence text, int from, int to, int bits, Reason reason, int index);
+        RuntimeException syntax(CharSequence text, int from, int to, MacAddressFormat format, Reason reason, int index);
 
         /** The refusal a format reads with where it is given none: a {@link MacAddressSyntaxException}. */
         static ReadRefusal throwing() {
@@ -373,17 +392,17 @@ public final class MacAddressFormat {
 
     /**
      * What a write of a {@code String} by a {@link MacAddressFormat} throws in place of a text its read refuses: the
-     * format is built with one. It answers the exception to throw, which must not be null, and is called only where a
-     * write refuses; the sink is then as it was.
+     * format is built with one. It is handed the text, the format that refused and why, and answers the exception to
+     * throw, which must not be null. It is called only where a write refuses; the sink is then as it was.
      */
     @FunctionalInterface
     public interface WriteRefusal {
 
         /**
-         * The exception for {@code text}, which the format's read of {@code bits}, 48 or 64, refuses for {@code reason}
-         * at {@code index}, an index into {@code text}.
+         * The exception for {@code text}, which the read of {@code format}, of its width, refuses for {@code reason} at
+         * {@code index}, an index into {@code text}.
          */
-        RuntimeException syntax(CharSequence text, int bits, Reason reason, int index);
+        RuntimeException syntax(CharSequence text, MacAddressFormat format, Reason reason, int index);
 
         /** The refusal a format writes with where it is given none: a {@link MacAddressSyntaxException}. */
         static WriteRefusal throwing() {

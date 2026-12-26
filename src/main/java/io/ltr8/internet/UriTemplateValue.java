@@ -15,7 +15,8 @@ public interface UriTemplateValue<T> {
 
     /**
      * The value of the template {@code text} holds over {@code [from, to)}, of {@code level}, as
-     * {@link UriTemplate#level()} says it. What it returns, null included, is the read's result.
+     * {@link UriTemplate#level()} says it. What it returns is the read's result, and must not be null: a read throws a
+     * {@link NullPointerException} naming the function where it is.
      */
     T of(CharSequence text, int from, int to, int level);
 }

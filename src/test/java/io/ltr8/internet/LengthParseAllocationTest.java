@@ -29,19 +29,19 @@ class LengthParseAllocationTest {
                     -> Boolean.TRUE;
     private static final IriFormat REFERENCE_HELD = IriFormat.builder().readRefusal(new IriFormat.ReadRefusal() {
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, IriSyntaxException.Reason reason,
-                int index) {
+        public RuntimeException syntax(CharSequence text, int from, int to, IriFormat format,
+                IriSyntaxException.Reason reason, int index) {
             return HELD;
         }
 
         @Override
-        public RuntimeException length(CharSequence text, int from, int to,
-                IriConstraintException.Constraint constraint, int bound) {
+        public RuntimeException length(CharSequence text, int from, int to, IriFormat format,
+                IriConstraintException.Constraint constraint, long bound) {
             return HELD;
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to,
+        public RuntimeException constraint(CharSequence text, int from, int to, IriFormat format,
                 IriConstraintException.Constraint constraint, int schemeEnd) {
             return HELD;
         }
@@ -51,14 +51,14 @@ class LengthParseAllocationTest {
     private static final MailboxFormat MAILBOX_HELD = MailboxFormat.builder().allowDotAtomDomain(true)
             .readRefusal(new MailboxFormat.ReadRefusal() {
                 @Override
-                public RuntimeException syntax(CharSequence text, int from, int to,
+                public RuntimeException syntax(CharSequence text, int from, int to, MailboxFormat format,
                         MailboxSyntaxException.Reason reason, int index) {
                     return HELD;
                 }
 
                 @Override
-                public RuntimeException length(CharSequence text, int from, int to,
-                        MailboxConstraintException.Constraint constraint, int bound) {
+                public RuntimeException length(CharSequence text, int from, int to, MailboxFormat format,
+                        MailboxConstraintException.Constraint constraint, long bound) {
                     return HELD;
                 }
             }).build();

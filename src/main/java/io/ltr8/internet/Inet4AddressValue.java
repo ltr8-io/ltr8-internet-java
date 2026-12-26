@@ -16,7 +16,8 @@ public interface Inet4AddressValue<T> {
 
     /**
      * The value of the address whose four octets are {@code address}, the first the most significant, as
-     * {@code 192.0.2.1} is {@code 0xC0000201}. What it returns, null included, is the read's result.
+     * {@code 192.0.2.1} is {@code 0xC0000201}. What it returns is the read's result, and must not be null: a read
+     * throws a {@link NullPointerException} naming the function where it is.
      */
     T of(int address);
 }

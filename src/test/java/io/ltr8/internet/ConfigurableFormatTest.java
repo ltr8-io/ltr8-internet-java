@@ -6,10 +6,12 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.ltr8.internet.CidrConstraintException.Constraint;
+import java.net.Inet4Address;
+import java.net.Inet6Address;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
-import java.util.OptionalInt;
+import java.util.OptionalLong;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.Test;
@@ -74,8 +76,9 @@ class ConfigurableFormatTest {
     void withinIsJudgedBeforeExcluding() {
         Inet4AddressFormat format = Inet4AddressFormat.builder().within(v4("192.168.0.0/16"))
                 .excluding(v4("10.0.0.0/8")).build();
-        assertEquals(Optional.of(InternetAddressConstraintException.Constraint.WITHIN),
-                format.violation(IPV4.readInet4Address("10.0.0.1")));
+        assertFalse(format.isWritable(IPV4.readInet4Address("10.0.0.1")));
+        assertEquals(InternetAddressConstraintException.Constraint.WITHIN, writeRefused(format,
+                IPV4.readInet4Address("10.0.0.1")));
     }
 
     @Test
@@ -84,19 +87,24 @@ class ConfigurableFormatTest {
         assertTrue(format.isValid("203.0.113.1"));
         assertFalse(format.isValid("10.9.9.9"));
         assertTrue(Inet6AddressFormat.builder().build().isValid("::"));
-        assertEquals(List.of(), format.within());
-        assertEquals(v4("10.0.0.0/8"), format.excluding());
+        assertEquals(Optional.empty(), format.within());
+        assertEquals(Optional.of(v4("10.0.0.0/8")), format.excluding());
     }
 
     @Test
-    void violationJudgesAnAddressValue() {
-        assertEquals(Optional.empty(), PRIVATE_V4.violation(IPV4.readInet4Address("10.2.3.4")));
-        assertEquals(Optional.of(InternetAddressConstraintException.Constraint.WITHIN),
-                PRIVATE_V4.violation(IPV4.readInet4Address("8.8.8.8")));
-        assertEquals(Optional.of(InternetAddressConstraintException.Constraint.EXCLUDING),
-                PRIVATE_V4.violation(IPV4.readInet4Address("10.1.0.0")));
-        assertEquals(Optional.of(InternetAddressConstraintException.Constraint.WITHIN),
-                DOCUMENTATION_V6.violation(IPV6.readInet6Address("::ffff:10.0.0.1")));
+    void isWritableJudgesAnAddressValue() {
+        assertTrue(PRIVATE_V4.isWritable(IPV4.readInet4Address("10.2.3.4")));
+        assertFalse(PRIVATE_V4.isWritable(IPV4.readInet4Address("8.8.8.8")));
+        assertEquals(InternetAddressConstraintException.Constraint.WITHIN, writeRefused(PRIVATE_V4,
+                IPV4.readInet4Address("8.8.8.8")));
+        assertFalse(PRIVATE_V4.isWritable(IPV4.readInet4Address("10.1.0.0")));
+        assertEquals(InternetAddressConstraintException.Constraint.EXCLUDING, writeRefused(PRIVATE_V4,
+                IPV4.readInet4Address("10.1.0.0")));
+        Inet6Address mapped = IPV6.readInet6Address("::ffff:10.0.0.1");
+        assertFalse(DOCUMENTATION_V6.isWritable(mapped));
+        assertEquals(InternetAddressConstraintException.Constraint.WITHIN, assertThrows(
+                InternetAddressConstraintException.class, () -> DOCUMENTATION_V6.write(new StringBuilder(), mapped))
+                .constraint());
     }
 
     @Test
@@ -132,9 +140,9 @@ class ConfigurableFormatTest {
                 "10.0.0.0/8"));
         assertEquals(CidrInet6Network.parse("2001:db8::/32"), CidrInet6NetworkFormat.STANDARD.readCidrInet6Network(
                 "2001:db8::/32"));
-        assertEquals(List.of(), IPV4.within());
-        assertEquals(List.of(), IPV6.excluding());
-        assertEquals(OptionalInt.empty(), CidrInet6NetworkFormat.STANDARD.maxPrefix());
+        assertEquals(Optional.empty(), IPV4.within());
+        assertEquals(Optional.empty(), IPV6.excluding());
+        assertEquals(OptionalLong.empty(), CidrInet6NetworkFormat.STANDARD.maxPrefix());
         assertRefused(CidrInet6NetworkFormat.STANDARD, "2001:db8::1/32", Constraint.ZERO_HOST_BITS);
     }
 
@@ -143,18 +151,24 @@ class ConfigurableFormatTest {
         CidrInet4NetworkFormat unconstrained = CidrInet4NetworkFormat.builder().build();
         assertRefused(unconstrained, "10.1.0.0/8", Constraint.ZERO_HOST_BITS);
         assertTrue(CidrInet4Network.isWellFormed("10.1.0.0/8"));
-        assertEquals(OptionalInt.empty(), unconstrained.minPrefix());
-        assertEquals(OptionalInt.empty(), unconstrained.maxPrefix());
-        assertEquals(List.of(), unconstrained.within());
-        assertEquals(OptionalInt.of(16), SUBNET_V4.minPrefix());
-        assertEquals(OptionalInt.of(24), SUBNET_V4.maxPrefix());
+        assertEquals(OptionalLong.empty(), unconstrained.minPrefix());
+        assertEquals(OptionalLong.empty(), unconstrained.maxPrefix());
+        assertEquals(Optional.empty(), unconstrained.within());
+        assertEquals(OptionalLong.of(16), SUBNET_V4.minPrefix());
+        assertEquals(OptionalLong.of(24), SUBNET_V4.maxPrefix());
     }
 
     @Test
-    void violationJudgesANetworkValue() {
-        assertEquals(Optional.empty(), SUBNET_V4.violation(CidrInet4Network.parse("10.2.3.0/24")));
-        assertEquals(Optional.of(Constraint.ZERO_HOST_BITS), SUBNET_V4.violation(CidrInet4Network.parse("10.2.3.1/24")));
-        assertEquals(Optional.of(Constraint.WITHIN), SUBNET_V6.violation(CidrInet6Network.parse("fd00::/48")));
+    void isWritableJudgesANetworkValue() {
+        assertTrue(SUBNET_V4.isWritable(CidrInet4Network.parse("10.2.3.0/24")));
+        CidrInet4Network hostBits = CidrInet4Network.parse("10.2.3.1/24");
+        assertFalse(SUBNET_V4.isWritable(hostBits));
+        assertEquals(Constraint.ZERO_HOST_BITS, assertThrows(CidrConstraintException.class,
+                () -> SUBNET_V4.write(new StringBuilder(), hostBits)).constraint());
+        CidrInet6Network outside = CidrInet6Network.parse("fd00::/48");
+        assertFalse(SUBNET_V6.isWritable(outside));
+        assertEquals(Constraint.WITHIN, assertThrows(CidrConstraintException.class,
+                () -> SUBNET_V6.write(new StringBuilder(), outside)).constraint());
     }
 
     @Test
@@ -171,9 +185,9 @@ class ConfigurableFormatTest {
         assertBuildRefused("maxPrefix", () -> CidrInet4NetworkFormat.builder().maxPrefix(33).build());
         assertBuildRefused("maxPrefix", () -> CidrInet6NetworkFormat.builder().maxPrefix(129).build());
         assertBuildRefused("minPrefix", () -> CidrInet4NetworkFormat.builder().minPrefix(20).maxPrefix(10).build());
-        assertEquals(OptionalInt.of(128), CidrInet6NetworkFormat.builder().minPrefix(0).maxPrefix(128).build()
+        assertEquals(OptionalLong.of(128), CidrInet6NetworkFormat.builder().minPrefix(0).maxPrefix(128).build()
                 .maxPrefix());
-        assertEquals(OptionalInt.of(7), CidrInet4NetworkFormat.builder().minPrefix(7).maxPrefix(7).build()
+        assertEquals(OptionalLong.of(7), CidrInet4NetworkFormat.builder().minPrefix(7).maxPrefix(7).build()
                 .minPrefix());
     }
 
@@ -222,6 +236,15 @@ class ConfigurableFormatTest {
         }
         assertEquals(Optional.ofNullable(parsed), tryParse.apply(text), text);
         assertEquals(parsed != null, isValid.test(text), text);
+    }
+
+    private static InternetAddressConstraintException.Constraint writeRefused(Inet4AddressFormat format,
+            Inet4Address address) {
+        StringBuilder sink = new StringBuilder();
+        InternetAddressConstraintException.Constraint refused = assertThrows(InternetAddressConstraintException.class,
+                () -> format.write(sink, address)).constraint();
+        assertEquals("", sink.toString());
+        return refused;
     }
 
     private static void assertRefused(CidrInet4NetworkFormat format, String text, Constraint constraint) {

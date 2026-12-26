@@ -171,20 +171,20 @@ class IriTest {
         RuntimeException answered = new RuntimeException("refused");
         IriFormat format = IriFormat.builder().readRefusal(new IriFormat.ReadRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, IriSyntaxException.Reason reason,
-                    int index) {
+            public RuntimeException syntax(CharSequence text, int from, int to, IriFormat format,
+                    IriSyntaxException.Reason reason, int index) {
                 refusal[0] = List.of(reason, index);
                 return answered;
             }
 
             @Override
-            public RuntimeException length(CharSequence text, int from, int to, IriConstraintException.Constraint c,
-                    int bound) {
+            public RuntimeException length(CharSequence text, int from, int to, IriFormat format,
+                    IriConstraintException.Constraint c, long bound) {
                 throw new AssertionError("refused for " + c);
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to,
+            public RuntimeException constraint(CharSequence text, int from, int to, IriFormat format,
                     IriConstraintException.Constraint c, int schemeEnd) {
                 throw new AssertionError("refused for " + c);
             }

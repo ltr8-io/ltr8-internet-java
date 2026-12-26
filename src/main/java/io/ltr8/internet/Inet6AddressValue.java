@@ -15,9 +15,10 @@ package io.ltr8.internet;
 public interface Inet6AddressValue<T> {
 
     /**
-     * The value of the address whose first eight octets are {@code high} and last eight {@code low}, the first octet
-     * of each the most significant, as {@code 2001:db8::1} is {@code 0x20010DB800000000} and {@code 1}. What it
-     * returns, null included, is the read's result.
+     * The value of the address whose first eight octets are {@code high} and last eight {@code low}, the first octet of
+     * each the most significant, as {@code 2001:db8::1} is {@code 0x20010DB800000000} and {@code 1}. What it returns is
+     * the read's result, and must not be null: a read throws a {@link NullPointerException} naming the function where
+     * it is.
      */
     T of(long high, long low);
 }
