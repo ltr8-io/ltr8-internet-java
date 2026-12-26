@@ -304,6 +304,63 @@ have bounds of their own. There is no way to say no bound: a longer text takes a
 `URI` is a value already. `expand` into an `Iri` reads the expansion by the parser it is given, and holds it to that
 parser's bound. `violation` judges no length.
 
+## Formats
+
+Each type has a format, which reads it and writes it under one set of options. A format is made by its builder, and
+`STANDARD` is the format of no option set. It is immutable and not generic, and its options are readable from it.
+
+| Format | Reads and writes | Options | Writes a value as |
+|---|---|---|---|
+| `MacAddressFormat` | an EUI as `byte[]` or `long` | `width`: `EUI_48`, `EUI_64` | uppercase hex, `-` between octets |
+| `Inet4AddressFormat` | `Inet4Address`, or its bits | `within`, `excluding` | the dotted quad |
+| `Inet6AddressFormat` | `Inet6Address`, or its halves | `within`, `excluding` | RFC 5952's text |
+| `CidrInet4NetworkFormat` | `CidrInet4Network`, or its bits and prefix length | `minPrefix`, `maxPrefix`, `within`, `excluding` | the dotted quad, `/`, the prefix length |
+| `CidrInet6NetworkFormat` | `CidrInet6Network`, or its halves and prefix length | as the IPv4 network's | RFC 5952's text, `/`, the prefix length |
+| `HostNameFormat` | `HostName` | `allowIdn` | its U-label form, ASCII's letters lowercase |
+| `HostFormat` | `Host`, or an address's bits | none | its member's canonical text, an IPv6 address unbracketed |
+| `HostPortFormat` | `HostPort`, or an address's bits and a port | `allowIdn`, `allowNoPort`, `minPort`, `maxPort` | its canonical text, an IPv6 address bracketed |
+| `MailboxFormat` | `Mailbox` | `allowDotAtomDomain`, `allowInternationalized`, `minLength`, `maxLength` | its text |
+| `IriFormat` | `Iri` | `grammar`: `IRI`, `URI`; `minLength`, `maxLength`, `schemes`, `allowRelative`, `allowFragment` | its text |
+| `UriTemplateFormat` | `UriTemplate` | `minLength`, `maxLength`, `maxLevel` | its text |
+
+Every format reads in the same five ways, each of a whole `CharSequence`, a range `[from, to)` of one, and a range of a
+`byte[]` read as UTF-8, but a template's, which the library reads from no octets:
+
+- `read` and the type's name, `readInet4Address`, answers the library's value, and `readBytes` and `readLong` an
+  EUI's;
+- `readValue` answers what the caller's value function, given at the read, makes of what the read found;
+- `readString` answers the text as given, where the read would admit it;
+- `tryRead` and the same names answer an `Optional` in place of refusing;
+- `isValid` answers a `boolean`, and makes no exception.
+
+A refused read throws what the format's `ReadRefusal` answers, which is the library's exception until the builder is
+given another. A refusal function answers the exception to throw and never a value, and is called only where a read
+refuses: no `tryRead` and no `isValid` calls it.
+
+A write appends to a `StringBuilder` the text that the format's read gives back as the same value, and refuses where
+that read would refuse it, through the format's `WriteRefusal`; a refused write appends nothing. `write` of the value
+writes it in the spelling the table names, and `write` of its parts, the numbers a value function is handed, writes
+the same. `write` of a `String` judges the text as `readString` does and appends it as given, so a caller who wants
+another spelling, a host name's A-label form or a bracketed host, writes it as text. An address and an EUI are also
+written into a `byte[]`. A mailbox, a reference and a template are their text, so each has one spelling, and a write
+of one read under other options judges it again.
+
+What a value is, and so which spellings are one value:
+
+- an EUI is its octets; `00:1a:2b:3c:4d:5e` and `00-1A-2B-3C-4D-5E` are one;
+- an address is its family and bits; `2001:DB8:0::1` and `2001:db8::1` are one, and `::ffff:192.0.2.1` is no
+  `192.0.2.1`;
+- a network is its bits and prefix length;
+- a host name is the name; `Example.COM`, `example.com`, `xn--bcher-kva.example` and `bücher.example` are two values,
+  each of two spellings;
+- a host is its member, so `[::1]` and `::1` are one; a host and port is its host and its port's number, so
+  `example.com:080` and `example.com:80` are one, and `example.com:` is `example.com`;
+- a mailbox, a reference and a template are their text, and no two spellings are one: a reference's case, its
+  percent-encoding, its host's label form and its IPv6 address's compression are kept as written.
+
+A conversion is no write of a value's text, and stays where it is: `Iri.toJavaUri()` and `Iri.fromJavaUri`, and a
+template's `expand`. The formats stand beside the parsers, which are unchanged; both read every case of the suite.
+
 ## Use
 
 Each format reads three ways: a throwing `parse`, a `tryParse` answering an `Optional`, and a test answering a

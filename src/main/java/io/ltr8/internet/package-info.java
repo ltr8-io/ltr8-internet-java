@@ -30,6 +30,16 @@
  *       {@link io.ltr8.internet.UriTemplateParser}, which may refuse a template above a level.</li>
  * </ul>
  *
+ * <p><b>Each type has a format, which reads it and writes it under one set of options</b>:
+ * {@link io.ltr8.internet.MacAddressFormat}, {@link io.ltr8.internet.Inet4AddressFormat},
+ * {@link io.ltr8.internet.Inet6AddressFormat}, {@link io.ltr8.internet.CidrInet4NetworkFormat},
+ * {@link io.ltr8.internet.CidrInet6NetworkFormat}, {@link io.ltr8.internet.HostNameFormat},
+ * {@link io.ltr8.internet.HostFormat}, {@link io.ltr8.internet.HostPortFormat}, {@link io.ltr8.internet.MailboxFormat},
+ * {@link io.ltr8.internet.IriFormat} and {@link io.ltr8.internet.UriTemplateFormat}. A format is made by its builder,
+ * and its {@code STANDARD} is the format of no option set. Its reads answer the library's value, a caller's value
+ * function's, or the text as given, and refuse through the refusal it was built with; its writes append the text its
+ * read gives back as the same value, and refuse where that read would refuse it. The formats stand beside the parsers.
+ *
  * <p>Every one exists because the JDK's answer is a different grammar: {@code java.net.URI} implements RFC 2396
  * and cannot hold a host beyond US-ASCII, and {@code java.net.InetAddress}'s literal parsing admits leading zeros,
  * short forms and bare integers. JDK types are where values may be held, never what judges text.

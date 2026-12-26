@@ -3,6 +3,17 @@
 What each version of `ltr8-internet` changed. Its `MAJOR.MINOR` is the project's, the same in every port; its patch
 is this port's own.
 
+## Unreleased
+
+- **A format of each type reads it and writes it, under one set of options.** `MacAddressFormat`,
+  `Inet4AddressFormat`, `Inet6AddressFormat`, `CidrInet4NetworkFormat`, `CidrInet6NetworkFormat`, `HostNameFormat`,
+  `HostFormat`, `HostPortFormat`, `MailboxFormat`, `IriFormat` and `UriTemplateFormat` are each made by a builder of
+  the parser's options under their present names, with a `readRefusal` and a `writeRefusal` that answer the exception
+  to throw. Each reads its type, a caller's value through a value function given at the read, and the text as given,
+  with `tryRead` and `isValid` beside them, and writes the value, its parts and a `String` into a `StringBuilder`, an
+  address and an EUI into a `byte[]` too, refusing what its read would refuse. The parsers are unchanged, and the
+  hub's suite runs through both.
+
 ## 1.0.1 - 2026-12-17
 
 - **Runs beside ltr8-unicode-identifier 1.1.0.** It depends on 1.1.0 and is compiled against it. 1.0.0 calls the
