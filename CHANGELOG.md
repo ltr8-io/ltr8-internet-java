@@ -13,6 +13,9 @@ is this port's own.
   with `tryRead` and `isValid` beside them, and writes the value, its parts and a `String` into a `StringBuilder`, an
   address and an EUI into a `byte[]` too, refusing what its read would refuse. The parsers are unchanged, and the
   hub's suite runs through both.
+- **A write's refusal is handed what the write was asked to write**: the value, its parts or the text, a number of
+  the parts an `int`'s widened to `long`, nothing boxed. A mailbox, a reference and a template hand the text they
+  hold. The library's own refusal holds nothing of it.
 
 ## 1.0.1 - 2026-12-17
 

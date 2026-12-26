@@ -130,7 +130,7 @@ class MailboxFormatTest {
                     }
 
                     @Override
-                    public RuntimeException length(Constraint constraint, int most) {
+                    public RuntimeException length(CharSequence text, Constraint constraint, int most) {
                         return answered;
                     }
                 }).build();

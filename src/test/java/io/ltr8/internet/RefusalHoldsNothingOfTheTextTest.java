@@ -239,6 +239,63 @@ class RefusalHoldsNothingOfTheTextTest {
         each("QZX@QW", bounded::parse, bounded::parse);
     }
 
+    /**
+     * A write's default refusal holds nothing of what the write was asked to write: a value, its parts or a text, each
+     * written so that a leak would show as its text.
+     */
+    @Test
+    void noRefusedWriteHoldsWhatItWasAskedToWrite() {
+        StringBuilder sink = new StringBuilder();
+        Inet4AddressFormat within4 = Inet4AddressFormat.builder()
+                .within(List.of(CidrInet4NetworkFormat.STANDARD.readCidrInet4Network("192.0.2.0/24"))).build();
+        holdsNothing("198.51.100.7", () -> within4.write(sink, Inet4AddressFormat.STANDARD.readInet4Address(
+                "198.51.100.7")));
+        holdsNothing("198.51.100.7", () -> within4.write(sink, 0xC6336407));
+        holdsNothing("198.51.100.7", () -> within4.write(new byte[16], 0, 0xC6336407));
+        for (String text : List.of("198.51.100.7", "198.51.100.07")) {
+            holdsNothing(text, () -> within4.write(sink, text));
+        }
+        Inet6AddressFormat within6 = Inet6AddressFormat.builder()
+                .within(List.of(CidrInet6NetworkFormat.STANDARD.readCidrInet6Network("2001:db8::/32"))).build();
+        holdsNothing("fe80:abcd::7", () -> within6.write(sink, Inet6AddressFormat.STANDARD.readInet6Address(
+                "FE80:ABCD::7")));
+        for (String text : List.of("FE80:ABCD::7", "FE80:ABCD::QZ")) {
+            holdsNothing(text, () -> within6.write(sink, text));
+        }
+        CidrInet4NetworkFormat narrow4 = CidrInet4NetworkFormat.builder().minPrefix(28).build();
+        holdsNothing("198.51.100.0/24", () -> narrow4.write(sink, CidrInet4NetworkFormat.STANDARD
+                .readCidrInet4Network("198.51.100.0/24")));
+        for (String text : List.of("198.51.100.0/24", "198.51.100.256/24")) {
+            holdsNothing(text, () -> narrow4.write(sink, text));
+        }
+        CidrInet6NetworkFormat narrow6 = CidrInet6NetworkFormat.builder().maxPrefix(48).build();
+        holdsNothing("fe80:abcd::/64", () -> narrow6.write(sink, CidrInet6NetworkFormat.STANDARD
+                .readCidrInet6Network("FE80:ABCD::/64")));
+        HostNameFormat ascii = HostNameFormat.builder().allowIdn(false).build();
+        holdsNothing("q\u00FCzx.qwz", () -> ascii.write(sink, HostNameFormat.STANDARD.readHostName("q\u00FCzx.qwz")));
+        for (String text : List.of("q\u00FCzx.qwz", "QZ_X.QWZ")) {
+            holdsNothing(text, () -> ascii.write(sink, text));
+            holdsNothing(text, () -> HostFormat.STANDARD.write(sink, text + "%"));
+        }
+        HostPortFormat low = HostPortFormat.builder().maxPort(80).build();
+        holdsNothing("qzx.qwz:8080", () -> low.write(sink, HostPortFormat.STANDARD.readHostPort("QZX.QWZ:8080")));
+        for (String text : List.of("QZX.QWZ:8080", "QZX.QWZ:8A")) {
+            holdsNothing(text, () -> low.write(sink, text));
+        }
+        MailboxFormat short9 = MailboxFormat.builder().allowDotAtomDomain(true).maxLength(9).build();
+        holdsNothing("QZXQW@QZX.QWZ", () -> short9.write(sink, MailboxFormat.STANDARD.readMailbox("QZXQW@QZX.QWZ")));
+        holdsNothing("QZX..QW@QZX.QWZ", () -> short9.write(sink, "QZX..QW@QZX.QWZ"));
+        IriFormat web = IriFormat.builder().grammar(Iri.Grammar.URI).allowRelative(false).maxLength(12).build();
+        holdsNothing("QZX/QWZ", () -> web.write(sink, IriFormat.STANDARD.readIri("QZX/QWZ")));
+        holdsNothing("HTTPS://QZX/QWZ", () -> web.write(sink, IriFormat.STANDARD.readIri("HTTPS://QZX/QWZ")));
+        holdsNothing("HTTPS://QZX/\u00E9\u00E8", () -> web.write(sink, "HTTPS://QZX/\u00E9\u00E8"));
+        UriTemplateFormat levelOne = UriTemplateFormat.builder().maxLevel(1).build();
+        holdsNothing("{+QZX}", () -> levelOne.write(sink, UriTemplateFormat.STANDARD.readUriTemplate("{+QZX}")));
+        holdsNothing("{QZX", () -> levelOne.write(sink, "{QZX"));
+        holdsNothing("0A-1B-2C-3D-4E-5G", () -> MacAddressFormat.STANDARD.write(sink, "0A-1B-2C-3D-4E-5G"));
+        assertEquals(0, sink.length(), "a refused write appends nothing");
+    }
+
     /** A value already made is refused by its parser's options with the constraint alone. */
     @Test
     void aViolationOfAValueMadeHoldsNothingOfIt() {

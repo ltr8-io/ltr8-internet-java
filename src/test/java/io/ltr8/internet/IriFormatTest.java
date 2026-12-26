@@ -141,7 +141,7 @@ class IriFormatTest {
                     }
 
                     @Override
-                    public RuntimeException length(Constraint constraint, int bound) {
+                    public RuntimeException length(CharSequence text, Constraint constraint, int bound) {
                         return answered;
                     }
 

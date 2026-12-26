@@ -191,17 +191,17 @@ public final class UriTemplateFormat {
         Objects.requireNonNull(text, "text");
         int to = text.length();
         if (LengthBound.isShorterThan(text, 0, to, minLength)) {
-            throw writeRefusal.length(Constraint.MIN_LENGTH, minLength);
+            throw writeRefusal.length(text, Constraint.MIN_LENGTH, minLength);
         }
         if (LengthBound.isLongerThan(text, 0, to, maxLength)) {
-            throw writeRefusal.length(Constraint.MAX_LENGTH, maxLength);
+            throw writeRefusal.length(text, Constraint.MAX_LENGTH, maxLength);
         }
         long scanned = UriTemplateGrammar.scan(text, 0, to);
         if (scanned < 0) {
             throw writeRefusal.syntax(text, UriTemplateGrammar.reason(scanned), UriTemplateGrammar.index(scanned));
         }
         if (scanned > maxLevel) {
-            throw writeRefusal.constraint(Constraint.MAX_LEVEL, (int) scanned);
+            throw writeRefusal.constraint(text, Constraint.MAX_LEVEL, (int) scanned);
         }
         sink.append(text);
     }
@@ -280,20 +280,23 @@ public final class UriTemplateFormat {
     }
 
     /**
-     * What a write of a {@link UriTemplateFormat} throws in place of a template or a text it refuses, which the
-     * format's read refuses: the format is built with one, and throws what it answers, which must not be null. It is
-     * called only where a write refuses, and the sink is then as it was. No method has a default.
+     * What a write of a {@link UriTemplateFormat} throws in place of a value it refuses: the format is built with one,
+     * and throws what it answers, which must not be null. A write refuses where the format's read would refuse the text
+     * it would write. Each method is handed what the write was asked to write, the text, beside why it refused. A
+     * template is its text, so a write of one hands the text the template holds, and nothing is copied to hand it over.
+     * It is called only where a write refuses, and the sink is then as it was. No method has a default, so that a
+     * refusal answers each kind itself.
      */
     public interface WriteRefusal {
 
         /** The exception for {@code text}, which the read refuses for {@code reason} at {@code index} into it. */
         RuntimeException syntax(CharSequence text, Reason reason, int index);
 
-        /** The exception for a text whose length in code points breaks {@code bound}. */
-        RuntimeException length(Constraint constraint, int bound);
+        /** The exception for {@code text}, whose length in code points breaks {@code bound}. */
+        RuntimeException length(CharSequence text, Constraint constraint, int bound);
 
-        /** The exception for a template of {@code level}, above the maximum. */
-        RuntimeException constraint(Constraint constraint, int level);
+        /** The exception for {@code text}, a template of {@code level}, above the maximum. */
+        RuntimeException constraint(CharSequence text, Constraint constraint, int level);
 
         /**
          * The refusal a format of {@code maxLevel} writes with where it is given none: a

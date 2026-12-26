@@ -76,7 +76,7 @@ public final class Inet4AddressFormat {
 
             @Override
             public Object constraint(CharSequence text, int from, int to, Constraint constraint, int address) {
-                throw write.constraint(constraint, address);
+                throw write.constraint(text, constraint);
             }
         };
     }
@@ -231,7 +231,13 @@ public final class Inet4AddressFormat {
      * @throws NullPointerException if an argument is null
      */
     public void write(StringBuilder sink, Inet4Address address) {
-        write(sink, bits(Objects.requireNonNull(address, "address")));
+        Formats.sink(sink);
+        int bits = bits(Objects.requireNonNull(address, "address"));
+        Constraint broken = judge(bits);
+        if (broken != null) {
+            throw writeRefusal.constraint(address, broken);
+        }
+        InternetAddress.writeIpv4(bits, (Object) sink, 0);
     }
 
     /**
@@ -246,7 +252,7 @@ public final class Inet4AddressFormat {
         Formats.sink(sink);
         Constraint broken = judge(address);
         if (broken != null) {
-            throw writeRefusal.constraint(broken, address);
+            throw writeRefusal.constraint((long) address, broken);
         }
         InternetAddress.writeIpv4(address, (Object) sink, 0);
     }
@@ -278,7 +284,7 @@ public final class Inet4AddressFormat {
         Objects.requireNonNull(destination, "destination");
         Constraint broken = judge(address);
         if (broken != null) {
-            throw writeRefusal.constraint(broken, address);
+            throw writeRefusal.constraint((long) address, broken);
         }
         return InternetAddress.writeIpv4(address, destination, offset);
     }
@@ -329,9 +335,11 @@ public final class Inet4AddressFormat {
 
     /**
      * What a write of an {@link Inet4AddressFormat} throws in place of a value it refuses: the format is built with
-     * one, and throws what it answers. A write refuses where the format's read would refuse the text it would write.
-     * Each method answers the exception to throw, which must not be null; it is called only where a write refuses, and
-     * the sink is then as it was. No method has a default.
+     * one, and throws what it answers, which must not be null. A write refuses where the format's read would refuse the
+     * text it would write. Each method is handed what the write was asked to write, the address, its bits or the text,
+     * beside why it refused. Nothing is boxed or copied to hand it over: a number is an int's, widened to {@code long}.
+     * It is called only where a write refuses, and the sink is then as it was. No method has a default, so that a
+     * refusal answers each kind itself.
      */
     public interface WriteRefusal {
 
@@ -341,8 +349,17 @@ public final class Inet4AddressFormat {
          */
         RuntimeException syntax(CharSequence text, Reason reason, int index);
 
-        /** The exception for the address of the bits {@code address}, which breaks {@code constraint}. */
-        RuntimeException constraint(Constraint constraint, int address);
+        /** The exception for {@code address}, a write of an address, which breaks {@code constraint}. */
+        RuntimeException constraint(Inet4Address address, Constraint constraint);
+
+        /**
+         * The exception for the address of the bits {@code address}, a write of its bits or into octets, which breaks
+         * {@code constraint}; the bits are an {@code int}'s, widened.
+         */
+        RuntimeException constraint(long address, Constraint constraint);
+
+        /** The exception for {@code text}, a {@code String} written that names an address, which breaks the constraint. */
+        RuntimeException constraint(CharSequence text, Constraint constraint);
 
         /**
          * The refusal a format writes with where it is given none: an {@link InternetAddressSyntaxException} or an

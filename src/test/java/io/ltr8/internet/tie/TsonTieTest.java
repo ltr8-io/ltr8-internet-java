@@ -1,7 +1,9 @@
 package io.ltr8.internet.tie;
 
 import static java.lang.invoke.MethodType.methodType;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.ltr8.internet.CidrConstraintException;
@@ -36,10 +38,14 @@ import io.ltr8.internet.UriTemplateFormat;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.lang.reflect.RecordComponent;
 import java.net.Inet4Address;
 import java.net.Inet6Address;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -189,53 +195,68 @@ class TsonTieTest {
 
     // The tie: a Java type to its read and its write, each a method handle bound to the format.
 
-    record Tie(MethodHandle read, MethodHandle write) {
+    record Tie(MethodHandle read, MethodHandle readRange, MethodHandle write) {
     }
 
     private static final MethodHandles.Lookup PUBLIC = MethodHandles.publicLookup();
 
     /**
-     * The name of the read of {@code type}, by the one rule: {@code read} and the type's simple name, an array of a
-     * primitive being its name in the plural.
+     * The one public instance method of {@code of} of the shape {@code returns(parameters)}, found by its signature and
+     * never by its name, as TSON's tie finds it. None is a type the format does not read or write, refused here, at
+     * configuration; two are a fault of the format, since the tie cannot choose between them.
      */
-    private static String readOf(Class<?> type) {
-        String name = type.isArray() ? type.getComponentType().getSimpleName() + "s" : type.getSimpleName();
-        return "read" + Character.toUpperCase(name.charAt(0)) + name.substring(1);
+    private static Method shaped(Class<?> of, Class<?> returns, Class<?>... parameters) throws NoSuchMethodException {
+        Method found = null;
+        for (Method method : of.getMethods()) {
+            if (!Modifier.isStatic(method.getModifiers()) && method.getReturnType() == returns
+                    && Arrays.equals(method.getParameterTypes(), parameters)) {
+                if (found != null) {
+                    throw new AssertionError(of.getSimpleName() + " has two methods of one shape: " + found + " and "
+                            + method);
+                }
+                found = method;
+            }
+        }
+        if (found == null) {
+            throw new NoSuchMethodException(of.getSimpleName() + " has no " + returns.getSimpleName() + "("
+                    + Arrays.toString(parameters) + ")");
+        }
+        return found;
     }
 
-    /**
-     * The read and the write of {@code type} on {@code format}, found by name and type alone. A type the format does
-     * not read is refused here, at configuration, and not at a read.
-     */
+    /** The reads and the write of {@code type} on {@code format}, each found by its shape. */
     static Tie tie(Object format, Class<?> type) throws ReflectiveOperationException {
         Class<?> of = format.getClass();
-        MethodHandle read = PUBLIC.findVirtual(of, readOf(type), methodType(type, CharSequence.class)).bindTo(format);
-        MethodHandle write = PUBLIC.findVirtual(of, "write", methodType(void.class, StringBuilder.class, type))
+        MethodHandle read = PUBLIC.unreflect(shaped(of, type, CharSequence.class)).bindTo(format);
+        MethodHandle readRange = PUBLIC.unreflect(shaped(of, type, CharSequence.class, int.class, int.class))
                 .bindTo(format);
-        return new Tie(read, write);
+        MethodHandle write = PUBLIC.unreflect(shaped(of, void.class, StringBuilder.class, type)).bindTo(format);
+        return new Tie(read, readRange, write);
     }
 
     /**
-     * The read and the write of a record of the caller's own: {@code readValue} of the format's value function that
-     * {@code value} is, inserted here, and the write of the record's components, in order, as the value function is
-     * handed them.
+     * The read and the write of a record of the caller's own: the read of the shape {@code (CharSequence, V)Object}
+     * whose {@code V} the value function {@code value} is, with the function inserted here, and the write of the
+     * shape {@code (StringBuilder, parts...)void} of the record's components, in order, as the value function is handed
+     * them. Each is found by its shape alone.
      */
     static Tie tieRecord(Object format, Class<? extends Record> type, Object value, MethodHandles.Lookup lookup)
             throws ReflectiveOperationException {
         Class<?> of = format.getClass();
-        Method readValue = null;
-        for (Method method : of.getMethods()) {
-            if (method.getName().equals("readValue") && method.getParameterCount() == 2
-                    && method.getParameterTypes()[0] == CharSequence.class
-                    && method.getParameterTypes()[1].isInstance(value)) {
-                readValue = method;
+        Class<?> function = null;
+        for (Class<?> candidate : value.getClass().getInterfaces()) {
+            if (candidate.getPackageName().equals(of.getPackageName())) {
+                function = candidate;
             }
         }
-        if (readValue == null) {
-            throw new NoSuchMethodException("no readValue of " + of.getSimpleName() + " takes " + value);
+        if (function == null) {
+            throw new NoSuchMethodException(value + " is no value function of " + of.getSimpleName());
         }
-        MethodHandle read = MethodHandles.insertArguments(PUBLIC.unreflect(readValue).bindTo(format), 1, value)
-                .asType(methodType(type, CharSequence.class));
+        MethodHandle read = MethodHandles.insertArguments(PUBLIC.unreflect(shaped(of, Object.class,
+                CharSequence.class, function)).bindTo(format), 1, value).asType(methodType(type, CharSequence.class));
+        MethodHandle readRange = MethodHandles.insertArguments(PUBLIC.unreflect(shaped(of, Object.class,
+                CharSequence.class, int.class, int.class, function)).bindTo(format), 3, value)
+                .asType(methodType(type, CharSequence.class, int.class, int.class));
         RecordComponent[] components = type.getRecordComponents();
         Class<?>[] parts = new Class<?>[components.length + 1];
         parts[0] = StringBuilder.class;
@@ -246,14 +267,23 @@ class TsonTieTest {
             accessors[i] = lookup.unreflect(components[i].getAccessor());
             reorder[i + 1] = 1;
         }
-        MethodHandle byParts = PUBLIC.findVirtual(of, "write", methodType(void.class, parts)).bindTo(format);
+        MethodHandle byParts = PUBLIC.unreflect(shaped(of, void.class, parts)).bindTo(format);
         MethodHandle write = MethodHandles.permuteArguments(MethodHandles.filterArguments(byParts, 1, accessors),
                 methodType(void.class, StringBuilder.class, type), reorder);
-        return new Tie(read, write);
+        return new Tie(read, readRange, write);
     }
 
+    /** The text read whole, and read again as a range of it within other text, which answers an equal value. */
     private static Object read(Tie tie, String text) throws Throwable {
-        return tie.read().invoke((CharSequence) text);
+        Object whole = tie.read().invoke((CharSequence) text);
+        String about = "<<" + text + ">>";
+        Object ranged = tie.readRange().invoke((CharSequence) about, 2, 2 + text.length());
+        if (whole instanceof byte[] octets) {
+            assertArrayEquals(octets, (byte[]) ranged);
+        } else {
+            assertEquals(whole, ranged);
+        }
+        return whole;
     }
 
     private static String write(Tie tie, Object value) throws Throwable {
@@ -383,9 +413,40 @@ class TsonTieTest {
         assertThrows(CidrConstraintException.class, () -> write(net6, new Net6(0, 0, 96)), "above maxPrefix");
     }
 
+    /**
+     * No format has two reads of one shape or two writes of one shape for one type, which a tie by signature could not
+     * choose between: an address of either family is two formats, and a {@code String} has one read, the text as given.
+     * A shape is taken with its generic return type: {@code tryReadString} and the value's {@code tryRead} share the
+     * erased shape {@code (CharSequence)Optional}, and only their type arguments tell them apart.
+     */
+    @Test
+    void noFormatHasTwoMethodsOfOneShape() {
+        for (Class<?> of : List.of(MacAddressFormat.class, Inet4AddressFormat.class, Inet6AddressFormat.class,
+                CidrInet4NetworkFormat.class, CidrInet6NetworkFormat.class, HostNameFormat.class, HostFormat.class,
+                HostPortFormat.class, MailboxFormat.class, IriFormat.class, UriTemplateFormat.class)) {
+            Map<String, Method> shapes = new HashMap<>();
+            for (Method method : of.getMethods()) {
+                Class<?>[] parameters = method.getParameterTypes();
+                boolean read = parameters.length >= 1 && parameters[0] == CharSequence.class;
+                boolean write = parameters.length >= 2 && parameters[0] == StringBuilder.class
+                        && method.getReturnType() == void.class;
+                if (Modifier.isStatic(method.getModifiers()) || !(read || write)) {
+                    continue;
+                }
+                String shape = method.getGenericReturnType().getTypeName() + Arrays.toString(parameters);
+                Method other = shapes.put(shape, method);
+                assertNull(other, () -> of.getSimpleName() + ": " + other + " and " + method);
+            }
+        }
+    }
+
     @Test
     void aTypeAFormatDoesNotReadIsRefusedWhenTheTieIsMade() {
         assertThrows(NoSuchMethodException.class, () -> tie(configure(new HostType()), HostName.class));
         assertThrows(NoSuchMethodException.class, () -> tie(configure(new MacType()), int.class));
+        assertThrows(NoSuchMethodException.class, () -> tie(configure(new Ipv4Type(Optional.empty(), List.of())),
+                int.class), "the bits are written, and read only through a value function");
+        assertThrows(NoSuchMethodException.class, () -> tie(configure(new MacType()), boolean.class),
+                "isValid has a read's shape, but no write of a boolean is there to tie with it");
     }
 }

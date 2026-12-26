@@ -279,7 +279,17 @@ class InternetAddressFormatTest {
                     }
 
                     @Override
-                    public RuntimeException constraint(Constraint broken, int address) {
+                    public RuntimeException constraint(Inet4Address address, Constraint broken) {
+                        return constraint;
+                    }
+
+                    @Override
+                    public RuntimeException constraint(long address, Constraint broken) {
+                        return constraint;
+                    }
+
+                    @Override
+                    public RuntimeException constraint(CharSequence text, Constraint broken) {
                         return constraint;
                     }
                 }).build();

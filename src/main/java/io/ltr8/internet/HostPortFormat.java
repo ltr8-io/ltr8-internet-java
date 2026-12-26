@@ -84,7 +84,7 @@ public final class HostPortFormat {
 
             @Override
             public Object constraint(CharSequence text, int from, int to, Constraint constraint) {
-                throw write.constraint(constraint);
+                throw write.constraint(text, constraint);
             }
         };
     }
@@ -280,7 +280,7 @@ public final class HostPortFormat {
      */
     public void write(StringBuilder sink, int address, int port) {
         Formats.sink(sink);
-        refuse(false, port);
+        refuse(address, port);
         InternetAddress.writeIpv4(address, (Object) sink, 0);
         port(sink, port);
     }
@@ -295,7 +295,7 @@ public final class HostPortFormat {
      */
     public void write(StringBuilder sink, long high, long low, int port) {
         Formats.sink(sink);
-        refuse(false, port);
+        refuse(high, low, port);
         ipv6(sink, high, low, port);
     }
 
@@ -314,17 +314,31 @@ public final class HostPortFormat {
     }
 
     private void refuse(HostPort hostPort) {
-        refuse(hostPort.host() instanceof HostName name && name.isIdn(), hostPort.port().orElse(-1));
+        Constraint broken = judge(hostPort.host() instanceof HostName name && name.isIdn(), hostPort.port().orElse(-1));
+        if (broken != null) {
+            throw writeRefusal.constraint(hostPort, broken);
+        }
     }
 
-    private void refuse(boolean idn, int port) {
+    private void refuse(int address, int port) {
+        Constraint broken = judge(false, checkPort(port));
+        if (broken != null) {
+            throw writeRefusal.constraint((long) address, port, broken);
+        }
+    }
+
+    private void refuse(long high, long low, int port) {
+        Constraint broken = judge(false, checkPort(port));
+        if (broken != null) {
+            throw writeRefusal.constraint(high, low, port, broken);
+        }
+    }
+
+    private static int checkPort(int port) {
         if (port < -1 || port > HostPortParser.MAX) {
             throw new IllegalArgumentException("port " + port + " is outside -1-65535");
         }
-        Constraint broken = judge(idn, port);
-        if (broken != null) {
-            throw writeRefusal.constraint(broken);
-        }
+        return port;
     }
 
     /** As the parser judges a value: {@link HostPortParser#violation} of the value's kind and port. */
@@ -385,9 +399,11 @@ public final class HostPortFormat {
 
     /**
      * What a write of a {@link HostPortFormat} throws in place of a value it refuses: the format is built with one, and
-     * throws what it answers. A write refuses where the format's read would refuse the text it would write. Each method
-     * answers the exception to throw, which must not be null; it is called only where a write refuses, and the sink is
-     * then as it was. No method has a default.
+     * throws what it answers, which must not be null. A write refuses where the format's read would refuse the text it
+     * would write. Each method is handed what the write was asked to write, the value, its parts or the text, beside
+     * why it refused. Nothing is boxed or copied to hand it over: an address's bits and a port are an int's, widened to
+     * {@code long}. It is called only where a write refuses, and the sink is then as it was. No method has a default,
+     * so that a refusal answers each kind itself.
      */
     public interface WriteRefusal {
 
@@ -398,7 +414,22 @@ public final class HostPortFormat {
         RuntimeException syntax(CharSequence text, Reason reason, int index);
 
         /** The exception for a value, or a {@code String} written that names one, which breaks {@code constraint}. */
-        RuntimeException constraint(Constraint constraint);
+        RuntimeException constraint(CharSequence text, Constraint constraint);
+
+        /** The exception for {@code hostPort}, a write of a value, which breaks {@code constraint}. */
+        RuntimeException constraint(HostPort hostPort, Constraint constraint);
+
+        /**
+         * The exception for the IPv4 address of the bits {@code address} and {@code port}, -1 where there is none, a
+         * write of its parts, which breaks {@code constraint}; each is an {@code int}'s, widened.
+         */
+        RuntimeException constraint(long address, long port, Constraint constraint);
+
+        /**
+         * The exception for the IPv6 address of the halves {@code high} and {@code low} and {@code port}, -1 where
+         * there is none, a write of its parts, which breaks {@code constraint}; the port is an {@code int}'s, widened.
+         */
+        RuntimeException constraint(long high, long low, long port, Constraint constraint);
 
         /**
          * The refusal a format writes with where it is given none: a {@link HostPortSyntaxException} or a

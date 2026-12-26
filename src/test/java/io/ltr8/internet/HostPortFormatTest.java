@@ -171,7 +171,22 @@ class HostPortFormatTest {
                     }
 
                     @Override
-                    public RuntimeException constraint(Constraint constraint) {
+                    public RuntimeException constraint(CharSequence text, Constraint constraint) {
+                        return answered;
+                    }
+
+                    @Override
+                    public RuntimeException constraint(HostPort hostPort, Constraint constraint) {
+                        return answered;
+                    }
+
+                    @Override
+                    public RuntimeException constraint(long address, long port, Constraint constraint) {
+                        return answered;
+                    }
+
+                    @Override
+                    public RuntimeException constraint(long high, long low, long port, Constraint constraint) {
                         return answered;
                     }
                 }).build();

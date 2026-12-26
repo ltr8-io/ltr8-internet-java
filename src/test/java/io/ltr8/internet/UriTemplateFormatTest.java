@@ -136,12 +136,12 @@ class UriTemplateFormatTest {
                     }
 
                     @Override
-                    public RuntimeException length(Constraint constraint, int bound) {
+                    public RuntimeException length(CharSequence text, Constraint constraint, int bound) {
                         return answered;
                     }
 
                     @Override
-                    public RuntimeException constraint(Constraint constraint, int found) {
+                    public RuntimeException constraint(CharSequence text, Constraint constraint, int found) {
                         return answered;
                     }
                 }).build();

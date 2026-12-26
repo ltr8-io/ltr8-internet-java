@@ -154,7 +154,12 @@ class HostNameFormatTest {
                     }
 
                     @Override
-                    public RuntimeException constraint(Constraint constraint) {
+                    public RuntimeException constraint(HostName name, Constraint constraint) {
+                        return answered;
+                    }
+
+                    @Override
+                    public RuntimeException constraint(CharSequence text, Constraint constraint) {
                         return answered;
                     }
                 }).build();

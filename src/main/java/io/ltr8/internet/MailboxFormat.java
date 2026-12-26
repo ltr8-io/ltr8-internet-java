@@ -77,7 +77,7 @@ public final class MailboxFormat {
 
             @Override
             public Object length(CharSequence text, int from, int to, Constraint constraint, int bound) {
-                throw write.length(constraint, bound);
+                throw write.length(text, constraint, bound);
             }
         };
     }
@@ -281,17 +281,20 @@ public final class MailboxFormat {
     }
 
     /**
-     * What a write of a {@link MailboxFormat} throws in place of a mailbox or a text it refuses, which the format's
-     * read refuses: the format is built with one, and throws what it answers, which must not be null. It is called
-     * only where a write refuses, and the sink is then as it was. No method has a default.
+     * What a write of a {@link MailboxFormat} throws in place of a value it refuses: the format is built with one, and
+     * throws what it answers, which must not be null. A write refuses where the format's read would refuse the text it
+     * would write. Each method is handed what the write was asked to write, the text, beside why it refused. A mailbox
+     * is its text, so a write of one hands the text the mailbox holds, and nothing is copied to hand it over. It is
+     * called only where a write refuses, and the sink is then as it was. No method has a default, so that a refusal
+     * answers each kind itself.
      */
     public interface WriteRefusal {
 
         /** The exception for {@code text}, which the read refuses for {@code reason} at {@code index} into it. */
         RuntimeException syntax(CharSequence text, Reason reason, int index);
 
-        /** The exception for a text outside {@code bound}, in code points. */
-        RuntimeException length(Constraint constraint, int bound);
+        /** The exception for {@code text}, whose length in code points is outside {@code bound}. */
+        RuntimeException length(CharSequence text, Constraint constraint, int bound);
 
         /**
          * The refusal a format writes with where it is given none: a {@link MailboxSyntaxException} or a

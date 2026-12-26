@@ -345,6 +345,13 @@ another spelling, a host name's A-label form or a bracketed host, writes it as t
 written into a `byte[]`. A mailbox, a reference and a template are their text, so each has one spelling, and a write
 of one read under other options judges it again.
 
+A `WriteRefusal`'s every method is handed what the write was asked to write, beside why it refused: the value of a
+write of a value, the parts of a write by parts, and the text of a write of a `String`, so that a caller's refusal can
+word its own message, which the refusal given to the builder could not otherwise see. A number of the parts is an
+`int`'s, widened to `long`, and nothing is boxed or copied to hand it over. A mailbox, a reference and a template are
+their text, so a write of one hands the text it holds. The library's own refusal still holds nothing of what it is
+handed.
+
 What a value is, and so which spellings are one value:
 
 - an EUI is its octets; `00:1a:2b:3c:4d:5e` and `00-1A-2B-3C-4D-5E` are one;

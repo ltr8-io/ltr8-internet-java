@@ -80,7 +80,7 @@ public final class Inet6AddressFormat {
             @Override
             public Object constraint(CharSequence text, int from, int to, Constraint constraint, long high,
                     long low) {
-                throw write.constraint(constraint, high, low);
+                throw write.constraint(text, constraint);
             }
         };
     }
@@ -246,7 +246,13 @@ public final class Inet6AddressFormat {
             throw new IllegalArgumentException("an IPv6 address with a scope has no text in RFC 4291's form");
         }
         byte[] octets = address.getAddress();
-        write(sink, Networks.high(octets), Networks.low(octets));
+        long high = Networks.high(octets);
+        long low = Networks.low(octets);
+        Constraint broken = judge(high, low);
+        if (broken != null) {
+            throw writeRefusal.constraint(address, broken);
+        }
+        InternetAddress.writeIpv6(high, low, (Object) sink, 0);
     }
 
     /**
@@ -261,7 +267,7 @@ public final class Inet6AddressFormat {
         Formats.sink(sink);
         Constraint broken = judge(high, low);
         if (broken != null) {
-            throw writeRefusal.constraint(broken, high, low);
+            throw writeRefusal.constraint(high, low, broken);
         }
         InternetAddress.writeIpv6(high, low, (Object) sink, 0);
     }
@@ -293,7 +299,7 @@ public final class Inet6AddressFormat {
         Objects.requireNonNull(destination, "destination");
         Constraint broken = judge(high, low);
         if (broken != null) {
-            throw writeRefusal.constraint(broken, high, low);
+            throw writeRefusal.constraint(high, low, broken);
         }
         return InternetAddress.writeIpv6(high, low, destination, offset);
     }
@@ -339,9 +345,10 @@ public final class Inet6AddressFormat {
 
     /**
      * What a write of an {@link Inet6AddressFormat} throws in place of a value it refuses: the format is built with
-     * one, and throws what it answers. A write refuses where the format's read would refuse the text it would write.
-     * Each method answers the exception to throw, which must not be null; it is called only where a write refuses, and
-     * the sink is then as it was. No method has a default.
+     * one, and throws what it answers, which must not be null. A write refuses where the format's read would refuse the
+     * text it would write. Each method is handed what the write was asked to write, the address, its halves or the
+     * text, beside why it refused. It is called only where a write refuses, and the sink is then as it was. No method
+     * has a default, so that a refusal answers each kind itself.
      */
     public interface WriteRefusal {
 
@@ -351,8 +358,17 @@ public final class Inet6AddressFormat {
          */
         RuntimeException syntax(CharSequence text, Reason reason, int index);
 
-        /** The exception for the address of the halves {@code high} and {@code low}, which breaks {@code constraint}. */
-        RuntimeException constraint(Constraint constraint, long high, long low);
+        /** The exception for {@code address}, a write of an address, which breaks {@code constraint}. */
+        RuntimeException constraint(Inet6Address address, Constraint constraint);
+
+        /**
+         * The exception for the address of the halves {@code high} and {@code low}, a write of its halves or into
+         * octets, which breaks {@code constraint}.
+         */
+        RuntimeException constraint(long high, long low, Constraint constraint);
+
+        /** The exception for {@code text}, a {@code String} written that names an address, which breaks the constraint. */
+        RuntimeException constraint(CharSequence text, Constraint constraint);
 
         /**
          * The refusal a format writes with where it is given none: an {@link InternetAddressSyntaxException} or an

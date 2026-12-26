@@ -83,7 +83,7 @@ public final class CidrInet4NetworkFormat {
             @Override
             public Object constraint(CharSequence text, int from, int to, Constraint constraint, int address,
                     int prefixLength) {
-                throw write.constraint(constraint, address, prefixLength);
+                throw write.constraint(text, constraint);
             }
         };
     }
@@ -254,7 +254,13 @@ public final class CidrInet4NetworkFormat {
      */
     public void write(StringBuilder sink, CidrInet4Network network) {
         Formats.sink(sink);
-        write(sink, bits(Objects.requireNonNull(network, "network")), network.prefixLength());
+        int address = bits(Objects.requireNonNull(network, "network"));
+        Constraint broken = judge(address, network.prefixLength());
+        if (broken != null) {
+            throw writeRefusal.constraint(network, broken);
+        }
+        InternetAddress.writePrefixLength(network.prefixLength(), sink, InternetAddress.writeIpv4(address,
+                (Object) sink, 0));
     }
 
     /**
@@ -306,7 +312,7 @@ public final class CidrInet4NetworkFormat {
         checkPrefixLength(prefixLength);
         Constraint broken = judge(address, prefixLength);
         if (broken != null) {
-            throw writeRefusal.constraint(broken, address, prefixLength);
+            throw writeRefusal.constraint((long) address, prefixLength, broken);
         }
     }
 
@@ -375,9 +381,11 @@ public final class CidrInet4NetworkFormat {
 
     /**
      * What a write of a {@link CidrInet4NetworkFormat} throws in place of a value it refuses: the format is built with
-     * one, and throws what it answers. A write refuses where the format's read would refuse the text it would write.
-     * Each method answers the exception to throw, which must not be null; it is called only where a write refuses, and
-     * the sink is then as it was. No method has a default.
+     * one, and throws what it answers, which must not be null. A write refuses where the format's read would refuse the
+     * text it would write. Each method is handed what the write was asked to write, the network, its parts or the text,
+     * beside why it refused. Nothing is boxed or copied to hand it over: a number is an int's, widened to {@code long}.
+     * It is called only where a write refuses, and the sink is then as it was. No method has a default, so that a
+     * refusal answers each kind itself.
      */
     public interface WriteRefusal {
 
@@ -387,8 +395,17 @@ public final class CidrInet4NetworkFormat {
          */
         RuntimeException syntax(CharSequence text, Reason reason, int index);
 
-        /** The exception for the network of the bits {@code address} and {@code prefixLength}, which breaks one. */
-        RuntimeException constraint(Constraint constraint, int address, int prefixLength);
+        /** The exception for {@code network}, a write of a network, which breaks {@code constraint}. */
+        RuntimeException constraint(CidrInet4Network network, Constraint constraint);
+
+        /**
+         * The exception for the network of the bits {@code address} and of {@code prefixLength}, a write of its parts
+         * or into octets, which breaks {@code constraint}; each is an {@code int}'s, widened.
+         */
+        RuntimeException constraint(long address, long prefixLength, Constraint constraint);
+
+        /** The exception for {@code text}, a {@code String} written that names a network, which breaks the constraint. */
+        RuntimeException constraint(CharSequence text, Constraint constraint);
 
         /**
          * The refusal a format writes with where it is given none: a {@link CidrSyntaxException} or a

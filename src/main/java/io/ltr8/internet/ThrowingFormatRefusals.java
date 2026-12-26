@@ -1,5 +1,8 @@
 package io.ltr8.internet;
 
+import java.net.Inet4Address;
+import java.net.Inet6Address;
+
 /**
  * Each format's {@code throwing()} refusals: the one place a format's default exceptions are built, so that their
  * constructors stay out of the public surface. Each answers the exception a parser's {@code throwing()} refusal throws,
@@ -34,7 +37,17 @@ final class ThrowingFormatRefusals {
         }
 
         @Override
-        public RuntimeException constraint(InternetAddressConstraintException.Constraint constraint, int address) {
+        public RuntimeException constraint(Inet4Address address, InternetAddressConstraintException.Constraint constraint) {
+            return new InternetAddressConstraintException(constraint);
+        }
+
+        @Override
+        public RuntimeException constraint(long address, InternetAddressConstraintException.Constraint constraint) {
+            return new InternetAddressConstraintException(constraint);
+        }
+
+        @Override
+        public RuntimeException constraint(CharSequence text, InternetAddressConstraintException.Constraint constraint) {
             return new InternetAddressConstraintException(constraint);
         }
     };
@@ -60,8 +73,17 @@ final class ThrowingFormatRefusals {
         }
 
         @Override
-        public RuntimeException constraint(InternetAddressConstraintException.Constraint constraint, long high,
-                long low) {
+        public RuntimeException constraint(Inet6Address address, InternetAddressConstraintException.Constraint constraint) {
+            return new InternetAddressConstraintException(constraint);
+        }
+
+        @Override
+        public RuntimeException constraint(long high, long low, InternetAddressConstraintException.Constraint constraint) {
+            return new InternetAddressConstraintException(constraint);
+        }
+
+        @Override
+        public RuntimeException constraint(CharSequence text, InternetAddressConstraintException.Constraint constraint) {
             return new InternetAddressConstraintException(constraint);
         }
     };
@@ -87,8 +109,17 @@ final class ThrowingFormatRefusals {
         }
 
         @Override
-        public RuntimeException constraint(CidrConstraintException.Constraint constraint, int address,
-                int prefixLength) {
+        public RuntimeException constraint(CidrInet4Network network, CidrConstraintException.Constraint constraint) {
+            return new CidrConstraintException(constraint);
+        }
+
+        @Override
+        public RuntimeException constraint(long address, long prefixLength, CidrConstraintException.Constraint constraint) {
+            return new CidrConstraintException(constraint);
+        }
+
+        @Override
+        public RuntimeException constraint(CharSequence text, CidrConstraintException.Constraint constraint) {
             return new CidrConstraintException(constraint);
         }
     };
@@ -114,8 +145,18 @@ final class ThrowingFormatRefusals {
         }
 
         @Override
-        public RuntimeException constraint(CidrConstraintException.Constraint constraint, long high, long low,
-                int prefixLength) {
+        public RuntimeException constraint(CidrInet6Network network, CidrConstraintException.Constraint constraint) {
+            return new CidrConstraintException(constraint);
+        }
+
+        @Override
+        public RuntimeException constraint(long high, long low, long prefixLength,
+                CidrConstraintException.Constraint constraint) {
+            return new CidrConstraintException(constraint);
+        }
+
+        @Override
+        public RuntimeException constraint(CharSequence text, CidrConstraintException.Constraint constraint) {
             return new CidrConstraintException(constraint);
         }
     };
@@ -141,7 +182,12 @@ final class ThrowingFormatRefusals {
         }
 
         @Override
-        public RuntimeException constraint(HostNameConstraintException.Constraint constraint) {
+        public RuntimeException constraint(HostName name, HostNameConstraintException.Constraint constraint) {
+            return new HostNameConstraintException(constraint);
+        }
+
+        @Override
+        public RuntimeException constraint(CharSequence text, HostNameConstraintException.Constraint constraint) {
             return new HostNameConstraintException(constraint);
         }
     };
@@ -172,7 +218,23 @@ final class ThrowingFormatRefusals {
         }
 
         @Override
-        public RuntimeException constraint(HostPortConstraintException.Constraint constraint) {
+        public RuntimeException constraint(CharSequence text, HostPortConstraintException.Constraint constraint) {
+            return new HostPortConstraintException(constraint);
+        }
+
+        @Override
+        public RuntimeException constraint(HostPort hostPort, HostPortConstraintException.Constraint constraint) {
+            return new HostPortConstraintException(constraint);
+        }
+
+        @Override
+        public RuntimeException constraint(long address, long port, HostPortConstraintException.Constraint constraint) {
+            return new HostPortConstraintException(constraint);
+        }
+
+        @Override
+        public RuntimeException constraint(long high, long low, long port,
+                HostPortConstraintException.Constraint constraint) {
             return new HostPortConstraintException(constraint);
         }
     };
@@ -198,7 +260,8 @@ final class ThrowingFormatRefusals {
         }
 
         @Override
-        public RuntimeException length(MailboxConstraintException.Constraint constraint, int bound) {
+        public RuntimeException length(CharSequence text, MailboxConstraintException.Constraint constraint,
+                int bound) {
             return new MailboxConstraintException(constraint, bound);
         }
     };
@@ -246,7 +309,8 @@ final class ThrowingFormatRefusals {
             }
 
             @Override
-            public RuntimeException length(IriConstraintException.Constraint constraint, int bound) {
+            public RuntimeException length(CharSequence text, IriConstraintException.Constraint constraint,
+                    int bound) {
                 return new IriConstraintException(constraint, bound);
             }
 
@@ -308,12 +372,14 @@ final class ThrowingFormatRefusals {
             }
 
             @Override
-            public RuntimeException length(UriTemplateConstraintException.Constraint constraint, int bound) {
+            public RuntimeException length(CharSequence text, UriTemplateConstraintException.Constraint constraint,
+                    int bound) {
                 return new UriTemplateConstraintException(constraint, bound);
             }
 
             @Override
-            public RuntimeException constraint(UriTemplateConstraintException.Constraint constraint, int level) {
+            public RuntimeException constraint(CharSequence text,
+                    UriTemplateConstraintException.Constraint constraint, int level) {
                 return new UriTemplateConstraintException(maxLevel, level);
             }
         };

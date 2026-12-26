@@ -68,7 +68,7 @@ public final class HostNameFormat {
 
             @Override
             public Object constraint(CharSequence text, int from, int to, Constraint constraint) {
-                throw write.constraint(constraint);
+                throw write.constraint(text, constraint);
             }
         };
     }
@@ -221,7 +221,7 @@ public final class HostNameFormat {
         Formats.sink(sink);
         Objects.requireNonNull(name, "name");
         if (name.isIdn() && !parser.allowIdn()) {
-            throw writeRefusal.constraint(Constraint.ALLOW_IDN);
+            throw writeRefusal.constraint(name, Constraint.ALLOW_IDN);
         }
         sink.append(name.unicode());
     }
@@ -271,9 +271,10 @@ public final class HostNameFormat {
 
     /**
      * What a write of a {@link HostNameFormat} throws in place of a value it refuses: the format is built with one, and
-     * throws what it answers. A write refuses where the format's read would refuse the text it would write. Each method
-     * answers the exception to throw, which must not be null; it is called only where a write refuses, and the sink is
-     * then as it was. No method has a default.
+     * throws what it answers, which must not be null. A write refuses where the format's read would refuse the text it
+     * would write. Each method is handed what the write was asked to write, the name or the text, beside why it
+     * refused. It is called only where a write refuses, and the sink is then as it was. No method has a default, so
+     * that a refusal answers each kind itself.
      */
     public interface WriteRefusal {
 
@@ -283,8 +284,11 @@ public final class HostNameFormat {
          */
         RuntimeException syntax(CharSequence text, Reason reason, int index);
 
-        /** The exception for a name, or a {@code String} written that spells one, which breaks {@code constraint}. */
-        RuntimeException constraint(Constraint constraint);
+        /** The exception for {@code name}, a write of a name, which breaks {@code constraint}. */
+        RuntimeException constraint(HostName name, Constraint constraint);
+
+        /** The exception for {@code text}, a {@code String} written that names a host name, which breaks the constraint. */
+        RuntimeException constraint(CharSequence text, Constraint constraint);
 
         /**
          * The refusal a format writes with where it is given none: a {@link HostSyntaxException} or a

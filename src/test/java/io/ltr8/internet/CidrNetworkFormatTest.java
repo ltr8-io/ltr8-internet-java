@@ -176,7 +176,17 @@ class CidrNetworkFormatTest {
                     }
 
                     @Override
-                    public RuntimeException constraint(Constraint constraint, int address, int prefixLength) {
+                    public RuntimeException constraint(CidrInet4Network network, Constraint constraint) {
+                        return answered;
+                    }
+
+                    @Override
+                    public RuntimeException constraint(long address, long prefixLength, Constraint constraint) {
+                        return answered;
+                    }
+
+                    @Override
+                    public RuntimeException constraint(CharSequence text, Constraint constraint) {
                         return answered;
                     }
                 }).build();
