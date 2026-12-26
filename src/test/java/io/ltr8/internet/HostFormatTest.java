@@ -1,0 +1,126 @@
+package io.ltr8.internet;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import java.net.Inet6Address;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
+import java.util.List;
+import java.util.Optional;
+import java.util.SplittableRandom;
+import java.util.function.Supplier;
+import org.junit.jupiter.api.Test;
+
+/** {@link HostFormat}: what it writes reads back to the same host, and it reads as {@link Host#parse} does. */
+class HostFormatTest {
+
+    private static final List<String> TEXTS = List.of("example.com", "Example.COM", "bücher.example", "192.0.2.1",
+            "[2001:db8::1]", "2001:DB8::1", "::ffff:127.0.0.1", "[::1", "fe80::1%eth0", "1.2.3", "256.1.1.1",
+            "[]", "a..b", "", "[192.0.2.1]");
+
+    @Test
+    void aWriteReadsBackToTheSameHost() {
+        SplittableRandom random = new SplittableRandom(3986);
+        for (int i = 0; i < 3_000; i++) {
+            Host host = switch (random.nextInt(3)) {
+                case 0 -> new Host.Address(InternetAddress.inet4Address(random.nextInt()));
+                case 1 -> new Host.Address(InternetAddress.inet6Address(random.nextInt(3) == 0 ? 0 : random.nextLong(),
+                        random.nextInt(3) == 0 ? 0xFFFF00000000L | random.nextInt() & 0xFFFFFFFFL : random.nextLong()));
+                default -> HostName.parse("h" + Integer.toString(random.nextInt() >>> 1, 36) + ".example");
+            };
+            StringBuilder sink = new StringBuilder();
+            HostFormat.STANDARD.write(sink, host);
+            assertEquals(host.text(), sink.toString(), "the format writes the host's canonical text");
+            assertEquals(host, HostFormat.STANDARD.readHost(sink), sink.toString());
+        }
+        for (int i = 0; i < 1_000; i++) {
+            int ipv4 = random.nextInt();
+            long high = random.nextLong();
+            long low = random.nextLong();
+            StringBuilder four = new StringBuilder();
+            HostFormat.STANDARD.write(four, ipv4);
+            assertEquals(ipv4, (int) HostFormat.STANDARD.readValue(four, value(ipv4)));
+            StringBuilder six = new StringBuilder();
+            HostFormat.STANDARD.write(six, high, low);
+            assertEquals(List.of(high, low), HostFormat.STANDARD.readValue(six, value(0)));
+        }
+    }
+
+    private static HostValue<Object> value(int unused) {
+        return HostValue.of((text, from, to, idn) -> text.subSequence(from, to).toString(), address -> address,
+                (high, low) -> List.of(high, low));
+    }
+
+    @Test
+    void aHostIsWrittenInItsMembersCanonicalText() {
+        assertEquals("2001:db8::1", written(HostFormat.STANDARD.readHost("[2001:DB8:0::1]")), "unbracketed");
+        assertEquals("::ffff:127.0.0.1", written(HostFormat.STANDARD.readHost("::FFFF:7f00:1")));
+        assertEquals("bücher.example", written(HostFormat.STANDARD.readHost("XN--BCHER-KVA.example")));
+        assertEquals("[2001:DB8:0::1]", HostFormat.STANDARD.readString("[2001:DB8:0::1]"));
+        StringBuilder sink = new StringBuilder();
+        HostFormat.STANDARD.write(sink, "[2001:DB8:0::1]");
+        assertEquals("[2001:DB8:0::1]", sink.toString());
+    }
+
+    private static String written(Host host) {
+        StringBuilder sink = new StringBuilder();
+        HostFormat.STANDARD.write(sink, host);
+        return sink.toString();
+    }
+
+    @Test
+    void eachReadAnswersAndRefusesAsTheParserDoes() {
+        HostParser<Host> parser = Host.parser().build();
+        for (String text : TEXTS) {
+            InternetAddressFormatTest.same(text, parser::parse, parser::parse, parser::parse, parser::isValid,
+                    HostFormat.STANDARD::readHost, HostFormat.STANDARD::readHost, HostFormat.STANDARD::readHost,
+                    HostFormat.STANDARD::isValid, HostFormat.STANDARD::readString,
+                    (sink, t) -> HostFormat.STANDARD.write(sink, t));
+            assertEquals(outcome(() -> Host.parse(text)), outcome(() -> HostFormat.STANDARD.readHost(text)));
+            assertEquals(Host.tryParse(text), HostFormat.STANDARD.tryReadHost(text), text);
+        }
+    }
+
+    static String outcome(Supplier<Object> read) {
+        try {
+            return "value " + read.get();
+        } catch (HostSyntaxException e) {
+            return "syntax " + e.reason() + " at " + e.index() + ": " + e.getMessage();
+        }
+    }
+
+    @Test
+    void aWriteOfAScopedAddressOrOfAStringTheReadRefusesAppendsNothing() throws UnknownHostException {
+        InetAddress any = InetAddress.getByName("fe80::1");
+        Inet6Address scoped = Inet6Address.getByAddress(null, any.getAddress(), 3);
+        StringBuilder sink = new StringBuilder("kept");
+        assertThrows(IllegalArgumentException.class, () -> HostFormat.STANDARD.write(sink, new Host.Address(scoped)));
+        assertEquals(HostSyntaxException.Reason.ZONE_IDENTIFIER, assertThrows(HostSyntaxException.class,
+                () -> HostFormat.STANDARD.write(sink, "fe80::1%eth0")).reason());
+        assertEquals("kept", sink.toString());
+    }
+
+    @Test
+    void aFormatThrowsWhatItsRefusalsAnswerAndItsQuietReadsCallNone() {
+        RuntimeException answered = new RuntimeException();
+        int[] at = new int[1];
+        HostFormat format = HostFormat.builder().readRefusal((text, from, to, reason, index) -> {
+            at[0] = index;
+            return answered;
+        }).writeRefusal((text, reason, index) -> answered).build();
+        assertSame(answered, assertThrows(RuntimeException.class, () -> format.readHost("[::1]x", 0, 6)));
+        assertSame(answered, assertThrows(RuntimeException.class, () -> format.write(new StringBuilder(), "a..b")));
+        assertFalse(format.isValid("a..b"));
+        assertFalse(HostFormat.builder().readRefusal((text, from, to, reason, index) -> {
+            throw new AssertionError("a quiet read called the refusal");
+        }).build().isValid("[::1"));
+        assertEquals(Optional.empty(), format.tryReadValue("1.2.3.256", HostValue.of((text, from, to, idn) -> 0,
+                address -> {
+                    throw new AssertionError("a value made of a host refused");
+                }, (high, low) -> 0)));
+        assertEquals(Optional.of("[::1]"), format.tryReadString("[::1]"));
+    }
+}

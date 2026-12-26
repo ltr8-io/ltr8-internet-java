@@ -82,6 +82,11 @@ class FormatParseAllocationTest {
     private static final HostNameValue<Object> NAME_NOTHING = (text, from, to, idn) -> Boolean.TRUE;
     private static final HostName LDH = HostName.parse(NAME);
 
+    private static final HostValue<Object> HOST_NOTHING = HostValue.of((text, from, to, idn) -> Boolean.TRUE,
+            address -> Boolean.TRUE, (high, low) -> Boolean.TRUE);
+    private static final Host HOST_NAME = HostName.parse(NAME);
+    private static final Host HOST_IPV6 = Host.parse("2001:db8::1");
+
     private static final StringBuilder ROOM = new StringBuilder(256);
     private static final byte[] DESTINATION = new byte[64];
 
@@ -206,6 +211,25 @@ class FormatParseAllocationTest {
                 "b\u00FCcher.example"), 2368);
         ledger.none("write of a name", written(() -> NAME_FORMAT.write(ROOM, LDH)));
         ledger.none("write of a String", written(() -> NAME_FORMAT.write(ROOM, NAME)));
+    }
+
+    @Test
+    void host() {
+        AllocationProbe.Ledger ledger = new AllocationProbe.Ledger("HostFormat");
+        ledger.noneBeyond("readHost of a whole lowercase String, which the name holds",
+                () -> sink = HostFormat.STANDARD.readHost(NAME), () -> sink = HostName.build(NAME, 0, NAME.length(),
+                        false));
+        ledger.none("readValue of a name, a function that builds nothing", () -> sink = HostFormat.STANDARD.readValue(
+                NAME, HOST_NOTHING));
+        ledger.none("readValue of a bracketed address", () -> sink = HostFormat.STANDARD.readValue("[2001:db8::1]",
+                HOST_NOTHING));
+        ledger.none("readString of a whole String", () -> sink = HostFormat.STANDARD.readString(V4));
+        ledger.none("isValid", () -> sink = HostFormat.STANDARD.isValid("[2001:db8::1]"));
+        ledger.none("write of a name", written(() -> HostFormat.STANDARD.write(ROOM, HOST_NAME)));
+        ledger.atMost("write of an IPv6 address: its octets, which the JDK copies", written(
+                () -> HostFormat.STANDARD.write(ROOM, HOST_IPV6)), 32);
+        ledger.none("write of the halves", written(() -> HostFormat.STANDARD.write(ROOM, 1L, 2L)));
+        ledger.none("write of a String", written(() -> HostFormat.STANDARD.write(ROOM, "[2001:db8::1]")));
     }
 
     private static InetAddress inet(byte[] octets) {

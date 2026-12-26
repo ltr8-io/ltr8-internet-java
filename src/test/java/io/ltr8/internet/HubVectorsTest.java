@@ -1071,7 +1071,22 @@ class HubVectorsTest {
                 (text, from, to, reason, index) -> new Refused(reason.name(), index)).build());
         parsers.forEach((name, parser) -> reads.parser(name, parser::parse, parser::parse, parser::parse,
                 parser::tryParse, parser::tryParse, parser::isValid, parser::isValid));
-        return new Reader(reads, HubVectorsTest::hostValue, v -> ((Host) v).text(), null);
+        HostFormat format = HostFormat.STANDARD;
+        reads.format("format", format::readHost, format::readHost, format::readHost, format::tryReadHost,
+                format::tryReadHost, format::isValid, format::isValid, format::isValid);
+        HostFormat own = HostFormat.builder().readRefusal((text, from, to, reason, index) ->
+                new Answered(new Refused(reason.name(), index))).build();
+        HostValue<Object> seen = HostValue.of(
+                (text, from, to, idn) -> new Seen(nameValue(HostName.value().of(text, from, to, idn), true)),
+                address -> new Seen(addressValue("ipv4", hex(address, 4))),
+                (high, low) -> new Seen(addressValue("ipv6", hex(high, 8) + hex(low, 8))));
+        reads.format("format own", t -> own.readValue(t, seen), (t, f, e) -> own.readValue(t, f, e, seen),
+                (t, f, e) -> own.readValue(t, f, e, seen), t -> own.tryReadValue(t, seen),
+                (t, f, e) -> own.tryReadValue(t, f, e, seen), own::isValid, own::isValid, own::isValid);
+        reads.string("format", format::readString, format::readString, format::readString,
+                format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
+        return new Reader(reads, HubVectorsTest::hostValue, v -> ((Host) v).text(), null,
+                written((sink, v) -> format.write(sink, (Host) v)), null);
     }
 
 

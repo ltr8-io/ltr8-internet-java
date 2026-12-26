@@ -146,6 +146,11 @@ final class ThrowingFormatRefusals {
         }
     };
 
+    static final HostFormat.ReadRefusal HOST_READ = HostSyntaxException::of;
+
+    static final HostFormat.WriteRefusal HOST_WRITE = (text, reason, index) -> HostSyntaxException.of(text, 0,
+            text.length(), reason, index);
+
     private ThrowingFormatRefusals() {
     }
 }
