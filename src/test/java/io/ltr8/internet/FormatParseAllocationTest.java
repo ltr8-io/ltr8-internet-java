@@ -3,7 +3,12 @@ package io.ltr8.internet;
 import static io.ltr8.internet.AllocationProbe.sink;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import java.net.Inet4Address;
+import java.net.Inet6Address;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -28,6 +33,40 @@ class FormatParseAllocationTest {
             .readRefusal((text, from, to, bits, reason, index) -> HELD)
             .writeRefusal((text, bits, reason, index) -> HELD).build();
     private static final MacAddressValue<Object> MAC_NOTHING = address -> Boolean.TRUE;
+
+    private static final String V4 = "192.0.2.1";
+    private static final String V4_IN_BUFFER = "host [192.0.2.1] port";
+    private static final byte[] V4_BYTES = V4_IN_BUFFER.getBytes(StandardCharsets.US_ASCII);
+    private static final String V4_OUTSIDE = "198.51.100.1";
+    private static final Inet4AddressFormat V4_FORMAT = Inet4AddressFormat.builder()
+            .within(List.of(CidrInet4Network.parse("192.0.2.0/24")))
+            .excluding(List.of(CidrInet4Network.parse("192.0.2.128/25"))).build();
+    private static final Inet4AddressFormat V4_HELD = Inet4AddressFormat.builder()
+            .within(List.of(CidrInet4Network.parse("192.0.2.0/24"))).readRefusal(new Inet4AddressFormat.ReadRefusal() {
+                @Override
+                public RuntimeException syntax(CharSequence text, int from, int to,
+                        InternetAddressSyntaxException.Reason reason, int index) {
+                    return HELD;
+                }
+
+                @Override
+                public RuntimeException constraint(CharSequence text, int from, int to,
+                        InternetAddressConstraintException.Constraint constraint, int address) {
+                    return HELD;
+                }
+            }).build();
+    private static final Inet4AddressValue<Object> V4_NOTHING = address -> Boolean.TRUE;
+    private static final Inet4Address V4_ADDRESS = InternetAddress.parseIpv4(V4);
+
+    private static final String V6 = "2001:db8::1";
+    private static final String V6_IN_BUFFER = "host [2001:db8::1] port";
+    private static final byte[] V6_BYTES = V6_IN_BUFFER.getBytes(StandardCharsets.US_ASCII);
+    private static final String V6_OUTSIDE = "2001:db9::1";
+    private static final Inet6AddressFormat V6_FORMAT = Inet6AddressFormat.builder()
+            .within(List.of(CidrInet6Network.parse("2001:db8::/32")))
+            .excluding(List.of(CidrInet6Network.parse("2001:db8:ffff::/48"))).build();
+    private static final Inet6AddressValue<Object> V6_NOTHING = (high, low) -> Boolean.TRUE;
+    private static final Inet6Address V6_ADDRESS = InternetAddress.parseIpv6(V6);
 
     private static final StringBuilder ROOM = new StringBuilder(256);
     private static final byte[] DESTINATION = new byte[64];
@@ -70,5 +109,58 @@ class FormatParseAllocationTest {
         ledger.none("write of a long", written(() -> format.write(ROOM, 0x00005E005301L)));
         ledger.none("write of a String", written(() -> format.write(ROOM, MAC)));
         ledger.none("write to octets", () -> AllocationProbe.index = format.write(DESTINATION, 0, 0x00005E005301L));
+    }
+
+    @Test
+    void ipv4() {
+        AllocationProbe.Ledger ledger = new AllocationProbe.Ledger("Inet4AddressFormat");
+        Runnable value = () -> sink = inet(new byte[] {(byte) 192, 0, 2, 1});
+        ledger.beyondAtMost("readInet4Address \"" + V4 + "\", within and excluding", () -> sink =
+                V4_FORMAT.readInet4Address(V4), value, 24);
+        ledger.beyondAtMost("readInet4Address ranged", () -> sink = V4_FORMAT.readInet4Address(V4_IN_BUFFER, 6, 15),
+                value, 24);
+        ledger.none("readValue of a function that builds nothing", () -> sink = V4_FORMAT.readValue(V4, V4_NOTHING));
+        ledger.none("the same, of octets", () -> sink = V4_FORMAT.readValue(V4_BYTES, 6, 15, V4_NOTHING));
+        ledger.none("readString of a whole String", () -> sink = V4_FORMAT.readString(V4));
+        ledger.none("isValid", () -> sink = V4_FORMAT.isValid(V4));
+        ledger.none("isValid refused by an option", () -> sink = V4_FORMAT.isValid(V4_OUTSIDE));
+        ledger.none("tryReadInet4Address refused", () -> sink = V4_FORMAT.tryReadInet4Address(V4_OUTSIDE));
+        ledger.none("readValue refused by an option, its refusal held", () -> {
+            try {
+                V4_HELD.readValue(V4_OUTSIDE, V4_NOTHING);
+            } catch (RuntimeException e) {
+                sink = e;
+            }
+        });
+        ledger.atMost("write of an Inet4Address: its octets, which the JDK copies", written(() -> V4_FORMAT.write(ROOM,
+                V4_ADDRESS)), 24);
+        ledger.none("write of its bits", written(() -> V4_FORMAT.write(ROOM, 0xC0000201)));
+        ledger.none("write of a String", written(() -> V4_FORMAT.write(ROOM, V4)));
+        ledger.none("write to octets", () -> AllocationProbe.index = V4_FORMAT.write(DESTINATION, 0, 0xC0000201));
+    }
+
+    @Test
+    void ipv6() {
+        AllocationProbe.Ledger ledger = new AllocationProbe.Ledger("Inet6AddressFormat");
+        ledger.none("readValue of a function that builds nothing", () -> sink = V6_FORMAT.readValue(V6, V6_NOTHING));
+        ledger.none("the same, of octets", () -> sink = V6_FORMAT.readValue(V6_BYTES, 6, 17, V6_NOTHING));
+        ledger.none("readString of a whole String", () -> sink = V6_FORMAT.readString(V6));
+        ledger.none("isValid", () -> sink = V6_FORMAT.isValid(V6));
+        ledger.none("isValid refused by an option", () -> sink = V6_FORMAT.isValid(V6_OUTSIDE));
+        ledger.none("tryReadInet6Address refused", () -> sink = V6_FORMAT.tryReadInet6Address(V6_OUTSIDE));
+        ledger.atMost("write of an Inet6Address: its octets, which the JDK copies", written(() -> V6_FORMAT.write(ROOM,
+                V6_ADDRESS)), 32);
+        ledger.none("write of its halves", written(() -> V6_FORMAT.write(ROOM, 0x20010DB800000000L, 1)));
+        ledger.none("write of a String", written(() -> V6_FORMAT.write(ROOM, V6)));
+        ledger.none("write to octets", () -> AllocationProbe.index = V6_FORMAT.write(DESTINATION, 0,
+                0x20010DB800000000L, 1));
+    }
+
+    private static InetAddress inet(byte[] octets) {
+        try {
+            return InetAddress.getByAddress(octets);
+        } catch (UnknownHostException e) {
+            throw new IllegalStateException(e);
+        }
     }
 }

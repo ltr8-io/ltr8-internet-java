@@ -616,8 +616,74 @@ class HubVectorsTest {
                     InternetAddress::tryParseIpv6, InternetAddress::tryParseIpv6, InternetAddress::isIpv6,
                     InternetAddress::isIpv6);
         }
+        if (four) {
+            Inet4AddressFormat.Builder formats = Inet4AddressFormat.builder();
+            if (c.option("within") != null) {
+                formats.within(networks(c.option("within")));
+            }
+            if (c.option("excluding") != null) {
+                formats.excluding(networks(c.option("excluding")));
+            }
+            Inet4AddressFormat format = formats.build();
+            reads.format("format", format::readInet4Address, format::readInet4Address, format::readInet4Address,
+                    format::tryReadInet4Address, format::tryReadInet4Address, format::isValid, format::isValid,
+                    format::isValid);
+            Inet4AddressFormat own = formats.readRefusal(new Inet4AddressFormat.ReadRefusal() {
+                @Override
+                public RuntimeException syntax(CharSequence text, int from, int to,
+                        InternetAddressSyntaxException.Reason reason, int index) {
+                    return new Answered(new Refused(reason.name(), index));
+                }
+
+                @Override
+                public RuntimeException constraint(CharSequence text, int from, int to,
+                        InternetAddressConstraintException.Constraint constraint, int address) {
+                    return new Answered(new Constrained(constraint.name()));
+                }
+            }).build();
+            Inet4AddressValue<Object> seen = address -> new Seen(hex(address, 4));
+            reads.format("format own", t -> own.readValue(t, seen), (t, f, e) -> own.readValue(t, f, e, seen),
+                    (t, f, e) -> own.readValue(t, f, e, seen), t -> own.tryReadValue(t, seen),
+                    (t, f, e) -> own.tryReadValue(t, f, e, seen), own::isValid, own::isValid, own::isValid);
+            reads.string("format", format::readString, format::readString, format::readString,
+                    format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
+            return new Reader(reads, v -> hex(((InetAddress) v).getAddress()), HubVectorsTest::addressText,
+                    v -> built.violation((InetAddress) v), written((sink, v) -> format.write(sink, (Inet4Address) v)),
+                    v -> format.violation((Inet4Address) v));
+        }
+        Inet6AddressFormat.Builder formats = Inet6AddressFormat.builder();
+        if (c.option("within") != null) {
+            formats.within(networks(c.option("within")));
+        }
+        if (c.option("excluding") != null) {
+            formats.excluding(networks(c.option("excluding")));
+        }
+        Inet6AddressFormat format = formats.build();
+        reads.format("format", format::readInet6Address, format::readInet6Address, format::readInet6Address,
+                format::tryReadInet6Address, format::tryReadInet6Address, format::isValid, format::isValid,
+                format::isValid);
+        Inet6AddressFormat own = formats.readRefusal(new Inet6AddressFormat.ReadRefusal() {
+            @Override
+            public RuntimeException syntax(CharSequence text, int from, int to,
+                    InternetAddressSyntaxException.Reason reason, int index) {
+                return new Answered(new Refused(reason.name(), index));
+            }
+
+            @Override
+            public RuntimeException constraint(CharSequence text, int from, int to,
+                    InternetAddressConstraintException.Constraint constraint, long high, long low) {
+                return new Answered(new Constrained(constraint.name()));
+            }
+        }).build();
+        Inet6AddressValue<Object> seen = (high, low) -> new Seen(hex(high, 8) + hex(low, 8));
+        reads.format("format own", t -> own.readValue(t, seen), (t, f, e) -> own.readValue(t, f, e, seen),
+                (t, f, e) -> own.readValue(t, f, e, seen), t -> own.tryReadValue(t, seen),
+                (t, f, e) -> own.tryReadValue(t, f, e, seen), own::isValid, own::isValid, own::isValid);
+        reads.string("format", format::readString, format::readString, format::readString,
+                format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
         return new Reader(reads, v -> hex(((InetAddress) v).getAddress()), HubVectorsTest::addressText,
-                v -> built.violation((InetAddress) v));
+                v -> built.violation((InetAddress) v), written((sink, v) -> format.write(sink, (Inet6Address) v)),
+                v -> format.violation((Inet6Address) v));
     }
 
     private static final Inet4AddressRefusal<Object> OWN_IPV4 = new Inet4AddressRefusal<>() {
@@ -1245,10 +1311,32 @@ class HubVectorsTest {
                 String inOctets = new String(text, 2, end - 2, StandardCharsets.US_ASCII);
                 return inOctets.equals(sink.toString()) ? inOctets : "the octets " + inOctets + " and " + sink;
             }
+            case "ipv4" -> {
+                byte[] octets = octets(value);
+                Inet4AddressFormat.STANDARD.write(sink, (int) new BigInteger(1, octets).longValue());
+                byte[] text = new byte[2 + 15];
+                int end = Inet4AddressFormat.STANDARD.write(text, 2, (int) new BigInteger(1, octets).longValue());
+                return agreed(sink, text, end);
+            }
+            case "ipv6" -> {
+                byte[] octets = octets(value);
+                long high = new BigInteger(1, octets).shiftRight(64).longValue();
+                long low = new BigInteger(1, octets).longValue();
+                Inet6AddressFormat.STANDARD.write(sink, high, low);
+                byte[] text = new byte[2 + 45];
+                int end = Inet6AddressFormat.STANDARD.write(text, 2, high, low);
+                return agreed(sink, text, end);
+            }
             default -> {
                 return write(format, value);
             }
         }
+    }
+
+    /** The text written into a sink, where the text written into octets from 2 to {@code end} is the same. */
+    private static String agreed(StringBuilder sink, byte[] text, int end) {
+        String inOctets = new String(text, 2, end - 2, StandardCharsets.US_ASCII);
+        return inOctets.equals(sink.toString()) ? inOctets : "the octets " + inOctets + " and " + sink;
     }
 
     private static byte[] octets(Object hex) {

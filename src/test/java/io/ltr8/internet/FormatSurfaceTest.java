@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Test;
 class FormatSurfaceTest {
 
     /** The formats, each with the reads it names after a type and the writes it takes, beside its accessors. */
-    private static final Map<Class<?>, Set<String>> FORMATS = Map.of(
+    private static final Map<Class<?>, Set<String>> FORMATS = Map.ofEntries(Map.entry(
             MacAddressFormat.class, Set.of("field STANDARD", "builder()", "width()",
                     "readBytes(CharSequence)", "readBytes(CharSequence,int,int)", "readBytes(byte[],int,int)",
                     "readLong(CharSequence)", "readLong(CharSequence,int,int)", "readLong(byte[],int,int)",
@@ -32,11 +32,47 @@ class FormatSurfaceTest {
                     "tryReadValue(CharSequence,MacAddressValue)", "tryReadValue(CharSequence,int,int,MacAddressValue)",
                     "tryReadString(CharSequence)", "tryReadString(CharSequence,int,int)", "isValid(CharSequence)",
                     "isValid(CharSequence,int,int)", "isValid(byte[],int,int)", "write(StringBuilder,byte[])",
-                    "write(StringBuilder,long)", "write(StringBuilder,String)", "write(byte[],int,long)"));
+                    "write(StringBuilder,long)", "write(StringBuilder,String)", "write(byte[],int,long)")),
+            Map.entry(Inet4AddressFormat.class, union(reads("Inet4Address", "Inet4AddressValue"), Set.of("within()",
+                    "excluding()", "violation(Inet4Address)", "violation(int)", "write(StringBuilder,Inet4Address)",
+                    "write(StringBuilder,int)", "write(StringBuilder,String)", "write(byte[],int,int)"))),
+            Map.entry(Inet6AddressFormat.class, union(reads("Inet6Address", "Inet6AddressValue"), Set.of("within()",
+                    "excluding()", "violation(Inet6Address)", "violation(long,long)",
+                    "write(StringBuilder,Inet6Address)", "write(StringBuilder,long,long)", "write(StringBuilder,String)",
+                    "write(byte[],int,long,long)"))));
 
-    private static final Map<Class<?>, Set<String>> BUILDERS = Map.of(
-            MacAddressFormat.Builder.class, Set.of("width(Width)", "readRefusal(ReadRefusal)",
-                    "writeRefusal(WriteRefusal)", "build()"));
+    private static final Set<String> REFUSALS = Set.of("readRefusal(ReadRefusal)", "writeRefusal(WriteRefusal)",
+            "build()");
+
+    private static final Map<Class<?>, Set<String>> BUILDERS = Map.ofEntries(
+            Map.entry(MacAddressFormat.Builder.class, union(REFUSALS, Set.of("width(Width)"))),
+            Map.entry(Inet4AddressFormat.Builder.class, union(REFUSALS, Set.of("within(List)", "excluding(List)"))),
+            Map.entry(Inet6AddressFormat.Builder.class, union(REFUSALS, Set.of("within(List)", "excluding(List)"))));
+
+    /**
+     * The reads every format of a value read from octets has: of its type, by its value function and as a
+     * {@code String}, each whole, ranged and of octets, with a {@code tryRead} of the first two, and the check.
+     */
+    private static Set<String> reads(String type, String value) {
+        Set<String> reads = new TreeSet<>(Set.of("field STANDARD", "builder()", "isValid(CharSequence)",
+                "isValid(CharSequence,int,int)", "isValid(byte[],int,int)"));
+        for (String[] each : List.of(new String[] {type, ""}, new String[] {"Value", "," + value},
+                new String[] {"String", ""})) {
+            String name = each[0].equals(type) ? type : each[0];
+            reads.add("read" + name + "(CharSequence" + each[1] + ")");
+            reads.add("read" + name + "(CharSequence,int,int" + each[1] + ")");
+            reads.add("read" + name + "(byte[],int,int" + each[1] + ")");
+            reads.add("tryRead" + name + "(CharSequence" + each[1] + ")");
+            reads.add("tryRead" + name + "(CharSequence,int,int" + each[1] + ")");
+        }
+        return reads;
+    }
+
+    private static Set<String> union(Set<String> a, Set<String> b) {
+        Set<String> all = new TreeSet<>(a);
+        all.addAll(b);
+        return all;
+    }
 
     /** A format, or a type nested in one: PublicSurfaceTest leaves them to this test. */
     static boolean isOfAFormat(Class<?> type) {
@@ -63,8 +99,12 @@ class FormatSurfaceTest {
                 formats.add(type.getName().substring(type.getPackageName().length() + 1));
             }
         }
-        assertEquals(new TreeSet<>(List.of("MacAddressFormat", "MacAddressFormat$Builder",
-                "MacAddressFormat$ReadRefusal", "MacAddressFormat$WriteRefusal", "MacAddressFormat$Width")), formats);
+        Set<String> expected = new TreeSet<>(Set.of("MacAddressFormat$Width"));
+        for (Class<?> format : FORMATS.keySet()) {
+            String name = format.getSimpleName();
+            expected.addAll(List.of(name, name + "$Builder", name + "$ReadRefusal", name + "$WriteRefusal"));
+        }
+        assertEquals(expected, formats);
     }
 
     /**
