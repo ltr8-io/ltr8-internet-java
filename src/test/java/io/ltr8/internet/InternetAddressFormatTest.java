@@ -291,7 +291,10 @@ class InternetAddressFormatTest {
         assertEquals("kept", sink.toString());
         assertFalse(Inet6AddressFormat.STANDARD.isWritable(scoped));
         assertTrue(Inet6AddressFormat.STANDARD.isWritable(IPV6.readInet6Address("fe80::1")));
-        NetworkInterface any = NetworkInterface.networkInterfaces().findFirst().orElse(null);
+        // The JDK scopes a link-local address by an interface with a link-local IPv6 address of its own, which not every
+        // host has (a CI runner's interfaces may have none); a host without one skips this part.
+        NetworkInterface any = NetworkInterface.networkInterfaces().filter(nif -> nif.inetAddresses().anyMatch(
+                address -> address instanceof Inet6Address six && six.isLinkLocalAddress())).findFirst().orElse(null);
         if (any != null) {
             Inet6Address onInterface = Inet6Address.getByAddress(null, scoped.getAddress(), any);
             assertThrows(IllegalArgumentException.class, () -> Inet6AddressFormat.STANDARD.write(sink, onInterface));
