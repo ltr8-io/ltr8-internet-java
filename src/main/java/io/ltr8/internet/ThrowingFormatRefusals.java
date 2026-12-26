@@ -66,6 +66,60 @@ final class ThrowingFormatRefusals {
         }
     };
 
+    static final CidrInet4NetworkFormat.ReadRefusal CIDR4_READ = new CidrInet4NetworkFormat.ReadRefusal() {
+        @Override
+        public RuntimeException syntax(CharSequence text, int from, int to, CidrSyntaxException.Reason reason,
+                int index) {
+            return new CidrSyntaxException(AddressFamily.IPV4, reason, index, text, from, to);
+        }
+
+        @Override
+        public RuntimeException constraint(CharSequence text, int from, int to,
+                CidrConstraintException.Constraint constraint, int address, int prefixLength) {
+            return new CidrConstraintException(constraint);
+        }
+    };
+
+    static final CidrInet4NetworkFormat.WriteRefusal CIDR4_WRITE = new CidrInet4NetworkFormat.WriteRefusal() {
+        @Override
+        public RuntimeException syntax(CharSequence text, CidrSyntaxException.Reason reason, int index) {
+            return new CidrSyntaxException(AddressFamily.IPV4, reason, index, text, 0, text.length());
+        }
+
+        @Override
+        public RuntimeException constraint(CidrConstraintException.Constraint constraint, int address,
+                int prefixLength) {
+            return new CidrConstraintException(constraint);
+        }
+    };
+
+    static final CidrInet6NetworkFormat.ReadRefusal CIDR6_READ = new CidrInet6NetworkFormat.ReadRefusal() {
+        @Override
+        public RuntimeException syntax(CharSequence text, int from, int to, CidrSyntaxException.Reason reason,
+                int index) {
+            return new CidrSyntaxException(AddressFamily.IPV6, reason, index, text, from, to);
+        }
+
+        @Override
+        public RuntimeException constraint(CharSequence text, int from, int to,
+                CidrConstraintException.Constraint constraint, long high, long low, int prefixLength) {
+            return new CidrConstraintException(constraint);
+        }
+    };
+
+    static final CidrInet6NetworkFormat.WriteRefusal CIDR6_WRITE = new CidrInet6NetworkFormat.WriteRefusal() {
+        @Override
+        public RuntimeException syntax(CharSequence text, CidrSyntaxException.Reason reason, int index) {
+            return new CidrSyntaxException(AddressFamily.IPV6, reason, index, text, 0, text.length());
+        }
+
+        @Override
+        public RuntimeException constraint(CidrConstraintException.Constraint constraint, long high, long low,
+                int prefixLength) {
+            return new CidrConstraintException(constraint);
+        }
+    };
+
     private ThrowingFormatRefusals() {
     }
 }

@@ -39,7 +39,16 @@ class FormatSurfaceTest {
             Map.entry(Inet6AddressFormat.class, union(reads("Inet6Address", "Inet6AddressValue"), Set.of("within()",
                     "excluding()", "violation(Inet6Address)", "violation(long,long)",
                     "write(StringBuilder,Inet6Address)", "write(StringBuilder,long,long)", "write(StringBuilder,String)",
-                    "write(byte[],int,long,long)"))));
+                    "write(byte[],int,long,long)"))),
+            Map.entry(CidrInet4NetworkFormat.class, union(reads("CidrInet4Network", "CidrInet4NetworkValue"), Set.of(
+                    "minPrefix()", "maxPrefix()", "within()", "excluding()", "violation(CidrInet4Network)",
+                    "violation(int,int)", "write(StringBuilder,CidrInet4Network)", "write(StringBuilder,int,int)",
+                    "write(StringBuilder,String)", "write(byte[],int,int,int)"))),
+            Map.entry(CidrInet6NetworkFormat.class, union(reads("CidrInet6Network", "CidrInet6NetworkValue"), Set.of(
+                    "minPrefix()", "maxPrefix()", "within()", "excluding()", "violation(CidrInet6Network)",
+                    "violation(long,long,int)", "write(StringBuilder,CidrInet6Network)",
+                    "write(StringBuilder,long,long,int)", "write(StringBuilder,String)",
+                    "write(byte[],int,long,long,int)"))));
 
     private static final Set<String> REFUSALS = Set.of("readRefusal(ReadRefusal)", "writeRefusal(WriteRefusal)",
             "build()");
@@ -47,7 +56,11 @@ class FormatSurfaceTest {
     private static final Map<Class<?>, Set<String>> BUILDERS = Map.ofEntries(
             Map.entry(MacAddressFormat.Builder.class, union(REFUSALS, Set.of("width(Width)"))),
             Map.entry(Inet4AddressFormat.Builder.class, union(REFUSALS, Set.of("within(List)", "excluding(List)"))),
-            Map.entry(Inet6AddressFormat.Builder.class, union(REFUSALS, Set.of("within(List)", "excluding(List)"))));
+            Map.entry(Inet6AddressFormat.Builder.class, union(REFUSALS, Set.of("within(List)", "excluding(List)"))),
+            Map.entry(CidrInet4NetworkFormat.Builder.class, union(REFUSALS, Set.of("minPrefix(int)", "maxPrefix(int)",
+                    "within(List)", "excluding(List)"))),
+            Map.entry(CidrInet6NetworkFormat.Builder.class, union(REFUSALS, Set.of("minPrefix(int)", "maxPrefix(int)",
+                    "within(List)", "excluding(List)"))));
 
     /**
      * The reads every format of a value read from octets has: of its type, by its value function and as a

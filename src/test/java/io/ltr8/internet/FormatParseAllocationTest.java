@@ -68,6 +68,15 @@ class FormatParseAllocationTest {
     private static final Inet6AddressValue<Object> V6_NOTHING = (high, low) -> Boolean.TRUE;
     private static final Inet6Address V6_ADDRESS = InternetAddress.parseIpv6(V6);
 
+    private static final String CIDR4 = "10.0.0.0/8";
+    private static final CidrInet4NetworkFormat CIDR4_FORMAT = CidrInet4NetworkFormat.builder().minPrefix(8)
+            .within(List.of(CidrInet4Network.parse("10.0.0.0/8"))).build();
+    private static final CidrInet4NetworkValue<Object> CIDR4_NOTHING = (address, prefixLength) -> Boolean.TRUE;
+    private static final String CIDR6 = "2001:db8::/32";
+    private static final CidrInet6NetworkFormat CIDR6_FORMAT = CidrInet6NetworkFormat.builder().maxPrefix(64)
+            .excluding(List.of(CidrInet6Network.parse("2001:db9::/32"))).build();
+    private static final CidrInet6NetworkValue<Object> CIDR6_NOTHING = (high, low, prefixLength) -> Boolean.TRUE;
+
     private static final StringBuilder ROOM = new StringBuilder(256);
     private static final byte[] DESTINATION = new byte[64];
 
@@ -154,6 +163,26 @@ class FormatParseAllocationTest {
         ledger.none("write of a String", written(() -> V6_FORMAT.write(ROOM, V6)));
         ledger.none("write to octets", () -> AllocationProbe.index = V6_FORMAT.write(DESTINATION, 0,
                 0x20010DB800000000L, 1));
+    }
+
+    @Test
+    void networks() {
+        AllocationProbe.Ledger ledger = new AllocationProbe.Ledger("CidrInet4NetworkFormat, CidrInet6NetworkFormat");
+        ledger.none("IPv4 readValue of a function that builds nothing", () -> sink = CIDR4_FORMAT.readValue(CIDR4,
+                CIDR4_NOTHING));
+        ledger.none("IPv4 readString of a whole String", () -> sink = CIDR4_FORMAT.readString(CIDR4));
+        ledger.none("IPv4 isValid", () -> sink = CIDR4_FORMAT.isValid(CIDR4));
+        ledger.none("IPv4 isValid of host bits set", () -> sink = CIDR4_FORMAT.isValid("10.0.0.1/8"));
+        ledger.none("IPv4 write of its bits", written(() -> CIDR4_FORMAT.write(ROOM, 0x0A000000, 8)));
+        ledger.none("IPv4 write of a String", written(() -> CIDR4_FORMAT.write(ROOM, CIDR4)));
+        ledger.none("IPv4 write to octets", () -> AllocationProbe.index = CIDR4_FORMAT.write(DESTINATION, 0,
+                0x0A000000, 8));
+        ledger.none("IPv6 readValue of a function that builds nothing", () -> sink = CIDR6_FORMAT.readValue(CIDR6,
+                CIDR6_NOTHING));
+        ledger.none("IPv6 isValid", () -> sink = CIDR6_FORMAT.isValid(CIDR6));
+        ledger.none("IPv6 write of its halves", written(() -> CIDR6_FORMAT.write(ROOM, 0x20010DB800000000L, 0, 32)));
+        ledger.none("IPv6 write to octets", () -> AllocationProbe.index = CIDR6_FORMAT.write(DESTINATION, 0,
+                0x20010DB800000000L, 0, 32));
     }
 
     private static InetAddress inet(byte[] octets) {

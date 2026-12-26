@@ -777,8 +777,87 @@ class HubVectorsTest {
         }
         parsers.forEach((name, parser) -> reads.parser(name, parser::parse, parser::parse, parser::parse,
                 parser::tryParse, parser::tryParse, parser::isValid, parser::isValid));
+        if (four) {
+            CidrInet4NetworkFormat.Builder formats = CidrInet4NetworkFormat.builder();
+            networkOptions(c, formats::minPrefix, formats::maxPrefix, n -> formats.within((List) n),
+                    n -> formats.excluding((List) n));
+            CidrInet4NetworkFormat format = formats.build();
+            reads.format("format", format::readCidrInet4Network, format::readCidrInet4Network,
+                    format::readCidrInet4Network, format::tryReadCidrInet4Network, format::tryReadCidrInet4Network,
+                    format::isValid, format::isValid, format::isValid);
+            CidrInet4NetworkFormat own = formats.readRefusal(new CidrInet4NetworkFormat.ReadRefusal() {
+                @Override
+                public RuntimeException syntax(CharSequence text, int from, int to, CidrSyntaxException.Reason reason,
+                        int index) {
+                    return new Answered(new Refused(reason.name(), index));
+                }
+
+                @Override
+                public RuntimeException constraint(CharSequence text, int from, int to,
+                        CidrConstraintException.Constraint constraint, int address, int prefixLength) {
+                    return new Answered(new Constrained(constraint.name()));
+                }
+            }).build();
+            CidrInet4NetworkValue<Object> seen = (address, prefixLength) ->
+                    new Seen(networkValue(hex(address, 4), prefixLength));
+            reads.format("format own", t -> own.readValue(t, seen), (t, f, e) -> own.readValue(t, f, e, seen),
+                    (t, f, e) -> own.readValue(t, f, e, seen), t -> own.tryReadValue(t, seen),
+                    (t, f, e) -> own.tryReadValue(t, f, e, seen), own::isValid, own::isValid, own::isValid);
+            reads.string("format", format::readString, format::readString, format::readString,
+                    format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
+            return new Reader(reads, HubVectorsTest::networkValue, v -> ((CidrNetwork) v).text(),
+                    v -> built.violation((CidrNetwork) v), written((sink, v) -> format.write(sink,
+                    (CidrInet4Network) v)), v -> format.violation((CidrInet4Network) v));
+        }
+        CidrInet6NetworkFormat.Builder formats = CidrInet6NetworkFormat.builder();
+        networkOptions(c, formats::minPrefix, formats::maxPrefix, n -> formats.within((List) n),
+                n -> formats.excluding((List) n));
+        CidrInet6NetworkFormat format = formats.build();
+        reads.format("format", format::readCidrInet6Network, format::readCidrInet6Network,
+                format::readCidrInet6Network, format::tryReadCidrInet6Network, format::tryReadCidrInet6Network,
+                format::isValid, format::isValid, format::isValid);
+        CidrInet6NetworkFormat own = formats.readRefusal(new CidrInet6NetworkFormat.ReadRefusal() {
+            @Override
+            public RuntimeException syntax(CharSequence text, int from, int to, CidrSyntaxException.Reason reason,
+                    int index) {
+                return new Answered(new Refused(reason.name(), index));
+            }
+
+            @Override
+            public RuntimeException constraint(CharSequence text, int from, int to,
+                    CidrConstraintException.Constraint constraint, long high, long low, int prefixLength) {
+                return new Answered(new Constrained(constraint.name()));
+            }
+        }).build();
+        CidrInet6NetworkValue<Object> seen = (high, low, prefixLength) ->
+                new Seen(networkValue(hex(high, 8) + hex(low, 8), prefixLength));
+        reads.format("format own", t -> own.readValue(t, seen), (t, f, e) -> own.readValue(t, f, e, seen),
+                (t, f, e) -> own.readValue(t, f, e, seen), t -> own.tryReadValue(t, seen),
+                (t, f, e) -> own.tryReadValue(t, f, e, seen), own::isValid, own::isValid, own::isValid);
+        reads.string("format", format::readString, format::readString, format::readString,
+                format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
         return new Reader(reads, HubVectorsTest::networkValue, v -> ((CidrNetwork) v).text(),
-                v -> built.violation((CidrNetwork) v));
+                v -> built.violation((CidrNetwork) v), written((sink, v) -> format.write(sink,
+                (CidrInet6Network) v)), v -> format.violation((CidrInet6Network) v));
+    }
+
+    /** The case's network options, given to a format's builder as they are to a parser's. */
+    @SuppressWarnings({"unchecked", "rawtypes"}) // as address(): a network of the other family is build()'s to refuse
+    private static void networkOptions(Case c, java.util.function.IntConsumer minPrefix,
+            java.util.function.IntConsumer maxPrefix, java.util.function.Consumer within,
+            java.util.function.Consumer excluding) {
+        if (c.option("min_prefix") != null) {
+            minPrefix.accept(bound(c.option("min_prefix")));
+        }
+        if (c.option("max_prefix") != null) {
+            maxPrefix.accept(bound(c.option("max_prefix")));
+        }
+        if (c.option("within") != null) {
+            within.accept(networks(c.option("within")));
+        }
+        if (c.option("excluding") != null) {
+            excluding.accept(networks(c.option("excluding")));
+        }
     }
 
     private static final CidrInet4NetworkRefusal<Object> OWN_CIDR4 = new CidrInet4NetworkRefusal<>() {
@@ -1326,6 +1405,28 @@ class HubVectorsTest {
                 byte[] text = new byte[2 + 45];
                 int end = Inet6AddressFormat.STANDARD.write(text, 2, high, low);
                 return agreed(sink, text, end);
+            }
+            case "cidr4", "cidr6" -> {
+                // The suite's cidr4 and cidr6 write a network of host bits set too, which a format refuses as the
+                // read of its text refuses, and writes the rest.
+                Map<String, Object> network = (Map<String, Object>) value;
+                byte[] prefix = octets(network.get("address"));
+                int length = HubSuite.integer(network.get("prefix_length"));
+                long high = prefix.length == 4 ? 0 : new BigInteger(1, prefix).shiftRight(64).longValue();
+                long low = new BigInteger(1, prefix).longValue();
+                byte[] text = new byte[2 + 49];
+                try {
+                    if (prefix.length == 4) {
+                        CidrInet4NetworkFormat.STANDARD.write(sink, (int) low, length);
+                        return agreed(sink, text, CidrInet4NetworkFormat.STANDARD.write(text, 2, (int) low, length));
+                    }
+                    CidrInet6NetworkFormat.STANDARD.write(sink, high, low, length);
+                    return agreed(sink, text, CidrInet6NetworkFormat.STANDARD.write(text, 2, high, low, length));
+                } catch (CidrConstraintException e) {
+                    boolean zero = CidrNetwork.of(prefix, length).hostBitsAreZero();
+                    return !zero && e.constraint() == CidrConstraintException.Constraint.ZERO_HOST_BITS
+                            && sink.isEmpty() ? write(format, value) : "refused " + e.constraint();
+                }
             }
             default -> {
                 return write(format, value);
