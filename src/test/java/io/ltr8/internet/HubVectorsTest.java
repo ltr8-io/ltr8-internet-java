@@ -1008,8 +1008,36 @@ class HubVectorsTest {
             reads.three("HostName", HostName::parse, HostName::parse, HostName::tryParse, HostName::tryParse,
                     HostName::isValid, HostName::isValid);
         }
+        HostNameFormat.Builder formats = HostNameFormat.builder();
+        if (c.option("allow_idn") != null) {
+            formats.allowIdn((Boolean) c.option("allow_idn"));
+        }
+        HostNameFormat format = formats.build();
+        reads.format("format", format::readHostName, format::readHostName, format::readHostName,
+                format::tryReadHostName, format::tryReadHostName, format::isValid, format::isValid, format::isValid);
+        HostNameFormat own = formats.readRefusal(new HostNameFormat.ReadRefusal() {
+            @Override
+            public RuntimeException syntax(CharSequence text, int from, int to, HostSyntaxException.Reason reason,
+                    int index) {
+                return new Answered(new Refused(reason.name(), index));
+            }
+
+            @Override
+            public RuntimeException constraint(CharSequence text, int from, int to,
+                    HostNameConstraintException.Constraint constraint) {
+                return new Answered(new Constrained(constraint.name()));
+            }
+        }).build();
+        HostNameValue<Object> seen = (text, from, to, idn) ->
+                new Seen(nameValue(HostName.value().of(text, from, to, idn), false));
+        reads.format("format own", t -> own.readValue(t, seen), (t, f, e) -> own.readValue(t, f, e, seen),
+                (t, f, e) -> own.readValue(t, f, e, seen), t -> own.tryReadValue(t, seen),
+                (t, f, e) -> own.tryReadValue(t, f, e, seen), own::isValid, own::isValid, own::isValid);
+        reads.string("format", format::readString, format::readString, format::readString,
+                format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
         return new Reader(reads, v -> nameValue((HostName) v, false), v -> ((HostName) v).text(),
-                v -> built.violation((HostName) v));
+                v -> built.violation((HostName) v), written((sink, v) -> format.write(sink, (HostName) v)),
+                v -> format.violation((HostName) v));
     }
 
     private static final HostNameRefusal<Object> OWN_NAME = new HostNameRefusal<>() {

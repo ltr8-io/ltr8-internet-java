@@ -120,6 +120,32 @@ final class ThrowingFormatRefusals {
         }
     };
 
+    static final HostNameFormat.ReadRefusal HOST_NAME_READ = new HostNameFormat.ReadRefusal() {
+        @Override
+        public RuntimeException syntax(CharSequence text, int from, int to, HostSyntaxException.Reason reason,
+                int index) {
+            return HostSyntaxException.of(text, from, to, reason, index);
+        }
+
+        @Override
+        public RuntimeException constraint(CharSequence text, int from, int to,
+                HostNameConstraintException.Constraint constraint) {
+            return new HostNameConstraintException(constraint);
+        }
+    };
+
+    static final HostNameFormat.WriteRefusal HOST_NAME_WRITE = new HostNameFormat.WriteRefusal() {
+        @Override
+        public RuntimeException syntax(CharSequence text, HostSyntaxException.Reason reason, int index) {
+            return HostSyntaxException.of(text, 0, text.length(), reason, index);
+        }
+
+        @Override
+        public RuntimeException constraint(HostNameConstraintException.Constraint constraint) {
+            return new HostNameConstraintException(constraint);
+        }
+    };
+
     private ThrowingFormatRefusals() {
     }
 }

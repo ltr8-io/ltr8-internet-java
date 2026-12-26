@@ -77,6 +77,11 @@ class FormatParseAllocationTest {
             .excluding(List.of(CidrInet6Network.parse("2001:db9::/32"))).build();
     private static final CidrInet6NetworkValue<Object> CIDR6_NOTHING = (high, low, prefixLength) -> Boolean.TRUE;
 
+    private static final String NAME = "www.example.com";
+    private static final HostNameFormat NAME_FORMAT = HostNameFormat.builder().allowIdn(false).build();
+    private static final HostNameValue<Object> NAME_NOTHING = (text, from, to, idn) -> Boolean.TRUE;
+    private static final HostName LDH = HostName.parse(NAME);
+
     private static final StringBuilder ROOM = new StringBuilder(256);
     private static final byte[] DESTINATION = new byte[64];
 
@@ -183,6 +188,24 @@ class FormatParseAllocationTest {
         ledger.none("IPv6 write of its halves", written(() -> CIDR6_FORMAT.write(ROOM, 0x20010DB800000000L, 0, 32)));
         ledger.none("IPv6 write to octets", () -> AllocationProbe.index = CIDR6_FORMAT.write(DESTINATION, 0,
                 0x20010DB800000000L, 0, 32));
+    }
+
+    @Test
+    void hostName() {
+        AllocationProbe.Ledger ledger = new AllocationProbe.Ledger("HostNameFormat");
+        ledger.noneBeyond("readHostName of a whole lowercase String, which the value holds",
+                () -> sink = NAME_FORMAT.readHostName(NAME), () -> sink = HostName.build(NAME, 0, NAME.length(),
+                        false));
+        ledger.none("readValue of a function that builds nothing", () -> sink = NAME_FORMAT.readValue(NAME,
+                NAME_NOTHING));
+        ledger.none("readString of a whole String", () -> sink = NAME_FORMAT.readString(NAME));
+        ledger.none("isValid", () -> sink = NAME_FORMAT.isValid(NAME));
+        // An internationalized label is judged by IDNA2008 before allowIdn refuses it, as the parser's isValid
+        // judges it, and is held to that figure.
+        ledger.atMost("isValid of an internationalized name refused", () -> sink = NAME_FORMAT.isValid(
+                "b\u00FCcher.example"), 2368);
+        ledger.none("write of a name", written(() -> NAME_FORMAT.write(ROOM, LDH)));
+        ledger.none("write of a String", written(() -> NAME_FORMAT.write(ROOM, NAME)));
     }
 
     private static InetAddress inet(byte[] octets) {
