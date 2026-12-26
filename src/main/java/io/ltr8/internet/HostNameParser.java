@@ -21,7 +21,7 @@ import java.util.Optional;
  *
  * @param <T> the value a parse returns
  */
-public final class HostNameParser<T> {
+final class HostNameParser<T> {
 
     private static final HostNameValue<Optional<HostName>> PRESENT = (text, from, to, idn) ->
             Optional.of(HostName.build(Octets.source(text), from, to, idn));

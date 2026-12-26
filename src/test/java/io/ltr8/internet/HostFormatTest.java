@@ -14,7 +14,10 @@ import java.util.SplittableRandom;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
-/** {@link HostFormat}: what it writes reads back to the same host, and it reads as {@link Host#parse} does. */
+/**
+ * {@link HostFormat}: what it writes reads back to the same host, and each form of a read answers as the read of the
+ * whole text does.
+ */
 class HostFormatTest {
 
     private static final List<String> TEXTS = List.of("example.com", "Example.COM", "bücher.example", "192.0.2.1",
@@ -29,7 +32,8 @@ class HostFormatTest {
                 case 0 -> new Host.Address(InternetAddress.inet4Address(random.nextInt()));
                 case 1 -> new Host.Address(InternetAddress.inet6Address(random.nextInt(3) == 0 ? 0 : random.nextLong(),
                         random.nextInt(3) == 0 ? 0xFFFF00000000L | random.nextInt() & 0xFFFFFFFFL : random.nextLong()));
-                default -> HostName.parse("h" + Integer.toString(random.nextInt() >>> 1, 36) + ".example");
+                default -> HostNameFormat.STANDARD.readHostName("h" + Integer.toString(random.nextInt() >>> 1, 36)
+                        + ".example");
             };
             StringBuilder sink = new StringBuilder();
             HostFormat.STANDARD.write(sink, host);
@@ -72,15 +76,13 @@ class HostFormatTest {
     }
 
     @Test
-    void eachReadAnswersAndRefusesAsTheParserDoes() {
-        HostParser<Host> parser = Host.parser().build();
+    void eachReadOfATextAnswersAndRefusesAsTheWholeReadDoes() {
+        HostFormat format = HostFormat.STANDARD;
         for (String text : TEXTS) {
-            InternetAddressFormatTest.same(text, parser::parse, parser::parse, parser::parse, parser::isValid,
-                    HostFormat.STANDARD::readHost, HostFormat.STANDARD::readHost, HostFormat.STANDARD::readHost,
-                    HostFormat.STANDARD::isValid, HostFormat.STANDARD::readString,
-                    (sink, t) -> HostFormat.STANDARD.write(sink, t));
-            assertEquals(outcome(() -> Host.parse(text)), outcome(() -> HostFormat.STANDARD.readHost(text)));
-            assertEquals(Host.tryParse(text), HostFormat.STANDARD.tryReadHost(text), text);
+            HostNameFormatTest.eachFormAgrees(text, HostFormatTest::outcome, format::readHost, format::readHost,
+                    format::readHost, format::isValid, format::readString, (sink, t) -> format.write(sink, t));
+            assertEquals(format.isValid(text) ? Optional.of(format.readHost(text)) : Optional.empty(),
+                    format.tryReadHost(text), text);
         }
     }
 

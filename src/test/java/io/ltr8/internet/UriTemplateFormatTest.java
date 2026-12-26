@@ -14,8 +14,8 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@link UriTemplateFormat}: what it writes reads back to the same template, it reads as the parser of the same options
- * does, and a template its read refuses is not written.
+ * {@link UriTemplateFormat}: what it writes reads back to the same template, each form of its read answers as the read
+ * of the whole text does, and a template its read refuses is not written.
  */
 class UriTemplateFormatTest {
 
@@ -47,31 +47,43 @@ class UriTemplateFormatTest {
     }
 
     @Test
-    void eachReadAnswersAndRefusesAsTheParserOfTheSameOptionsDoes() {
-        UriTemplateParser<UriTemplate> level2 = UriTemplate.parser().minLength(1).maxLength(30).maxLevel(2).build();
+    void eachReadFormAnswersAndRefusesAsTheReadOfTheWholeText() {
         for (String text : TEXTS) {
             for (UriTemplateFormat format : List.of(UriTemplateFormat.STANDARD, LEVEL2)) {
-                UriTemplateParser<UriTemplate> parser = format == LEVEL2 ? level2 : UriTemplateParser.ANY;
-                assertEquals(outcome(() -> parser.parse(text)), outcome(() -> format.readUriTemplate(text)), text);
+                String expected = outcome(() -> format.readUriTemplate(text));
+                boolean admitted = expected.startsWith("value");
+                assertEquals(expected, outcome(() -> format.readUriTemplate(new StringBuilder(text))), text);
                 String padded = "[" + text + "]";
-                assertEquals(outcome(() -> parser.parse(padded, 1, padded.length() - 1)),
-                        outcome(() -> format.readUriTemplate(padded, 1, padded.length() - 1)), text);
-                assertEquals(parser.tryParse(text), format.tryReadUriTemplate(text), text);
-                assertEquals(parser.isValid(text), format.isValid(text), text);
-                assertEquals(parser.isValid(text) ? "value " + text : outcome(() -> parser.parse(text)),
-                        outcome(() -> format.readString(text)), text);
+                assertEquals(outcome(() -> format.readUriTemplate(text), 0),
+                        outcome(() -> format.readUriTemplate(padded, 1, padded.length() - 1), 1), text);
+                assertEquals(admitted, format.isValid(text), text);
+                assertEquals(admitted, format.isValid(padded, 1, padded.length() - 1), text);
+                assertEquals(admitted ? Optional.of(format.readUriTemplate(text)) : Optional.empty(),
+                        format.tryReadUriTemplate(text), text);
+                assertEquals(admitted ? "value " + text : expected, outcome(() -> format.readString(text)), text);
                 StringBuilder sink = new StringBuilder();
-                assertEquals(parser.isValid(text) ? "value null" : outcome(() -> parser.parse(text)), outcome(() -> {
+                assertEquals(admitted ? "value null" : expected, outcome(() -> {
                     format.write(sink, text);
                     return null;
                 }), text);
-                assertEquals(parser.isValid(text) ? text : "", sink.toString());
+                assertEquals(admitted ? text : "", sink.toString());
             }
         }
         assertEquals(4, UriTemplateFormat.STANDARD.maxLevel());
         assertEquals(8_192, UriTemplateFormat.STANDARD.maxLength());
         assertEquals(1, LEVEL2.minLength());
         assertEquals(30, LEVEL2.maxLength());
+    }
+
+    /** What a read of a range from {@code offset} came to, its index counted from the range's start, no message. */
+    private static String outcome(Supplier<Object> read, int offset) {
+        try {
+            return "value " + read.get();
+        } catch (UriTemplateSyntaxException e) {
+            return "syntax " + e.reason() + " at " + (e.index() - offset);
+        } catch (UriTemplateConstraintException e) {
+            return "constraint " + e.constraint();
+        }
     }
 
     static String outcome(Supplier<Object> read) {
@@ -91,9 +103,11 @@ class UriTemplateFormatTest {
         UriTemplateConstraintException refused = assertThrows(UriTemplateConstraintException.class,
                 () -> LEVEL2.write(sink, level4));
         assertEquals(Constraint.MAX_LEVEL, refused.constraint());
-        assertEquals(outcome(() -> UriTemplate.parser().maxLevel(2).build().parse("{?q}")), outcome(() -> {
+        assertEquals("the template is a Level 3 template, above the maximum, 2", refused.getMessage(),
+                "the message names the format's maximum");
+        assertEquals(outcome(() -> LEVEL2.readUriTemplate("{?q}")), outcome(() -> {
             throw refused;
-        }), "the message names the format's maximum");
+        }), "a write refuses as the read does");
         assertEquals(Constraint.MIN_LENGTH, assertThrows(UriTemplateConstraintException.class,
                 () -> LEVEL2.write(sink, "")).constraint());
         assertEquals(UriTemplateSyntaxException.Reason.UNCLOSED_EXPRESSION, assertThrows(

@@ -290,8 +290,8 @@ public final class MacAddressFormat {
      */
     public int write(byte[] destination, int offset, long address) {
         checkWidth(address);
-        return width == Width.EUI_48 ? MacAddress.writeEui48(address, destination, offset)
-                : MacAddress.writeEui64(address, destination, offset);
+        return MacAddress.write(address, width == Width.EUI_48 ? MacAddress.EUI48_OCTETS : MacAddress.EUI64_OCTETS,
+                destination, offset);
     }
 
     private void checkWidth(long address) {

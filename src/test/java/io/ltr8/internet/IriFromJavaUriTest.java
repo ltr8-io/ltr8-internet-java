@@ -23,6 +23,16 @@ import org.junit.jupiter.params.provider.MethodSource;
  */
 class IriFromJavaUriTest {
 
+    private static final IriFormat URI_FORMAT = IriFormat.builder().grammar(Iri.Grammar.URI).build();
+
+    /** The format of {@code grammar}, with no option set. */
+    private static IriFormat format(Iri.Grammar grammar) {
+        return switch (grammar) {
+            case URI -> URI_FORMAT;
+            case IRI -> IriFormat.STANDARD;
+        };
+    }
+
     private static URI uri(String scheme, String userInfo, String host, String path, String query, String fragment) {
         try {
             return new URI(scheme, userInfo, host, -1, path, query, fragment);
@@ -106,7 +116,7 @@ class IriFromJavaUriTest {
                 URI.create("http://b\u00FCcher.example/"), URI.create("urn:\u00E9"))) {
             URI encoded = URI.create(uri.toASCIIString());
             assertNotEquals(uri, encoded, uri.toString());
-            assertTrue(Iri.isValid(encoded.toString(), Iri.Grammar.URI), encoded.toString());
+            assertTrue(URI_FORMAT.isValid(encoded.toString()), encoded.toString());
         }
         assertEquals("http://b%C3%BCcher.example/", URI.create("http://b\u00FCcher.example/").toASCIIString());
     }
@@ -191,12 +201,12 @@ class IriFromJavaUriTest {
                     assertEquals(tried.get(), value, context);
                     assertEquals(uri, value.toJavaUri(), context);
                     assertEquals(uri.toString(), value.text(), context);
-                    assertEquals(Iri.parse(value.text(), grammar), value, context);
+                    assertEquals(format(grammar).readIri(value.text()), value, context);
                 } else {
                     refused++;
                     IriConversionException thrown = assertThrows(IriConversionException.class,
                             () -> Iri.fromJavaUri(uri, grammar), context);
-                    assertFalse(Iri.isValid(uri.toString(), grammar), context);
+                    assertFalse(format(grammar).isValid(uri.toString()), context);
                     if (grammar == Iri.Grammar.URI
                             && thrown.getCause().reason() == IriSyntaxException.Reason.NON_ASCII) {
                         assertNotEquals(uri, URI.create(uri.toASCIIString()), context);

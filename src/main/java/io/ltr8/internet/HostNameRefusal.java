@@ -9,7 +9,7 @@ import java.util.Objects;
  *
  * @param <T> the value the parse returns
  */
-public interface HostNameRefusal<T> extends HostRefusal<T> {
+interface HostNameRefusal<T> extends HostRefusal<T> {
 
     /**
      * Answers a host name the parser's options refuse: the text over {@code [from, to)} of {@code text} is a name, as

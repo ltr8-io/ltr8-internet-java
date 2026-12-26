@@ -34,7 +34,7 @@ import java.util.Optional;
  *
  * @param <T> the value a parse returns
  */
-public final class IriReferenceParser<T> {
+final class IriReferenceParser<T> {
 
     static final IriValue<Optional<Iri>> PRESENT = (text, from, to, schemeEnd, userinfoEnd, hostFrom,
             hostTo, hostKind, portAt, pathFrom, queryAt, fragmentAt) -> Optional.of(Iri.of(text, from, to, schemeEnd,

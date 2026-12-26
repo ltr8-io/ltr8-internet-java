@@ -14,8 +14,8 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@link IriFormat}: what it writes reads back to the same reference, it reads as the parser of the same grammar and
- * options does, and a reference its read refuses is not written.
+ * {@link IriFormat}: what it writes reads back to the same reference, each form of its read answers as the read of
+ * the whole text does, and a reference its read refuses is not written.
  */
 class IriFormatTest {
 
@@ -57,18 +57,33 @@ class IriFormatTest {
     }
 
     @Test
-    void eachReadAnswersAndRefusesAsTheParserOfTheSameGrammarAndOptionsDoes() {
-        IriReferenceParser<Iri> narrow = Iri.uriParser().minLength(2).maxLength(40).schemes(List.of("https",
-                "mailto")).allowRelative(false).allowFragment(false).build();
+    void eachReadFormAnswersAndRefusesAsTheReadOfTheWholeText() {
         for (String text : TEXTS) {
             for (IriFormat format : List.of(IriFormat.STANDARD, URI, NARROW)) {
-                IriReferenceParser<Iri> parser = format == NARROW ? narrow : format == URI
-                        ? IriReferenceParser.URI_REFERENCE : IriReferenceParser.IRI_REFERENCE;
-                InternetAddressFormatTest.same(text, parser::parse, parser::parse, parser::parse, parser::isValid,
-                        format::readIri, format::readIri, format::readIri, format::isValid, format::readString,
-                        (sink, t) -> format.write(sink, t));
-                assertEquals(outcome(() -> parser.parse(text)), outcome(() -> format.readIri(text)));
-                assertEquals(parser.tryParse(text), format.tryReadIri(text), text);
+                String expected = outcome(() -> format.readIri(text));
+                boolean admitted = expected.startsWith("value");
+                assertEquals(expected, outcome(() -> format.readIri(new StringBuilder(text))), text);
+                String buffer = "<<" + text + ">";
+                assertEquals(outcome(() -> format.readIri(text), 0),
+                        outcome(() -> format.readIri(buffer, 2, buffer.length() - 1), 2), text);
+                byte[] octets = buffer.getBytes(StandardCharsets.UTF_8);
+                assertEquals(kind(expected), kind(outcome(() -> format.readIri(octets, 2, octets.length - 1))), text);
+                assertEquals(admitted, format.isValid(text), text);
+                assertEquals(admitted, format.isValid(buffer, 2, buffer.length() - 1), text);
+                assertEquals(admitted, format.isValid(octets, 2, octets.length - 1), text);
+                assertEquals(admitted ? Optional.of(format.readIri(text)) : Optional.empty(), format.tryReadIri(text),
+                        text);
+                assertEquals(admitted ? "value " + text : expected, outcome(() -> {
+                    String string = format.readString(text);
+                    assertSame(text, string, "a whole String is answered itself");
+                    return string;
+                }), text);
+                StringBuilder sink = new StringBuilder("x");
+                assertEquals(admitted ? "value null" : expected, outcome(() -> {
+                    format.write(sink, text);
+                    return null;
+                }), text);
+                assertEquals(admitted ? "x" + text : "x", sink.toString(), "a refused write appends nothing");
             }
         }
         assertEquals(Iri.Grammar.IRI, IriFormat.STANDARD.grammar());
@@ -77,6 +92,23 @@ class IriFormatTest {
         assertEquals(2, NARROW.minLength());
         assertEquals(false, NARROW.allowRelative());
         assertEquals(false, NARROW.allowFragment());
+    }
+
+    /** What a read of a range from {@code offset} came to, its index counted from the range's start, no message. */
+    private static String outcome(Supplier<Object> read, int offset) {
+        try {
+            return "value " + read.get();
+        } catch (IriSyntaxException e) {
+            return "syntax " + e.reason() + " at " + (e.index() - offset);
+        } catch (IriConstraintException e) {
+            return "constraint " + e.constraint();
+        }
+    }
+
+    /** An outcome without its index or message: an index into octets counts other units than one into chars. */
+    private static String kind(String outcome) {
+        int at = outcome.indexOf(" at ");
+        return outcome.startsWith("syntax ") ? outcome.substring(0, at) : outcome;
     }
 
     static String outcome(Supplier<Object> read) {

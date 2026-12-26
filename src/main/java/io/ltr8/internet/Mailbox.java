@@ -1,11 +1,10 @@
 package io.ltr8.internet;
 
 import io.ltr8.unicode.units.Utf16;
-import java.util.Optional;
 
 /**
  * A mailbox, {@code local-part "@" domain}: by default RFC 5321 §4.1.2's {@code Mailbox} with a {@code Dot-string}
- * local part, which {@link MailboxParser} reads and whose options widen:
+ * local part, which {@link MailboxFormat} reads and writes, and whose options widen:
  *
  * <pre>
  * mailbox       = dot-atom-text "@" host-name
@@ -23,13 +22,13 @@ import java.util.Optional;
  * case-sensitive (RFC 5321 §2.4), and the domain is not folded here.
  *
  * <p>Text is any {@link CharSequence}, taken whole or as a range {@code [from, to)}, and read by {@code charAt}
- * within the range. {@code isValid} copies nothing; a parse copies the range once, into the value it returns, and a
- * refusal copies it only to build the exception. It must not change during a call, and nothing retains it after the
- * call returns.
+ * within the range. A format's {@code isValid} copies nothing; a read copies the range once, into the value it
+ * returns, and a refusal copies it only to build the exception. It must not change during a call, and nothing retains
+ * it after the call returns.
  */
 public final class Mailbox {
 
-    /** The value function of {@link MailboxParser#parse(CharSequence)}, which a read builds directly. */
+    /** The value function of {@link MailboxFormat#readMailbox(CharSequence)}, which a read builds directly. */
     static final MailboxValue<Mailbox> NEW = Mailbox::of;
 
     private final String text;
@@ -40,60 +39,15 @@ public final class Mailbox {
         this.at = at;
     }
 
-    /**
-     * The mailbox {@code text} holds, as {@link MailboxParser#SMTP} reads it.
-     *
-     * @throws MailboxSyntaxException if it is not a mailbox
-     * @throws NullPointerException if {@code text} is null
-     */
-    public static Mailbox parse(CharSequence text) {
-        return MailboxParser.SMTP.parse(text);
-    }
-
-    /**
-     * The mailbox {@code text} holds over {@code [from, to)}, as {@link MailboxParser#SMTP} reads it.
-     *
-     * @throws MailboxSyntaxException if it is not a mailbox
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if {@code text} is null
-     */
-    public static Mailbox parse(CharSequence text, int from, int to) {
-        return MailboxParser.SMTP.parse(text, from, to);
-    }
-
-    /** The mailbox {@code text} holds, or empty if it is not one. */
-    public static Optional<Mailbox> tryParse(CharSequence text) {
-        return MailboxParser.SMTP.tryParse(text);
-    }
-
-    /** The mailbox {@code text} holds over {@code [from, to)}, or empty if it is not one. */
-    public static Optional<Mailbox> tryParse(CharSequence text, int from, int to) {
-        return MailboxParser.SMTP.tryParse(text, from, to);
-    }
-
-    /** Whether {@code text} is a mailbox; allocates nothing but for a domain with an A-label. */
-    public static boolean isValid(CharSequence text) {
-        return MailboxParser.SMTP.isValid(text);
-    }
-
-    /** Whether {@code text} over {@code [from, to)} is a mailbox; allocates nothing but for a domain with an A-label. */
-    public static boolean isValid(CharSequence text, int from, int to) {
-        return MailboxParser.SMTP.isValid(text, from, to);
-    }
-
-    /**
-     * A builder of a parser whose options widen what a mailbox may be: a parser built from it makes a {@code Mailbox}
-     * with {@link #value()} and throws a refusal, until {@link MailboxParser.Builder#reading} is given other
-     * functions.
-     */
-    public static MailboxParser.Builder<Mailbox> parser() {
+    /** A builder of a parser of mailboxes, which makes a {@code Mailbox} with {@link #value()}. */
+    static MailboxParser.Builder<Mailbox> parser() {
         return new MailboxParser.Builder<>(NEW, MailboxRefusal.throwing());
     }
 
     /**
-     * The value function that builds a {@code Mailbox}, for a parse that builds one beside its own refusal: a parse
-     * given it builds the mailbox it has read, and called directly it reads its range again, with every option set,
-     * and throws an {@link IllegalArgumentException} where that is no mailbox with its {@code @} where given.
+     * The value function that builds a {@code Mailbox}, as {@link MailboxFormat#readMailbox(CharSequence)} does: a
+     * read given it builds the mailbox it has read, and called directly it reads its range again, with every option
+     * set, and throws an {@link IllegalArgumentException} where that is no mailbox with its {@code @} where given.
      */
     public static MailboxValue<Mailbox> value() {
         return NEW;
@@ -108,7 +62,7 @@ public final class Mailbox {
         return build(source, from, to, at);
     }
 
-    /** The value of a mailbox a parse admitted, its {@code @} at {@code at}. */
+    /** The value of a mailbox a read admitted, its {@code @} at {@code at}. */
     static Mailbox build(Object text, int from, int to, int at) {
         String written = Octets.string(text, from, to);
         return new Mailbox(written, text instanceof byte[] octets && written.length() != to - from

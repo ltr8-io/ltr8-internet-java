@@ -31,7 +31,7 @@ import java.util.Optional;
  * @param <N> the family's network type, {@link CidrInet4Network} or {@link CidrInet6Network}
  * @param <T> the value a parse returns
  */
-public final class InternetAddressParser<A extends InetAddress, N extends CidrNetwork, T> {
+final class InternetAddressParser<A extends InetAddress, N extends CidrNetwork, T> {
 
     /** Read once: {@code values()} copies the array on every call. */
     private static final InternetAddressSyntaxException.Reason[] REASONS = InternetAddressSyntaxException.Reason.values();

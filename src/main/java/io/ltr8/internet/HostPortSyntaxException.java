@@ -59,11 +59,11 @@ public final class HostPortSyntaxException extends HostPortParserException {
     private final String detail;
 
     /**
-     * What is wrong with {@code text} over {@code [from, to)}, which a parse refused with {@code reason} at
+     * What is wrong with {@code text} over {@code [from, to)}, which a read refused with {@code reason} at
      * {@code index}, as {@link #detail()} words it: for a refusal function, which is handed the reason and the index
-     * alone. A sequence a parse of octets handed it is read as those octets.
+     * alone. A sequence a read of octets handed it is read as those octets.
      *
-     * @throws IllegalArgumentException if a parse does not refuse the text so
+     * @throws IllegalArgumentException if a read does not refuse the text so
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if {@code text} or {@code reason} is null
      */
@@ -73,7 +73,7 @@ public final class HostPortSyntaxException extends HostPortParserException {
         return words(reason, index, hostCause(source, from, to, reason, index));
     }
 
-    /** The exception a parse throws for the refusal of {@code text} over {@code [from, to)}. */
+    /** The exception a read throws for the refusal of {@code text} over {@code [from, to)}. */
     static HostPortSyntaxException of(CharSequence text, int from, int to, Reason reason, int index) {
         Object source = Octets.source(text);
         HostSyntaxException cause = hostCause(source, from, to, reason, index);

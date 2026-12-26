@@ -3,14 +3,14 @@ package io.ltr8.internet;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.fail;
 
-import java.net.Inet4Address;
-import java.net.Inet6Address;
+import io.ltr8.internet.MacAddressFormat.Width;
 import java.nio.CharBuffer;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.OptionalInt;
 import java.util.Random;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -35,54 +35,26 @@ class AdmitOracleTest {
     private static final List<List<String>> PADDING = List.of(List.of("", ""), List.of("1", "1"),
             List.of("a:", ":f"), List.of("\u00E9", "\u00E9"), List.of("[", "/8]"), List.of("-", "-0"));
 
-    private static final List<InternetAddressParser.Builder<Inet4Address, CidrInet4Network, Inet4Address>> V4_PARSERS =
-            List.of(InternetAddress.ipv4Parser(), InternetAddress.ipv4Parser().within(List.of(
-                    CidrInet4Network.parse("192.0.2.0/24"), CidrInet4Network.parse("10.0.0.0/8"))).excluding(List.of(
-                    CidrInet4Network.parse("10.128.0.0/9"), CidrInet4Network.parse("192.0.2.7/32"))));
-    private static final List<InternetAddressParser.Builder<Inet6Address, CidrInet6Network, Inet6Address>> V6_PARSERS =
-            List.of(InternetAddress.ipv6Parser(), InternetAddress.ipv6Parser().within(List.of(
-                    CidrInet6Network.parse("2001:db8::/32"), CidrInet6Network.parse("::/96"))).excluding(List.of(
-                    CidrInet6Network.parse("2001:db8:8000::/33"), CidrInet6Network.parse("::1/128"))));
-    private static final CidrNetworkParser.Builder<CidrInet4Network, CidrInet4Network> NET4_OPTIONS =
-            CidrInet4Network.parser().minPrefix(4).maxPrefix(28)
+    /** The one recording every format below that records is built with, told before each read what to expect. */
+    private static final Recording RECORDING = new Recording();
+
+    /** Each set of options, as a builder still to be given its refusal. */
+    private static final List<Supplier<Inet4AddressFormat.Builder>> V4_OPTIONS = List.of(Inet4AddressFormat::builder,
+            () -> Inet4AddressFormat.builder().within(List.of(CidrInet4Network.parse("192.0.2.0/24"),
+                    CidrInet4Network.parse("10.0.0.0/8"))).excluding(List.of(CidrInet4Network.parse("10.128.0.0/9"),
+                    CidrInet4Network.parse("192.0.2.7/32"))));
+    private static final List<Supplier<Inet6AddressFormat.Builder>> V6_OPTIONS = List.of(Inet6AddressFormat::builder,
+            () -> Inet6AddressFormat.builder().within(List.of(CidrInet6Network.parse("2001:db8::/32"),
+                    CidrInet6Network.parse("::/96"))).excluding(List.of(CidrInet6Network.parse("2001:db8:8000::/33"),
+                    CidrInet6Network.parse("::1/128"))));
+    private static final List<Supplier<CidrInet4NetworkFormat.Builder>> NET4_OPTIONS = List.of(
+            CidrInet4NetworkFormat::builder, () -> CidrInet4NetworkFormat.builder().minPrefix(4).maxPrefix(28)
                     .within(List.of(CidrInet4Network.parse("10.0.0.0/8"), CidrInet4Network.parse("128.0.0.0/1")))
-                    .excluding(List.of(CidrInet4Network.parse("10.16.0.0/12")));
-    private static final CidrNetworkParser.Builder<CidrInet6Network, CidrInet6Network> NET6_OPTIONS =
-            CidrInet6Network.parser().minPrefix(16).maxPrefix(120)
+                    .excluding(List.of(CidrInet4Network.parse("10.16.0.0/12"))));
+    private static final List<Supplier<CidrInet6NetworkFormat.Builder>> NET6_OPTIONS = List.of(
+            CidrInet6NetworkFormat::builder, () -> CidrInet6NetworkFormat.builder().minPrefix(16).maxPrefix(120)
                     .within(List.of(CidrInet6Network.parse("2001:db8::/32"), CidrInet6Network.parse("8000::/1")))
-                    .excluding(List.of(CidrInet6Network.parse("2001:db8:ff00::/40")));
-    /**
-     * Each network parser and its read with the caller's functions. The networks' own statics' reading has no builder,
-     * so its functions are handed to the read itself.
-     */
-    private static final List<Network> NET4_PARSERS = List.of(
-            Network.of(CidrInet4Network.parser()), Network.of(NET4_OPTIONS),
-            new Network(CidrNetworkParser.WELL_FORMED_IPV4, (input, from, to, recording) ->
-                    CidrNetworkParser.WELL_FORMED_IPV4.read(input, from, to, recording, recording)));
-    private static final List<Network> NET6_PARSERS = List.of(
-            Network.of6(CidrInet6Network.parser()), Network.of6(NET6_OPTIONS),
-            new Network(CidrNetworkParser.WELL_FORMED_IPV6, (input, from, to, recording) ->
-                    CidrNetworkParser.WELL_FORMED_IPV6.read(input, from, to, recording, recording)));
-
-    private record Network(CidrNetworkParser<?, ? extends CidrNetwork> parser, Read read) {
-
-        static Network of(CidrNetworkParser.Builder<CidrInet4Network, CidrInet4Network> builder) {
-            return new Network(builder.build(), (input, from, to, recording) -> parse(builder.reading(
-                    (CidrInet4NetworkValue<String>) recording, (CidrInet4NetworkRefusal<String>) recording).build(),
-                    input, from, to));
-        }
-
-        static Network of6(CidrNetworkParser.Builder<CidrInet6Network, CidrInet6Network> builder) {
-            return new Network(builder.build(), (input, from, to, recording) -> parse(builder.reading(
-                    (CidrInet6NetworkValue<String>) recording, (CidrInet6NetworkRefusal<String>) recording).build(),
-                    input, from, to));
-        }
-
-        private static String parse(CidrNetworkParser<?, String> parser, Object input, int from, int to) {
-            return input instanceof byte[] octets ? parser.parse(octets, from, to)
-                    : parser.parse((CharSequence) input, from, to);
-        }
-    }
+                    .excluding(List.of(CidrInet6Network.parse("2001:db8:ff00::/40"))));
 
     @Test
     void ipv4() {
@@ -94,17 +66,18 @@ class AdmitOracleTest {
                     + random.nextInt(256));
         }
         every(valid, random, "0123456789.:/ a", text -> {
-            for (InternetAddressParser.Builder<Inet4Address, CidrInet4Network, Inet4Address> builder : V4_PARSERS) {
-                InternetAddressParser<?, ?, Inet4Address> parser = builder.build();
+            for (Supplier<Inet4AddressFormat.Builder> options : V4_OPTIONS) {
+                Inet4AddressFormat format = options.get().build();
+                Inet4AddressFormat recorded = options.get().readRefusal(RECORDING).build();
                 for (List<String> padding : PADDING) {
-                    agree(text, padding, sequence -> ipv4Judge(parser, sequence),
-                            (input, from, to, recording) -> address(builder.reading(
-                                    (Inet4AddressValue<String>) recording, (Inet4AddressRefusal<String>) recording)
-                                    .build(), input, from, to),
+                    agree(text, padding, sequence -> ipv4Judge(format, sequence),
+                            (input, from, to) -> recorded(() -> input instanceof byte[] octets
+                                    ? recorded.readValue(octets, from, to, RECORDING)
+                                    : recorded.readValue((CharSequence) input, from, to, RECORDING)),
                             whole -> outcome(() -> {
-                                byte[] octets = parser.parse(whole).getAddress();
+                                byte[] octets = format.readInet4Address(whole).getAddress();
                                 return "value " + (int) Networks.low(octets);
-                            }), (sequence, from, to) -> parser.isValid(sequence, from, to));
+                            }), format::isValid, true);
                 }
             }
         });
@@ -126,22 +99,27 @@ class AdmitOracleTest {
             valid.add(InternetAddress.ipv6Text(octets));
         }
         every(valid, random, "0123456789abcdefABCDEF:.:/ g", text -> {
-            for (InternetAddressParser.Builder<Inet6Address, CidrInet6Network, Inet6Address> builder : V6_PARSERS) {
-                InternetAddressParser<?, ?, Inet6Address> parser = builder.build();
+            for (Supplier<Inet6AddressFormat.Builder> options : V6_OPTIONS) {
+                Inet6AddressFormat format = options.get().build();
+                Inet6AddressFormat recorded = options.get().readRefusal(RECORDING).build();
                 for (List<String> padding : PADDING) {
-                    agree(text, padding, sequence -> ipv6Judge(parser, sequence),
-                            (input, from, to, recording) -> address(builder.reading(
-                                    (Inet6AddressValue<String>) recording, (Inet6AddressRefusal<String>) recording)
-                                    .build(), input, from, to),
+                    agree(text, padding, sequence -> ipv6Judge(format, sequence),
+                            (input, from, to) -> recorded(() -> input instanceof byte[] octets
+                                    ? recorded.readValue(octets, from, to, RECORDING)
+                                    : recorded.readValue((CharSequence) input, from, to, RECORDING)),
                             whole -> outcome(() -> {
-                                byte[] octets = parser.parse(whole).getAddress();
+                                byte[] octets = format.readInet6Address(whole).getAddress();
                                 return "value " + Networks.high(octets) + " " + Networks.low(octets);
-                            }), (sequence, from, to) -> parser.isValid(sequence, from, to));
+                            }), format::isValid, true);
                 }
             }
         });
     }
 
+    /**
+     * Each format of networks, and the networks' own statics, which admit host bits and judge no option: those read no
+     * octets and take no caller's functions, so they are held to the scan through what they answer and throw.
+     */
     @Test
     void cidr() {
         Random random = new Random(4632);
@@ -156,30 +134,60 @@ class AdmitOracleTest {
             valid6.add(InternetAddress.ipv6Text(octets) + "/" + random.nextInt(129));
         }
         every(valid4, random, "0123456789./:a ", text -> {
-            for (Network entry : NET4_PARSERS) {
-                CidrNetworkParser<?, ? extends CidrNetwork> parser = entry.parser();
+            for (Supplier<CidrInet4NetworkFormat.Builder> options : NET4_OPTIONS) {
+                CidrInet4NetworkFormat format = options.get().build();
+                CidrInet4NetworkFormat recorded = options.get().readRefusal(RECORDING).build();
+                Options judged = new Options(format.minPrefix(), format.maxPrefix(), format.within(),
+                        format.excluding());
                 for (List<String> padding : PADDING) {
-                    agree(text, padding, sequence -> cidrJudge(parser, AddressFamily.IPV4, sequence), entry.read(),
-                            whole -> outcome(() -> {
-                                CidrNetwork network = parser.parse(whole);
-                                return "value " + (int) Networks.low(network.prefix()) + " " + network.prefixLength();
-                            }), (sequence, from, to) -> parser.isValid(sequence, from, to));
+                    agree(text, padding, sequence -> cidrJudge(judged, AddressFamily.IPV4, sequence),
+                            (input, from, to) -> recorded(() -> input instanceof byte[] octets
+                                    ? recorded.readValue(octets, from, to, RECORDING)
+                                    : recorded.readValue((CharSequence) input, from, to, RECORDING)),
+                            whole -> outcome(() -> value4(format.readCidrInet4Network(whole))), format::isValid,
+                            true);
                 }
+            }
+            for (List<String> padding : PADDING) {
+                agree(text, padding, sequence -> cidrJudge(null, AddressFamily.IPV4, sequence),
+                        (input, from, to) -> outcome(() -> value4(CidrInet4Network.parse((CharSequence) input, from,
+                                to))),
+                        whole -> outcome(() -> value4(CidrInet4Network.parse(whole))), CidrInet4Network::isWellFormed,
+                        false);
             }
         });
         every(valid6, random, "0123456789abcdef:./ g", text -> {
-            for (Network entry : NET6_PARSERS) {
-                CidrNetworkParser<?, ? extends CidrNetwork> parser = entry.parser();
+            for (Supplier<CidrInet6NetworkFormat.Builder> options : NET6_OPTIONS) {
+                CidrInet6NetworkFormat format = options.get().build();
+                CidrInet6NetworkFormat recorded = options.get().readRefusal(RECORDING).build();
+                Options judged = new Options(format.minPrefix(), format.maxPrefix(), format.within(),
+                        format.excluding());
                 for (List<String> padding : PADDING) {
-                    agree(text, padding, sequence -> cidrJudge(parser, AddressFamily.IPV6, sequence), entry.read(),
-                            whole -> outcome(() -> {
-                                CidrNetwork network = parser.parse(whole);
-                                return "value " + Networks.high(network.prefix()) + " "
-                                        + Networks.low(network.prefix()) + " " + network.prefixLength();
-                            }), (sequence, from, to) -> parser.isValid(sequence, from, to));
+                    agree(text, padding, sequence -> cidrJudge(judged, AddressFamily.IPV6, sequence),
+                            (input, from, to) -> recorded(() -> input instanceof byte[] octets
+                                    ? recorded.readValue(octets, from, to, RECORDING)
+                                    : recorded.readValue((CharSequence) input, from, to, RECORDING)),
+                            whole -> outcome(() -> value6(format.readCidrInet6Network(whole))), format::isValid,
+                            true);
                 }
             }
+            for (List<String> padding : PADDING) {
+                agree(text, padding, sequence -> cidrJudge(null, AddressFamily.IPV6, sequence),
+                        (input, from, to) -> outcome(() -> value6(CidrInet6Network.parse((CharSequence) input, from,
+                                to))),
+                        whole -> outcome(() -> value6(CidrInet6Network.parse(whole))), CidrInet6Network::isWellFormed,
+                        false);
+            }
         });
+    }
+
+    private static String value4(CidrNetwork network) {
+        return "value " + (int) Networks.low(network.prefix()) + " " + network.prefixLength();
+    }
+
+    private static String value6(CidrNetwork network) {
+        return "value " + Networks.high(network.prefix()) + " " + Networks.low(network.prefix()) + " "
+                + network.prefixLength();
     }
 
     @Test
@@ -194,20 +202,18 @@ class AdmitOracleTest {
                 String text = HexFormat.ofDelimiter(i % 2 == 0 ? ":" : "-").formatHex(bytes);
                 valid.add(i % 3 == 0 ? text.toUpperCase() : text);
             }
+            Width width = octets == 6 ? Width.EUI_48 : Width.EUI_64;
+            MacAddressFormat format = MacAddressFormat.builder().width(width).build();
+            MacAddressFormat recorded = MacAddressFormat.builder().width(width).readRefusal(RECORDING).build();
             every(valid, random, "0123456789abcdefABCDEF:-- g", text -> {
                 for (List<String> padding : PADDING) {
                     agree(text, padding, sequence -> macJudge(octets, sequence),
-                            (input, from, to, recording) -> {
-                                MacAddressParser<String> bound = (octets == 6 ? MacAddress.eui48Parser()
-                                        : MacAddress.eui64Parser()).reading(recording, recording).build();
-                                return input instanceof byte[] bytes ? bound.parse(bytes, from, to)
-                                        : bound.parse((CharSequence) input, from, to);
-                            },
-                            whole -> outcome(() -> "value " + number(octets == 6
-                                    ? MacAddress.parseEui48(whole) : MacAddress.parseEui64(whole)))
+                            (input, from, to) -> recorded(() -> input instanceof byte[] bytes
+                                    ? recorded.readValue(bytes, from, to, RECORDING)
+                                    : recorded.readValue((CharSequence) input, from, to, RECORDING)),
+                            whole -> outcome(() -> "value " + number(format.readBytes(whole)))
                                     .replace("syntax ", "syntax " + octets * 8 + " "),
-                            (sequence, from, to) -> octets == 6 ? MacAddress.isEui48(sequence, from, to)
-                                    : MacAddress.isEui64(sequence, from, to));
+                            format::isValid, true);
                 }
             });
         }
@@ -252,22 +258,29 @@ class AdmitOracleTest {
         }
     }
 
-    private static String address(InternetAddressParser<?, ?, String> parser, Object input, int from, int to) {
-        return input instanceof byte[] octets ? parser.parse(octets, from, to)
-                : parser.parse((CharSequence) input, from, to);
+    /** What a read with the recording answered, or the refusal the recording answered in place of a value. */
+    private static String recorded(Supplier<String> read) {
+        try {
+            return read.get();
+        } catch (Recorded refusal) {
+            return refusal.getMessage();
+        }
     }
 
     interface Read {
-        String apply(Object input, int from, int to, Recording recording);
+        String apply(Object input, int from, int to);
     }
 
     interface Test3 {
         boolean apply(CharSequence text, int from, int to);
     }
 
-    /** Holds the read to the judge for {@code text} in one padding, over every kind of input. */
+    /**
+     * Holds the read to the judge for {@code text} in one padding, over every kind of input, and of octets too where
+     * {@code ofOctets}.
+     */
     private static void agree(String text, List<String> padding, Function<Ranged, String> judge, Read read,
-            Function<String, String> throwing, Test3 isValid) {
+            Function<String, String> throwing, Test3 isValid, boolean ofOctets) {
         String buffer = padding.get(0) + text + padding.get(1);
         int from = padding.get(0).length();
         int to = from + text.length();
@@ -275,13 +288,17 @@ class AdmitOracleTest {
         Supplier<String> where = () -> "\"" + text + "\" in \"" + buffer + "\"";
         for (CharSequence sequence : List.of(buffer, new StringBuilder(buffer),
                 CharBuffer.wrap(buffer.toCharArray()))) {
-            Recording recording = new Recording(sequence, from, to);
-            assertEquals(expected, read.apply(sequence, from, to, recording),
+            RECORDING.expect(sequence, from, to);
+            String answered = read.apply(sequence, from, to);
+            assertEquals(ofOctets ? expected : thrown(expected), answered,
                     () -> where.get() + " as " + sequence.getClass().getSimpleName());
         }
         assertEquals(expected.startsWith("value"), isValid.apply(buffer, from, to), where);
         if (from == 0 && to == buffer.length()) {
             assertEquals(thrown(expected), throwing.apply(buffer), where);
+        }
+        if (!ofOctets) {
+            return;
         }
         for (Charset charset : List.of(StandardCharsets.UTF_8, StandardCharsets.ISO_8859_1)) {
             if (!charset.newEncoder().canEncode(buffer)) {
@@ -292,8 +309,8 @@ class AdmitOracleTest {
             int octetTo = octetFrom + text.getBytes(charset).length;
             String expectedOfOctets = judge.apply(new Ranged(new String(octets, StandardCharsets.ISO_8859_1),
                     octetFrom, octetTo));
-            Recording recording = new Recording(octets, octetFrom, octetTo);
-            assertEquals(expectedOfOctets, read.apply(octets, octetFrom, octetTo, recording), where);
+            RECORDING.expect(octets, octetFrom, octetTo);
+            assertEquals(expectedOfOctets, read.apply(octets, octetFrom, octetTo), where);
             assertEquals(octetIndexed(expected, buffer, charset), expectedOfOctets, where);
         }
     }
@@ -341,37 +358,44 @@ class AdmitOracleTest {
     }
 
     /** The scan's verdict, and for an address it accepts, the constraint the networks' own containment gives. */
-    private static String ipv4Judge(InternetAddressParser<?, ?, ?> parser, Ranged ranged) {
+    private static String ipv4Judge(Inet4AddressFormat format, Ranged ranged) {
         byte[] octets = new byte[4];
         long scanned = AddressGrammar.ipv4(ranged.text, ranged.from, ranged.to, octets, 0);
         if (scanned != AddressGrammar.ACCEPTED) {
             return "syntax " + InternetAddressSyntaxException.Reason.values()[AddressGrammar.reason(scanned)] + " at "
                     + AddressGrammar.index(scanned);
         }
-        String constraint = constraint(parser, octets);
+        String constraint = constraint(format.within(), format.excluding(), octets);
         return (constraint == null ? "value " : "constraint " + constraint + " ") + (int) Networks.low(octets);
     }
 
-    private static String ipv6Judge(InternetAddressParser<?, ?, ?> parser, Ranged ranged) {
+    private static String ipv6Judge(Inet6AddressFormat format, Ranged ranged) {
         byte[] octets = new byte[16];
         long scanned = AddressGrammar.ipv6(ranged.text, ranged.from, ranged.to, octets);
         if (scanned != AddressGrammar.ACCEPTED) {
             return "syntax " + InternetAddressSyntaxException.Reason.values()[AddressGrammar.reason(scanned)] + " at "
                     + AddressGrammar.index(scanned);
         }
-        String constraint = constraint(parser, octets);
+        String constraint = constraint(format.within(), format.excluding(), octets);
         return (constraint == null ? "value " : "constraint " + constraint + " ") + Networks.high(octets) + " "
                 + Networks.low(octets);
     }
 
-    private static String constraint(InternetAddressParser<?, ?, ?> parser, byte[] octets) {
-        if (!parser.within().isEmpty() && parser.within().stream().noneMatch(n -> n.contains(octets))) {
+    private static String constraint(List<? extends CidrNetwork> within, List<? extends CidrNetwork> excluding,
+            byte[] octets) {
+        if (!within.isEmpty() && within.stream().noneMatch(n -> n.contains(octets))) {
             return "WITHIN";
         }
-        return parser.excluding().stream().anyMatch(n -> n.contains(octets)) ? "EXCLUDING" : null;
+        return excluding.stream().anyMatch(n -> n.contains(octets)) ? "EXCLUDING" : null;
     }
 
-    private static String cidrJudge(CidrNetworkParser<?, ?> parser, AddressFamily family, Ranged ranged) {
+    /** A network format's options, as its judge reads them. */
+    private record Options(OptionalInt minPrefix, OptionalInt maxPrefix, List<? extends CidrNetwork> within,
+            List<? extends CidrNetwork> excluding) {
+    }
+
+    /** The scan's verdict, and the constraint of {@code options}, or of none where they are null. */
+    private static String cidrJudge(Options options, AddressFamily family, Ranged ranged) {
         long scanned = AddressGrammar.cidr(ranged.text, ranged.from, ranged.to, family);
         if (scanned < 0) {
             return "syntax " + AddressGrammar.cidrReason(scanned) + " at " + AddressGrammar.index(scanned);
@@ -379,27 +403,26 @@ class AdmitOracleTest {
         byte[] octets = new byte[family.octets];
         family.scan(ranged.text, ranged.from, AddressGrammar.slash(ranged.text, ranged.from, ranged.to), octets);
         CidrNetwork network = CidrNetwork.of(octets, (int) scanned);
-        String constraint = parser == CidrNetworkParser.WELL_FORMED_IPV4 || parser == CidrNetworkParser.WELL_FORMED_IPV6
-                ? null : constraint(parser, network);
+        String constraint = options == null ? null : constraint(options, network);
         return (constraint == null ? "value " : "constraint " + constraint + " ") + (family == AddressFamily.IPV4
                 ? "" + (int) Networks.low(octets) : Networks.high(octets) + " " + Networks.low(octets)) + " "
                 + scanned;
     }
 
-    private static String constraint(CidrNetworkParser<?, ?> parser, CidrNetwork network) {
+    private static String constraint(Options options, CidrNetwork network) {
         if (!network.hostBitsAreZero()) {
             return "ZERO_HOST_BITS";
         }
-        if (parser.minPrefix().isPresent() && network.prefixLength() < parser.minPrefix().getAsInt()) {
+        if (options.minPrefix().isPresent() && network.prefixLength() < options.minPrefix().getAsInt()) {
             return "MIN_PREFIX";
         }
-        if (parser.maxPrefix().isPresent() && network.prefixLength() > parser.maxPrefix().getAsInt()) {
+        if (options.maxPrefix().isPresent() && network.prefixLength() > options.maxPrefix().getAsInt()) {
             return "MAX_PREFIX";
         }
-        if (!parser.within().isEmpty() && parser.within().stream().noneMatch(n -> n.contains(network))) {
+        if (!options.within().isEmpty() && options.within().stream().noneMatch(n -> n.contains(network))) {
             return "WITHIN";
         }
-        return parser.excluding().stream().anyMatch(n -> n.overlaps(network)) ? "EXCLUDING" : null;
+        return options.excluding().stream().anyMatch(n -> n.overlaps(network)) ? "EXCLUDING" : null;
     }
 
     private static String macJudge(int octets, Ranged ranged) {
@@ -412,14 +435,34 @@ class AdmitOracleTest {
         return "value " + HexFormat.fromHexDigitsToLong(digits);
     }
 
+    /** The refusal the recording answers, which carries in its message what the refusal was handed. */
+    private static final class Recorded extends RuntimeException {
+
+        Recorded(String outcome) {
+            super(outcome, null, false, false);
+        }
+    }
+
     /**
-     * Every function, answering in words what each was given, and failing the test unless a refusal is handed the
-     * caller's own sequence and range, or for octets a sequence whose every character is the octet of its value.
+     * Every function, answering in words what each was given, a value as itself and a refusal as a {@link Recorded},
+     * and failing the test unless a refusal is handed the caller's own sequence and range, or for octets a sequence
+     * whose every character is the octet of its value.
      */
-    record Recording(Object expected, int from, int to) implements Inet4AddressValue<String>,
-            Inet6AddressValue<String>, Inet4AddressRefusal<String>, Inet6AddressRefusal<String>,
-            CidrInet4NetworkValue<String>, CidrInet6NetworkValue<String>, CidrInet4NetworkRefusal<String>,
-            CidrInet6NetworkRefusal<String>, MacAddressValue<String>, MacAddressRefusal<String> {
+    static final class Recording implements Inet4AddressValue<String>, Inet6AddressValue<String>,
+            Inet4AddressFormat.ReadRefusal, Inet6AddressFormat.ReadRefusal, CidrInet4NetworkValue<String>,
+            CidrInet6NetworkValue<String>, CidrInet4NetworkFormat.ReadRefusal, CidrInet6NetworkFormat.ReadRefusal,
+            MacAddressValue<String>, MacAddressFormat.ReadRefusal {
+
+        private Object expected;
+        private int from;
+        private int to;
+
+        /** What the next read is handed: {@code expected}'s range {@code [from, to)}. */
+        void expect(Object expected, int from, int to) {
+            this.expected = expected;
+            this.from = from;
+            this.to = to;
+        }
 
         @Override
         public String of(int address) {
@@ -447,51 +490,52 @@ class AdmitOracleTest {
         }
 
         @Override
-        public String syntax(CharSequence text, int from, int to, InternetAddressSyntaxException.Reason reason,
+        public RuntimeException syntax(CharSequence text, int from, int to,
+                InternetAddressSyntaxException.Reason reason, int index) {
+            check(text, from, to);
+            return new Recorded("syntax " + reason + " at " + index);
+        }
+
+        @Override
+        public RuntimeException syntax(CharSequence text, int from, int to, CidrSyntaxException.Reason reason,
                 int index) {
             check(text, from, to);
-            return "syntax " + reason + " at " + index;
+            return new Recorded("syntax " + reason + " at " + index);
         }
 
         @Override
-        public String syntax(CharSequence text, int from, int to, CidrSyntaxException.Reason reason, int index) {
+        public RuntimeException syntax(CharSequence text, int from, int to, int bits,
+                MacAddressSyntaxException.Reason reason, int index) {
             check(text, from, to);
-            return "syntax " + reason + " at " + index;
+            return new Recorded("syntax " + bits + " " + reason + " at " + index);
         }
 
         @Override
-        public String syntax(CharSequence text, int from, int to, int bits, MacAddressSyntaxException.Reason reason,
-                int index) {
-            check(text, from, to);
-            return "syntax " + bits + " " + reason + " at " + index;
-        }
-
-        @Override
-        public String constraint(CharSequence text, int from, int to,
+        public RuntimeException constraint(CharSequence text, int from, int to,
                 InternetAddressConstraintException.Constraint constraint, int address) {
             check(text, from, to);
-            return "constraint " + constraint + " " + address;
+            return new Recorded("constraint " + constraint + " " + address);
         }
 
         @Override
-        public String constraint(CharSequence text, int from, int to,
+        public RuntimeException constraint(CharSequence text, int from, int to,
                 InternetAddressConstraintException.Constraint constraint, long high, long low) {
             check(text, from, to);
-            return "constraint " + constraint + " " + high + " " + low;
+            return new Recorded("constraint " + constraint + " " + high + " " + low);
         }
 
         @Override
-        public String constraint(CharSequence text, int from, int to, CidrConstraintException.Constraint constraint,
-                int address, int prefixLength) {
+        public RuntimeException constraint(CharSequence text, int from, int to,
+                CidrConstraintException.Constraint constraint, int address, int prefixLength) {
             check(text, from, to);
-            return "constraint " + constraint + " " + address + " " + prefixLength;
+            return new Recorded("constraint " + constraint + " " + address + " " + prefixLength);
         }
 
         @Override
-        public String constraint(CharSequence text, int from, int to, CidrConstraintException.Constraint constraint,
-                long high, long low, int prefixLength) {
+        public RuntimeException constraint(CharSequence text, int from, int to,
+                CidrConstraintException.Constraint constraint, long high, long low, int prefixLength) {
             check(text, from, to);
-            return "constraint " + constraint + " " + high + " " + low + " " + prefixLength;
+            return new Recorded("constraint " + constraint + " " + high + " " + low + " " + prefixLength);
         }
 
         private void check(CharSequence text, int from, int to) {

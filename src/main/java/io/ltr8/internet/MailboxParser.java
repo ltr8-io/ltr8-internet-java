@@ -43,7 +43,7 @@ import java.util.OptionalInt;
  *
  * @param <T> the value a parse returns
  */
-public final class MailboxParser<T> {
+final class MailboxParser<T> {
 
     private static final MailboxValue<Optional<Mailbox>> PRESENT = (text, from, to, at) -> Optional.of(
             Mailbox.build(Octets.source(text), from, to, at));

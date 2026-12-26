@@ -29,7 +29,7 @@ import java.util.Optional;
  *
  * @param <T> the value a parse returns
  */
-public final class UriTemplateParser<T> {
+final class UriTemplateParser<T> {
 
     private static final UriTemplateValue<Boolean> ADMITTED = (text, from, to, level) -> Boolean.TRUE;
 

@@ -16,7 +16,7 @@ import java.util.Objects;
  *
  * @param <T> the value the parse returns
  */
-public interface Inet4AddressRefusal<T> {
+interface Inet4AddressRefusal<T> {
 
     /**
      * Answers text over {@code [from, to)} of {@code text} that is not an IPv4 address.

@@ -27,7 +27,7 @@ import java.util.OptionalInt;
  *
  * @param <T> the value a parse returns
  */
-public final class HostPortParser<T> {
+final class HostPortParser<T> {
 
     /** The highest port, RFC 6335 §6's. */
     static final int MAX = 65535;

@@ -11,8 +11,12 @@ is this port's own.
   the parser's options under their present names, with a `readRefusal` and a `writeRefusal` that answer the exception
   to throw. Each reads its type, a caller's value through a value function given at the read, and the text as given,
   with `tryRead` and `isValid` beside them, and writes the value, its parts and a `String` into a `StringBuilder`, an
-  address and an EUI into a `byte[]` too, refusing what its read would refuse. The parsers are unchanged, and the
-  hub's suite runs through both.
+  address and an EUI into a `byte[]` too, refusing what its read would refuse. The hub's suite runs through the
+  formats.
+- **The parsers are removed, a change a caller sees.** The nine parsers, their builders and `reading`, the eleven
+  refusal interfaces, and the statics that read, wrote or built a parser (`HostName.parse`, `InternetAddress.parseIpv4`,
+  `MacAddress.writeEui48`, `Iri.uriParser()` and the rest) are gone; each has its equal on a format. The README's
+  "What the formats replace" lists each with its replacement.
 - **A write's refusal is handed what the write was asked to write**: the value, its parts or the text, a number of
   the parts an `int`'s widened to `long`, nothing boxed. A mailbox, a reference and a template hand the text they
   hold. The library's own refusal holds nothing of it.

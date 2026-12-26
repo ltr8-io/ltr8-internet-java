@@ -13,15 +13,15 @@ import java.util.Optional;
  * separator throughout, the two being alternatives rather than a character class, so a mixed spelling
  * ({@code AA-BB:CC-DD:EE-FF}) is not an address. A text of one width is not an address of the other.
  *
- * <p>The caller decides what a parse builds with a {@link MacAddressParser}, from {@link #eui48Parser()} or
- * {@link #eui64Parser()}, which also reads octets: its builder binds the function that makes the value from the octets
- * as a number and the one that answers a refusal. An address is also written from its number into a {@code byte[]}, in
- * RFC 9542 §1.1's notation. No writer appends to a {@link StringBuilder}: the JDK's {@code HexFormat} builds the text and
- * appends it faster than a builder takes it one character at a time.
+ * <p>{@link MacAddressFormat} reads and writes them, one width a format: {@link MacAddressFormat#STANDARD} is
+ * EUI-48's, and {@link MacAddressFormat#builder()} makes EUI-64's. A read answers the octets, the octets as a number,
+ * the text as given, or what the caller's {@link MacAddressValue} makes of the number, and a refusal is what the
+ * format's {@link MacAddressFormat.ReadRefusal} answers. A write appends RFC 9542 §1.1's notation to a
+ * {@link StringBuilder}, or writes it into a {@code byte[]}.
  *
- * <p>Text is any {@link CharSequence}, read in place as {@link InternetAddress} reads it: copied only to build a
- * refusal, and taken whole or as a range {@code [from, to)}, or a range of octets in a {@code byte[]}. It must not
- * change during a call, and nothing retains it after the call returns.
+ * <p>A format's text is any {@link CharSequence}, read in place: copied only to build a refusal, and taken whole or as
+ * a range {@code [from, to)}, or a range of octets in a {@code byte[]}. It must not change during a call, and nothing
+ * retains it after the call returns.
  */
 public final class MacAddress {
 
@@ -56,122 +56,26 @@ public final class MacAddress {
     private MacAddress() {
     }
 
-    /**
-     * The six octets of {@code text}, the first the first pair of digits.
-     *
-     * @throws MacAddressSyntaxException if it is not an EUI-48 address
-     * @throws NullPointerException if {@code text} is null
-     */
-    public static byte[] parseEui48(CharSequence text) {
-        return parseEui48(text, 0, AddressGrammar.length(text));
-    }
-
-    /**
-     * The six octets of {@code text} over {@code [from, to)}, the first the first pair of digits.
-     *
-     * @throws MacAddressSyntaxException if it is not an EUI-48 address
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if {@code text} is null
-     */
-    public static byte[] parseEui48(CharSequence text, int from, int to) {
-        return read(text, from, to, EUI48_OCTETS, EUI48, MacAddressRefusal.throwing());
-    }
-
-    public static Optional<byte[]> tryParseEui48(CharSequence text) {
-        return tryParseEui48(text, 0, AddressGrammar.length(text));
-    }
-
-    public static Optional<byte[]> tryParseEui48(CharSequence text, int from, int to) {
-        return read(text, from, to, EUI48_OCTETS, PRESENT_EUI48, Answer.empty());
-    }
-
-    public static boolean isEui48(CharSequence text) {
-        return isEui48(text, 0, AddressGrammar.length(text));
-    }
-
-    public static boolean isEui48(CharSequence text, int from, int to) {
-        return read(text, from, to, EUI48_OCTETS, ADMITTED, Answer.REFUSED);
-    }
-
-    /**
-     * The eight octets of {@code text}, the first the first pair of digits.
-     *
-     * @throws MacAddressSyntaxException if it is not an EUI-64 address
-     * @throws NullPointerException if {@code text} is null
-     */
-    public static byte[] parseEui64(CharSequence text) {
-        return parseEui64(text, 0, AddressGrammar.length(text));
-    }
-
-    /**
-     * The eight octets of {@code text} over {@code [from, to)}, the first the first pair of digits.
-     *
-     * @throws MacAddressSyntaxException if it is not an EUI-64 address
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if {@code text} is null
-     */
-    public static byte[] parseEui64(CharSequence text, int from, int to) {
-        return read(text, from, to, EUI64_OCTETS, EUI64, MacAddressRefusal.throwing());
-    }
-
-    public static Optional<byte[]> tryParseEui64(CharSequence text) {
-        return tryParseEui64(text, 0, AddressGrammar.length(text));
-    }
-
-    public static Optional<byte[]> tryParseEui64(CharSequence text, int from, int to) {
-        return read(text, from, to, EUI64_OCTETS, PRESENT_EUI64, Answer.empty());
-    }
-
-    public static boolean isEui64(CharSequence text) {
-        return isEui64(text, 0, AddressGrammar.length(text));
-    }
-
-    public static boolean isEui64(CharSequence text, int from, int to) {
-        return read(text, from, to, EUI64_OCTETS, ADMITTED, Answer.REFUSED);
-    }
-
-    /**
-     * A builder of a parser of EUI-48 addresses: a parser built from it makes the six octets and throws a refusal, as
-     * {@link #parseEui48(CharSequence)} does, until {@link MacAddressParser.Builder#reading} is given other functions.
-     */
-    public static MacAddressParser.Builder<byte[]> eui48Parser() {
+    /** A builder of a parser of EUI-48 addresses, which makes the six octets and throws a refusal. */
+    static MacAddressParser.Builder<byte[]> eui48Parser() {
         return new MacAddressParser.Builder<>(EUI48_OCTETS, EUI48, MacAddressRefusal.throwing());
     }
 
     /** A builder of a parser of EUI-64 addresses, as {@link #eui48Parser()} makes one of EUI-48 addresses. */
-    public static MacAddressParser.Builder<byte[]> eui64Parser() {
+    static MacAddressParser.Builder<byte[]> eui64Parser() {
         return new MacAddressParser.Builder<>(EUI64_OCTETS, EUI64, MacAddressRefusal.throwing());
     }
 
     /**
-     * Writes the EUI-48 address whose six octets are the low 48 bits of {@code address}, as
-     * {@link MacAddressValue#of} receives them, into {@code destination} from {@code offset}: RFC 9542 §1.1's
-     * notation, two uppercase hexadecimal digits an octet separated by hyphens, as {@code 00-00-5E-00-53-01}, in 17
-     * ASCII octets.
+     * Writes the address {@code address} of {@code octets} octets into {@code destination} from {@code offset}, as
+     * uppercase hex digits with {@code -} between octets.
      *
-     * @return the index after the last octet written, {@code offset + 17}
-     * @throws IndexOutOfBoundsException if {@code destination} holds fewer than 17 octets from {@code offset}, before
-     *         anything is written
+     * @return the index after the last octet written
+     * @throws IndexOutOfBoundsException if {@code destination} has too little room from {@code offset}, before anything
+     *         is written
      * @throws NullPointerException if {@code destination} is null
      */
-    public static int writeEui48(long address, byte[] destination, int offset) {
-        return write(address, EUI48_OCTETS, destination, offset);
-    }
-
-    /**
-     * Writes the EUI-64 address {@code address} into {@code destination} from {@code offset}, as
-     * {@link #writeEui48(long, byte[], int)} writes an EUI-48 address, in 23 ASCII octets.
-     *
-     * @return the index after the last octet written, {@code offset + 23}
-     * @throws IndexOutOfBoundsException if {@code destination} holds fewer than 23 octets from {@code offset}, before
-     *         anything is written
-     * @throws NullPointerException if {@code destination} is null
-     */
-    public static int writeEui64(long address, byte[] destination, int offset) {
-        return write(address, EUI64_OCTETS, destination, offset);
-    }
-
-    private static int write(long address, int octets, byte[] destination, int offset) {
+    static int write(long address, int octets, byte[] destination, int offset) {
         Objects.checkFromIndexSize(offset, MacAddressSyntaxException.length(octets),
                 Objects.requireNonNull(destination, "destination").length);
         int at = offset;
@@ -186,7 +90,7 @@ public final class MacAddress {
     }
 
     /**
-     * The read behind every form, of a {@link CharSequence} or a {@code byte[]}. {@code tryParse} and the tests pass an
+     * The read behind every form, of a {@link CharSequence} or a {@code byte[]}. A quiet read and the tests pass an
      * {@link Answer}, which builds no refusal, so that they catch nothing.
      *
      * <p>The form is read first, and only admits: its length, one separator throughout, then the digits through a
@@ -261,7 +165,7 @@ public final class MacAddress {
         return REASONS[(int) (refused >>> 32)];
     }
 
-    /** The uppercase hexadecimal digit of {@code nibble}, 0 to 15, as {@link #writeEui48} writes it. */
+    /** The uppercase hexadecimal digit of {@code nibble}, 0 to 15, as a write of an address writes it. */
     static char hexDigit(int nibble) {
         return (char) HEX[nibble];
     }

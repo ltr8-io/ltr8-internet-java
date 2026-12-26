@@ -1,15 +1,15 @@
 package io.ltr8.internet;
 
 /**
- * Thrown by {@link IriReferenceParser#parse} when the parser's options refuse a text for its length, or the reference
- * it is: a different type from {@link IriSyntaxException} so that text not of the format and what is outside the
- * options are told apart. {@link #constraint()} names the option, and {@link #bound()} the figure a length was held
- * to; the message is for reading, and may change.
+ * Thrown by a read of {@link IriFormat} with its default refusal when the format's options refuse a text for its
+ * length, or the reference it is, and by a write that refuses one: a different type from {@link IriSyntaxException} so
+ * that text not of the format and what is outside the options are told apart. {@link #constraint()} names the option,
+ * and {@link #bound()} the figure a length was held to; the message is for reading, and may change.
  */
 public final class IriConstraintException extends IriReferenceParserException {
 
     /**
-     * The option that refused the text or the reference, in the order a parser judges them. A minor version may add a
+     * The option that refused the text or the reference, in the order a format judges them. A minor version may add a
      * constraint; a caller that matches every constraint keeps a default arm. A new kind of refusal, a subtype
      * {@link IriReferenceParserException} permits, is a change a caller sees: it breaks a switch over the kinds with no
      * {@code default}.
@@ -19,7 +19,7 @@ public final class IriConstraintException extends IriReferenceParserException {
         /** The text has fewer code points than {@code minLength}. It may be no reference. */
         MIN_LENGTH,
 
-        /** The text has more code points than {@code maxLength}, which every parser has. It may be no reference. */
+        /** The text has more code points than {@code maxLength}, which every format has. It may be no reference. */
         MAX_LENGTH,
 
         /** The reference is relative, and {@code allowRelative} is false. */
@@ -61,7 +61,7 @@ public final class IriConstraintException extends IriReferenceParserException {
     }
 
     /**
-     * The parser's {@code minLength} or {@code maxLength} in code points, the one {@link #constraint()} names, where it
+     * The format's {@code minLength} or {@code maxLength} in code points, the one {@link #constraint()} names, where it
      * is {@code MIN_LENGTH} or {@code MAX_LENGTH}; -1 for every other constraint. It is the option's figure and nothing
      * of the text.
      */

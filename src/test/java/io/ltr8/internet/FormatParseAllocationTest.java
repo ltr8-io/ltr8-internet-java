@@ -13,10 +13,9 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * What a format's reads and writes allocate, held where the parser's are held: a read of the library's value
- * allocates what the parser's does, a read through a value function that builds nothing and a check allocate
- * nothing, a refusal whose function answers an exception it holds allocates nothing, and a write into a sink of room
- * enough allocates nothing.
+ * What a format's reads and writes allocate: a read of the library's value allocates that value, a read through a
+ * value function that builds nothing and a check allocate nothing, a refusal whose function answers an exception it
+ * holds allocates nothing, and a write into a sink of room enough allocates nothing.
  */
 class FormatParseAllocationTest {
 
@@ -56,7 +55,7 @@ class FormatParseAllocationTest {
                 }
             }).build();
     private static final Inet4AddressValue<Object> V4_NOTHING = address -> Boolean.TRUE;
-    private static final Inet4Address V4_ADDRESS = InternetAddress.parseIpv4(V4);
+    private static final Inet4Address V4_ADDRESS = Inet4AddressFormat.STANDARD.readInet4Address(V4);
 
     private static final String V6 = "2001:db8::1";
     private static final String V6_IN_BUFFER = "host [2001:db8::1] port";
@@ -66,7 +65,7 @@ class FormatParseAllocationTest {
             .within(List.of(CidrInet6Network.parse("2001:db8::/32")))
             .excluding(List.of(CidrInet6Network.parse("2001:db8:ffff::/48"))).build();
     private static final Inet6AddressValue<Object> V6_NOTHING = (high, low) -> Boolean.TRUE;
-    private static final Inet6Address V6_ADDRESS = InternetAddress.parseIpv6(V6);
+    private static final Inet6Address V6_ADDRESS = Inet6AddressFormat.STANDARD.readInet6Address(V6);
 
     private static final String CIDR4 = "10.0.0.0/8";
     private static final CidrInet4NetworkFormat CIDR4_FORMAT = CidrInet4NetworkFormat.builder().minPrefix(8)
@@ -80,12 +79,12 @@ class FormatParseAllocationTest {
     private static final String NAME = "www.example.com";
     private static final HostNameFormat NAME_FORMAT = HostNameFormat.builder().allowIdn(false).build();
     private static final HostNameValue<Object> NAME_NOTHING = (text, from, to, idn) -> Boolean.TRUE;
-    private static final HostName LDH = HostName.parse(NAME);
+    private static final HostName LDH = HostNameFormat.STANDARD.readHostName(NAME);
 
     private static final HostValue<Object> HOST_NOTHING = HostValue.of((text, from, to, idn) -> Boolean.TRUE,
             address -> Boolean.TRUE, (high, low) -> Boolean.TRUE);
-    private static final Host HOST_NAME = HostName.parse(NAME);
-    private static final Host HOST_IPV6 = Host.parse("2001:db8::1");
+    private static final Host HOST_NAME = HostNameFormat.STANDARD.readHostName(NAME);
+    private static final Host HOST_IPV6 = HostFormat.STANDARD.readHost("2001:db8::1");
 
     private static final String HOST_PORT = "www.example.com:8080";
     private static final HostPortFormat HOST_PORT_FORMAT = HostPortFormat.builder().allowNoPort(false).maxPort(9000)
@@ -106,13 +105,13 @@ class FormatParseAllocationTest {
             return Boolean.TRUE;
         }
     };
-    private static final HostPort NAME_PORT = HostPort.parse(HOST_PORT);
+    private static final HostPort NAME_PORT = HostPortFormat.STANDARD.readHostPort(HOST_PORT);
 
     private static final String MAILBOX = "user.name@www.example.com";
     private static final MailboxFormat MAILBOX_FORMAT = MailboxFormat.builder().allowDotAtomDomain(true)
             .maxLength(64).build();
     private static final MailboxValue<Object> MAILBOX_NOTHING = (text, from, to, at) -> Boolean.TRUE;
-    private static final Mailbox A_MAILBOX = Mailbox.parse(MAILBOX);
+    private static final Mailbox A_MAILBOX = MailboxFormat.STANDARD.readMailbox(MAILBOX);
     private static final String MAILBOX_LONG = "a".repeat(64) + MAILBOX;
 
     private static final String REFERENCE = "https://user@www.example.com:8080/a/b?q=1#f";
@@ -126,7 +125,7 @@ class FormatParseAllocationTest {
     private static final UriTemplateFormat TEMPLATE_FORMAT = UriTemplateFormat.builder().maxLevel(3).maxLength(64)
             .build();
     private static final UriTemplateValue<Object> TEMPLATE_NOTHING = (text, from, to, level) -> Boolean.TRUE;
-    private static final UriTemplate A_TEMPLATE = UriTemplate.parse(TEMPLATE);
+    private static final UriTemplate A_TEMPLATE = UriTemplateFormat.STANDARD.readUriTemplate(TEMPLATE);
 
     private static final StringBuilder ROOM = new StringBuilder(256);
     private static final byte[] DESTINATION = new byte[64];
@@ -246,8 +245,7 @@ class FormatParseAllocationTest {
                 NAME_NOTHING));
         ledger.none("readString of a whole String", () -> sink = NAME_FORMAT.readString(NAME));
         ledger.none("isValid", () -> sink = NAME_FORMAT.isValid(NAME));
-        // An internationalized label is judged by IDNA2008 before allowIdn refuses it, as the parser's isValid
-        // judges it, and is held to that figure.
+        // An internationalized label is judged by IDNA2008 before allowIdn refuses it, and is held to that figure.
         ledger.atMost("isValid of an internationalized name refused", () -> sink = NAME_FORMAT.isValid(
                 "b\u00FCcher.example"), 2368);
         ledger.none("write of a name", written(() -> NAME_FORMAT.write(ROOM, LDH)));

@@ -74,9 +74,9 @@ class HostRefusalTest {
             HostSyntaxException thrown = assertThrows(HostSyntaxException.class,
                     () -> {
                         if (refusal.host()) {
-                            Host.parse(refusal.text());
+                            HostFormat.STANDARD.readHost(refusal.text());
                         } else {
-                            HostName.parse(refusal.text());
+                            HostNameFormat.STANDARD.readHostName(refusal.text());
                         }
                     });
             assertEquals(List.of(refusal.reason(), refusal.index(), Optional.ofNullable(refusal.rule())),
@@ -99,7 +99,7 @@ class HostRefusalTest {
         for (Refusal refusal : REFUSALS) {
             if (!refusal.host() && refusal.text().indexOf(':') < 0 && !refusal.text().matches("[0-9.]+")) {
                 assertEquals(refusal.reason(), assertThrows(HostSyntaxException.class,
-                        () -> Host.parse(refusal.text())).reason(), refusal.text());
+                        () -> HostFormat.STANDARD.readHost(refusal.text())).reason(), refusal.text());
             }
         }
     }
@@ -107,7 +107,7 @@ class HostRefusalTest {
     /** A refusal function's caller hands the two back, so a pair no parse answers is a defect and is not worded. */
     @Test
     void aDetailIsOfTheRefusalAParseMakesAndOfNoOther() {
-        assertEquals(assertThrows(HostSyntaxException.class, () -> HostName.parse("a..b")).detail(),
+        assertEquals(assertThrows(HostSyntaxException.class, () -> HostNameFormat.STANDARD.readHostName("a..b")).detail(),
                 HostSyntaxException.detail("a..b", 0, 4, Reason.EMPTY_LABEL, 2));
         assertThrows(IllegalArgumentException.class,
                 () -> HostSyntaxException.detail("a..b", 0, 4, Reason.EMPTY_LABEL, 1));
@@ -119,7 +119,8 @@ class HostRefusalTest {
 
     @Test
     void theIdnaViolationIndexesTheULabel() {
-        Idna.Violation violation = assertThrows(HostSyntaxException.class, () -> HostName.parse("x.xn--wca"))
+        Idna.Violation violation = assertThrows(HostSyntaxException.class,
+                () -> HostNameFormat.STANDARD.readHostName("x.xn--wca"))
                 .idnaViolation().orElseThrow();
         assertEquals(0, violation.index());
     }

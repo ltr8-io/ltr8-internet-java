@@ -15,7 +15,7 @@ import java.util.Objects;
  *
  * @param <T> the value the parse returns
  */
-public interface UriTemplateRefusal<T> {
+interface UriTemplateRefusal<T> {
 
     /**
      * Answers text over {@code [from, to)} of {@code text} that is not a URI Template.

@@ -1,14 +1,14 @@
 package io.ltr8.internet;
 
 /**
- * A refusal of a host and port by {@link HostPort}'s reads and a {@link HostPortParser}'s: a {@link HostPortSyntaxException}
- * where the text is not a host and port, or a {@link HostPortConstraintException} where a parser's options do not admit it.
- * A caller catches this one type and switches over it, and the switch needs no {@code default}, as the permitted kinds are
- * all there are:
+ * A refusal of a host and port by a read or a write of {@link HostPortFormat} with its default refusal: a
+ * {@link HostPortSyntaxException} where the text is not a host and port, or a {@link HostPortConstraintException} where
+ * a format's options do not admit it. A caller catches this one type and switches over it, and the switch needs no
+ * {@code default}, as the permitted kinds are all there are:
  *
  * <pre>{@code
  * try {
- *     return parser.parse(text);
+ *     return format.readHostPort(text);
  * } catch (HostPortParserException e) {
  *     throw switch (e) {
  *         case HostPortSyntaxException s -> new BadRequest("not a host and port: " + s.reason());

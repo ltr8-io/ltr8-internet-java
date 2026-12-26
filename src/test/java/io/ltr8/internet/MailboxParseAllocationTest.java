@@ -11,7 +11,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * What a parse of a mailbox allocates: on success, beyond the value it returns; on a refusal, by the throwing form
+ * What a read of a mailbox allocates: on success, beyond the value it returns; on a refusal, by the throwing form
  * and by the forms that do not throw. The README's table states these figures, and this test holds each.
  *
  * <p>A mailbox's value is its text: a {@code String} taken whole is the value's own, and a range or another
@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test;
  */
 class MailboxParseAllocationTest {
 
-    /** A mailbox's value as the parse builds it: its constructor is private, so it is reached by a handle. */
+    /** A mailbox's value as the read builds it: its constructor is private, so it is reached by a handle. */
     private static final MethodHandle MAILBOX;
 
     static {
@@ -41,10 +41,9 @@ class MailboxParseAllocationTest {
     private static final String REFUSED = "ada..lovelace@example.com";
     private static final StringBuilder REFUSED_BUILDER = new StringBuilder(REFUSED);
     private static final byte[] BYTES = TEXT.getBytes(java.nio.charset.StandardCharsets.US_ASCII);
-    private static final MailboxParser<Mailbox> DOT_ATOM = Mailbox.parser().allowDotAtomDomain(true).build();
-    private static final MailboxParser<Boolean> VALID = Mailbox.parser().reading((text, from, to, at) -> Boolean.TRUE,
-            MailboxRefusal.of((text, from, to, reason, index) -> AllocationProbe.refused(reason, index),
-                    (text, from, to, constraint, bound) -> AllocationProbe.refused(constraint, bound))).build();
+    private static final MailboxFormat SMTP = MailboxFormat.STANDARD;
+    private static final MailboxFormat DOT_ATOM = MailboxFormat.builder().allowDotAtomDomain(true).build();
+    private static final MailboxValue<Boolean> VALID = (text, from, to, at) -> Boolean.TRUE;
 
     @BeforeAll
     static void measurable() {
@@ -52,11 +51,11 @@ class MailboxParseAllocationTest {
     }
 
     @BeforeAll
-    static void theValueIsBuiltAsTheParseBuildsIt() {
+    static void theValueIsBuiltAsTheReadBuildsIt() {
         Mailbox direct = mailbox(TEXT);
-        assertEquals(Mailbox.parse(TEXT), direct);
-        assertEquals(Mailbox.parse(IN_BUFFER, FROM, TO), direct);
-        assertEquals(direct.localPart(), Mailbox.parse(BUILDER).localPart());
+        assertEquals(SMTP.readMailbox(TEXT), direct);
+        assertEquals(SMTP.readMailbox(IN_BUFFER, FROM, TO), direct);
+        assertEquals(direct.localPart(), SMTP.readMailbox(BUILDER).localPart());
     }
 
     private static Mailbox mailbox(String text) {
@@ -73,25 +72,27 @@ class MailboxParseAllocationTest {
         Runnable value = () -> sink = mailbox(TEXT);
         Runnable copied = () -> sink = mailbox(IN_BUFFER.substring(FROM, TO));
         Runnable built = () -> sink = mailbox(BUILDER.toString());
-        ledger.noneBeyond("Mailbox.parse \"" + TEXT + "\"", () -> sink = Mailbox.parse(TEXT), value);
-        ledger.noneBeyond("Mailbox.parse ranged", () -> sink = Mailbox.parse(IN_BUFFER, FROM, TO), copied);
-        ledger.noneBeyond("Mailbox.parse StringBuilder", () -> sink = Mailbox.parse(BUILDER), built);
-        ledger.beyondAtMost("Mailbox.tryParse", () -> sink = Mailbox.tryParse(TEXT), value, 16);
-        ledger.beyondAtMost("Mailbox.tryParse ranged", () -> sink = Mailbox.tryParse(IN_BUFFER, FROM, TO), copied,
+        ledger.noneBeyond("MailboxFormat.STANDARD.readMailbox \"" + TEXT + "\"", () -> sink = SMTP.readMailbox(TEXT),
+                value);
+        ledger.noneBeyond("readMailbox ranged", () -> sink = SMTP.readMailbox(IN_BUFFER, FROM, TO), copied);
+        ledger.noneBeyond("readMailbox StringBuilder", () -> sink = SMTP.readMailbox(BUILDER), built);
+        ledger.beyondAtMost("tryReadMailbox", () -> sink = SMTP.tryReadMailbox(TEXT), value, 16);
+        ledger.beyondAtMost("tryReadMailbox ranged", () -> sink = SMTP.tryReadMailbox(IN_BUFFER, FROM, TO), copied,
                 16);
-        ledger.beyondAtMost("Mailbox.tryParse StringBuilder", () -> sink = Mailbox.tryParse(BUILDER), built, 16);
-        ledger.none("Mailbox.isValid", () -> sink = Mailbox.isValid(TEXT));
-        ledger.none("Mailbox.isValid ranged", () -> sink = Mailbox.isValid(IN_BUFFER, FROM, TO));
-        ledger.none("Mailbox.isValid StringBuilder", () -> sink = Mailbox.isValid(BUILDER));
-        ledger.throwsAtMost("Mailbox.parse refused \"" + REFUSED + "\"", MailboxSyntaxException.class,
-                () -> sink = Mailbox.parse(REFUSED), 2944);
-        ledger.none("Mailbox.tryParse refused", () -> sink = Mailbox.tryParse(REFUSED));
-        ledger.none("Mailbox.isValid refused", () -> sink = Mailbox.isValid(REFUSED));
-        ledger.none("Mailbox.isValid refused StringBuilder", () -> sink = Mailbox.isValid(REFUSED_BUILDER));
-        ledger.noneBeyond("allowDotAtomDomain parser .parse", () -> sink = DOT_ATOM.parse(TEXT), value);
-        ledger.none("allowDotAtomDomain parser .isValid", () -> sink = DOT_ATOM.isValid(TEXT));
-        ledger.none("a validating Boolean parser, .parse", () -> sink = VALID.parse(TEXT));
-        ledger.none("the same, refused", () -> sink = VALID.parse(REFUSED));
-        ledger.atMost("the same, of octets", () -> sink = VALID.parse(BYTES, 0, BYTES.length), 16);
+        ledger.beyondAtMost("tryReadMailbox StringBuilder", () -> sink = SMTP.tryReadMailbox(BUILDER), built, 16);
+        ledger.none("isValid", () -> sink = SMTP.isValid(TEXT));
+        ledger.none("isValid ranged", () -> sink = SMTP.isValid(IN_BUFFER, FROM, TO));
+        ledger.none("isValid StringBuilder", () -> sink = SMTP.isValid(BUILDER));
+        ledger.throwsAtMost("readMailbox refused \"" + REFUSED + "\"", MailboxSyntaxException.class,
+                () -> sink = SMTP.readMailbox(REFUSED), 2944);
+        ledger.none("tryReadMailbox refused", () -> sink = SMTP.tryReadMailbox(REFUSED));
+        ledger.none("isValid refused", () -> sink = SMTP.isValid(REFUSED));
+        ledger.none("isValid refused StringBuilder", () -> sink = SMTP.isValid(REFUSED_BUILDER));
+        ledger.noneBeyond("an allowDotAtomDomain format's readMailbox", () -> sink = DOT_ATOM.readMailbox(TEXT), value);
+        ledger.none("an allowDotAtomDomain format's isValid", () -> sink = DOT_ATOM.isValid(TEXT));
+        ledger.none("readValue of a Boolean value function", () -> sink = SMTP.readValue(TEXT, VALID));
+        ledger.none("the same by tryReadValue, refused", () -> sink = SMTP.tryReadValue(REFUSED, VALID));
+        ledger.atMost("the same by readValue, of octets", () -> sink = SMTP.readValue(BYTES, 0, BYTES.length, VALID),
+                16);
     }
 }

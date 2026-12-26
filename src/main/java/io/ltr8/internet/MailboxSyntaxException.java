@@ -93,7 +93,7 @@ public final class MailboxSyntaxException extends MailboxParserException {
 
     /**
      * The index, from 0, the {@link Reason} names, or -1 where it names none. The text is the range read, and the
-     * index counts from the start of the sequence given, so a ranged parse's index is into the caller's own buffer
+     * index counts from the start of the sequence given, so a ranged read's index is into the caller's own buffer
      * and the text's end is the range's: in UTF-16 units into a {@code CharSequence}, and in octets into octets.
      */
     public int index() {

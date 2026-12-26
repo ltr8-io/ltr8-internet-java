@@ -140,13 +140,13 @@ final class LegacyHostName {
                         + "part of a host");
             }
             Optional<Inet6Address> address = text.startsWith("[") && !text.endsWith("]") ? Optional.empty()
-                    : InternetAddress.tryParseIpv6(inner);
+                    : Inet6AddressFormat.STANDARD.tryReadInet6Address(inner);
             if (address.isEmpty()) {
                 throw new Refused("is not an IPv6 address, and a host holding ':' or '[' must be one");
             }
             return address.get();
         }
-        Optional<Inet4Address> address = InternetAddress.tryParseIpv4(text);
+        Optional<Inet4Address> address = Inet4AddressFormat.STANDARD.tryReadInet4Address(text);
         if (address.isPresent()) {
             return address.get();
         }

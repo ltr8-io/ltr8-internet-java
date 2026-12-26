@@ -8,18 +8,20 @@ import java.util.Optional;
 
 /**
  * A URI-reference (RFC 3986 §4.1) or IRI-reference (RFC 3987 §2.2), held as the text it was written as and split into
- * its components, each the substring the text holds. Every instance a parse returns is a reference the grammar it was
+ * its components, each the substring the text holds. Every instance a read returns is a reference the grammar it was
  * read under admits; the canonical constructor, which a record cannot hide, checks only that no component is null,
- * so a value from elsewhere is judged by parsing its text.
+ * so a value from elsewhere is judged by reading its text.
  *
  * <p>Two values are equal exactly when their texts are: the components are a function of the text, and the
  * comparison RFC 3986 §6.2.1 calls simple string comparison is the one every rule built on this needs. A
  * component is absent when the text has no delimiter for it, and present but empty when it has the delimiter and
  * nothing after it -- {@code a:?} has an empty query and {@code a:} none, which RFC 3986 §5.3 says are different.
  *
- * <p>Text to parse is any {@link CharSequence}, read in place; {@link IriReferenceParser} also reads a range of one
- * or of octets. It must not change during a call, and only the value, which holds the text as a {@code String},
- * outlives the call: a whole {@code String} is held as itself.
+ * <p>{@link IriFormat} reads a reference under one grammar and writes it: {@link IriFormat#STANDARD} reads an
+ * IRI-reference, and {@link IriFormat.Builder#grammar} sets {@link Grammar#URI} for a URI-reference. Text to read is
+ * any {@link CharSequence}, read in place, a range of one, or a range of octets. It must not change during a call,
+ * and only the value, which holds the text as a {@code String}, outlives the call: a whole {@code String} is held as
+ * itself.
  *
  * @param text      the reference as written
  * @param scheme    the scheme, without its {@code :}
@@ -44,7 +46,7 @@ public record Iri(String text, Optional<String> scheme, Optional<Authority> auth
 
     private static final String HEX_DIGITS = "0123456789ABCDEF";
 
-    /** The value function of {@link IriReferenceParser#parse(CharSequence)}, which a read builds directly. */
+    /** The value function of {@link IriFormat#readIri(CharSequence)}, which a read builds directly. */
     static final IriValue<Iri> NEW = Iri::of;
 
     public Iri {
@@ -57,30 +59,9 @@ public record Iri(String text, Optional<String> scheme, Optional<Authority> auth
     }
 
     /**
-     * {@code text} as a reference under {@code grammar}, as {@link IriReferenceParser#URI_REFERENCE} or
-     * {@link IriReferenceParser#IRI_REFERENCE} reads it: a text of up to 8,192 code points.
-     *
-     * @throws IriSyntaxException if the grammar does not admit it
-     * @throws IriConstraintException if it is longer
-     * @throws NullPointerException if {@code text} or {@code grammar} is null
-     */
-    public static Iri parse(CharSequence text, Grammar grammar) {
-        return parser(grammar).parse(text);
-    }
-
-    public static Optional<Iri> tryParse(CharSequence text, Grammar grammar) {
-        return parser(grammar).tryParse(text);
-    }
-
-    /** Whether {@link #parse} would return a reference; allocates nothing. */
-    public static boolean isValid(CharSequence text, Grammar grammar) {
-        return parser(grammar).isValid(text);
-    }
-
-    /**
      * The reference {@code text} is over {@code [from, to)}, split at the boundaries {@link IriValue#of} receives:
-     * the value function a caller binds to a parser to build an {@code Iri}. Like the canonical constructor it trusts
-     * what it is given, so the boundaries must be ones a parse found.
+     * the value function a caller gives {@link IriFormat#readValue(CharSequence, IriValue)} to build an {@code Iri}.
+     * Like the canonical constructor it trusts what it is given, so the boundaries must be ones a read found.
      *
      * @throws IndexOutOfBoundsException if a component's range is not within {@code text}
      * @throws NullPointerException if {@code text} is null
@@ -110,20 +91,13 @@ public record Iri(String text, Optional<String> scheme, Optional<Authority> auth
                 fragmentAt >= 0 ? Optional.of(Octets.string(text, fragmentAt + 1, to)) : Optional.empty());
     }
 
-    /**
-     * A builder of a parser of URI-references (RFC 3986) that may refuse a length, a relative one, a scheme or a
-     * fragment: a parser built from it makes an {@code Iri} with {@link #of} and throws a refusal, until
-     * {@link IriReferenceParser.Builder#reading} is given other functions.
-     */
-    public static IriReferenceParser.Builder<Iri> uriParser() {
+    /** A builder of a parser of URI-references (RFC 3986), which makes an {@code Iri} with {@link #of}. */
+    static IriReferenceParser.Builder<Iri> uriParser() {
         return new IriReferenceParser.Builder<>(Grammar.URI, NEW, IriRefusal.throwing(Grammar.URI));
     }
 
-    /**
-     * A builder of a parser of IRI-references (RFC 3987) that may refuse a length, a relative one, a scheme or a
-     * fragment, as {@link #uriParser()} makes one of URI-references.
-     */
-    public static IriReferenceParser.Builder<Iri> iriParser() {
+    /** A builder of a parser of IRI-references (RFC 3987), as {@link #uriParser()} makes one of URI-references. */
+    static IriReferenceParser.Builder<Iri> iriParser() {
         return new IriReferenceParser.Builder<>(Grammar.IRI, NEW, IriRefusal.throwing(Grammar.IRI));
     }
 

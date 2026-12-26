@@ -17,7 +17,7 @@ import java.util.Objects;
  *
  * @param <T> the value the parse returns
  */
-public interface IriRefusal<T> {
+interface IriRefusal<T> {
 
     /**
      * Answers text over {@code [from, to)} of {@code text} that is not a reference under the parser's grammar.

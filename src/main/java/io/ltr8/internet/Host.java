@@ -3,7 +3,6 @@ package io.ltr8.internet;
 import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
-import java.util.Optional;
 
 /**
  * A host as RFC 3987's {@code ihost} names one, profiled to DNS: a {@link HostName}, an IPv4 address or an IPv6
@@ -20,8 +19,9 @@ import java.util.Optional;
  * {@code ::1} are one, written back unbracketed. A zone identifier ({@code fe80::1%eth0}) is refused, as is any
  * percent-encoding.
  *
- * <p>The caller decides what a parse builds with a {@link HostParser}, from {@link #parser()}, which also reads a
- * range of a text and octets. Text is any {@link CharSequence}, read in place as {@link HostName} reads it. It must
+ * <p>{@link HostFormat} reads a host and writes it: {@link HostFormat#STANDARD} reads every host, and a read's
+ * {@link HostValue}, given at the read, makes the caller's value in place of a {@code Host}. A read takes a text, a
+ * range of one or octets. Text is any {@link CharSequence}, read in place as {@link HostNameFormat} reads it. It must
  * not change during a call; a {@link HostName} returned may hold it, and nothing else retains it after the call
  * returns.
  */
@@ -29,33 +29,6 @@ public sealed interface Host permits HostName, Host.Address {
 
     /** The member's canonical text. */
     String text();
-
-    /**
-     * The host {@code text} names: a bracketed or bare IPv6 address, a dotted-quad, or a host name.
-     *
-     * @throws HostSyntaxException if it is none of them
-     * @throws NullPointerException if {@code text} is null
-     */
-    static Host parse(CharSequence text) {
-        return HostParser.ANY.parse(text);
-    }
-
-    static Optional<Host> tryParse(CharSequence text) {
-        return HostParser.ANY.tryParse(text);
-    }
-
-    /** Whether {@code text} is a host; allocates nothing for an address or a name of letters, digits and hyphens. */
-    static boolean isValid(CharSequence text) {
-        return HostParser.ANY.isValid(text);
-    }
-
-    /**
-     * A builder of a parser of hosts: a parser built from it makes a {@code Host} and throws a refusal, as
-     * {@link #parse} does, until {@link HostParser.Builder#reading} is given other functions.
-     */
-    static HostParser.Builder<Host> parser() {
-        return new HostParser.Builder<>(HostValues.HOST, HostRefusal.throwing());
-    }
 
     /** An IPv4 or IPv6 address as a host, compared by its family and octets. */
     record Address(InetAddress address) implements Host {

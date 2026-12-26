@@ -18,7 +18,7 @@ import io.ltr8.internet.HostSyntaxException.Reason;
  * @param <T> the value the parse returns
  */
 @FunctionalInterface
-public interface HostRefusal<T> {
+interface HostRefusal<T> {
 
     /**
      * Answers text over {@code [from, to)} of {@code text} that is not a host, or not a host name.

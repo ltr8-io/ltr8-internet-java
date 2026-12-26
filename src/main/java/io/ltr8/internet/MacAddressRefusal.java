@@ -14,7 +14,7 @@ import io.ltr8.internet.MacAddressSyntaxException.Reason;
  * @param <T> the value the parse returns
  */
 @FunctionalInterface
-public interface MacAddressRefusal<T> {
+interface MacAddressRefusal<T> {
 
     /**
      * Answers text over {@code [from, to)} of {@code text} that is not an address of the width read.

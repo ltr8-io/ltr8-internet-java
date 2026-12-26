@@ -84,11 +84,11 @@ public final class IriSyntaxException extends IriReferenceParserException {
     private final String detail;
 
     /**
-     * What is wrong with {@code text} over {@code [from, to)}, which a parse under {@code grammar} refused with
+     * What is wrong with {@code text} over {@code [from, to)}, which a read under {@code grammar} refused with
      * {@code reason} at {@code index}, as {@link #detail()} words it: for a refusal function, which is handed the
-     * reason and the index alone. A sequence a parse of octets handed it is read as those octets.
+     * reason and the index alone. A sequence a read of octets handed it is read as those octets.
      *
-     * @throws IllegalArgumentException if a parse under the grammar does not refuse the text so
+     * @throws IllegalArgumentException if a read under the grammar does not refuse the text so
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if an argument is null
      */
@@ -97,7 +97,7 @@ public final class IriSyntaxException extends IriReferenceParserException {
                 Objects.requireNonNull(reason, "reason"), index);
     }
 
-    /** The exception a parse under {@code grammar} throws for the refusal of {@code text} over {@code [from, to)}. */
+    /** The exception a read under {@code grammar} throws for the refusal of {@code text} over {@code [from, to)}. */
     static IriSyntaxException of(CharSequence text, int from, int to, Iri.Grammar grammar, Reason reason, int index) {
         return new IriSyntaxException(reason, index,
                 IriGrammar.detail(Octets.source(text), from, to, grammar, reason, index));

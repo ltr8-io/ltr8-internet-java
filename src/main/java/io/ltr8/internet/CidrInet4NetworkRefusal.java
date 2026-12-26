@@ -16,7 +16,7 @@ import java.util.Objects;
  *
  * @param <T> the value the parse returns
  */
-public interface CidrInet4NetworkRefusal<T> {
+interface CidrInet4NetworkRefusal<T> {
 
     /**
      * Answers text over {@code [from, to)} of {@code text} that is not an IPv4 network.

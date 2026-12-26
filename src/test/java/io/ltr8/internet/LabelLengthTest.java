@@ -16,16 +16,17 @@ import org.junit.jupiter.api.Test;
 class LabelLengthTest {
 
     private static String refusal(String text) {
-        HostSyntaxException thrown = assertThrows(HostSyntaxException.class, () -> HostName.parse(text));
+        HostSyntaxException thrown = assertThrows(HostSyntaxException.class,
+                () -> HostNameFormat.STANDARD.readHostName(text));
         String refused = thrown.reason() + " " + thrown.index();
-        assertFalse(HostName.isValid(text));
-        assertTrue(HostName.tryParse(text).isEmpty());
+        assertFalse(HostNameFormat.STANDARD.isValid(text));
+        assertTrue(HostNameFormat.STANDARD.tryReadHostName(text).isEmpty());
         if (!text.contains("\uD83D") || text.contains("\uDE00")) {
             byte[] octets = text.getBytes(StandardCharsets.UTF_8);
-            HostNameRefusal<String> own = SyntaxRefusals.hostName((of, from, to, reason, index) -> reason + " "
-                    + new String(octets, 0, index, StandardCharsets.UTF_8).length());
-            assertEquals(refused, HostName.parser().reading((of, from, to, idn) -> "read", own).build()
-                    .parse(octets, 0, octets.length));
+            HostSyntaxException ofOctets = assertThrows(HostSyntaxException.class,
+                    () -> HostNameFormat.STANDARD.readHostName(octets, 0, octets.length));
+            assertEquals(refused, ofOctets.reason() + " "
+                    + new String(octets, 0, ofOctets.index(), StandardCharsets.UTF_8).length());
         }
         return refused;
     }
@@ -60,14 +61,14 @@ class LabelLengthTest {
         assertEquals("LABEL_TOO_LONG 0", refusal("\uD83D".repeat(60)));
         // a character of two units permitted in a label, at the most characters whose A-label may be short enough
         String extension = "\uD842\uDFB7";
-        assertTrue(HostName.isValid("a".repeat(52) + extension));
+        assertTrue(HostNameFormat.STANDARD.isValid("a".repeat(52) + extension));
         assertEquals("LABEL_TOO_LONG 0", refusal("a".repeat(59) + extension));
     }
 
     /** Short enough to be judged, and still more than 63 octets as an A-label: refused after the label's own checks. */
     @Test
     void aShorterLabelIsRefusedByItsALabel() {
-        assertTrue(HostName.isValid("a".repeat(55) + "\u00FC"));
+        assertTrue(HostNameFormat.STANDARD.isValid("a".repeat(55) + "\u00FC"));
         String spread = "\u4E00\u9FA5\u3042\uAC00\u0E01".repeat(11);
         assertEquals("LABEL_TOO_LONG 0", refusal(spread));
         assertEquals("NOT_NFC 0", refusal(spread + "u\u0308"));
@@ -77,17 +78,21 @@ class LabelLengthTest {
     void theRefusalSaysWhatALabelMayBe() {
         assertEquals("the text has label 1, which is more than 63 octets as an A-label, and a label is at most 63, "
                 + "refused at index 0",
-                assertThrows(HostSyntaxException.class, () -> HostName.parse("a".repeat(64))).getMessage());
+                assertThrows(HostSyntaxException.class,
+                        () -> HostNameFormat.STANDARD.readHostName("a".repeat(64))).getMessage());
     }
 
     /** A host, a host and port, and a mailbox read their name by the same judgement. */
     @Test
     void everyFormatThatHoldsANameAgrees() {
         String name = "x._" + "a".repeat(63) + ".example";
-        assertEquals(Reason.LABEL_TOO_LONG, assertThrows(HostSyntaxException.class, () -> Host.parse(name)).reason());
-        HostPortSyntaxException port = assertThrows(HostPortSyntaxException.class, () -> HostPort.parse(name + ":80"));
+        assertEquals(Reason.LABEL_TOO_LONG, assertThrows(HostSyntaxException.class,
+                () -> HostFormat.STANDARD.readHost(name)).reason());
+        HostPortSyntaxException port = assertThrows(HostPortSyntaxException.class,
+                () -> HostPortFormat.STANDARD.readHostPort(name + ":80"));
         assertEquals("HOST 2", port.reason() + " " + port.index());
-        MailboxSyntaxException mailbox = assertThrows(MailboxSyntaxException.class, () -> Mailbox.parse("a@" + name));
+        MailboxSyntaxException mailbox = assertThrows(MailboxSyntaxException.class,
+                () -> MailboxFormat.STANDARD.readMailbox("a@" + name));
         assertEquals("DOMAIN 4", mailbox.reason() + " " + mailbox.index());
     }
 }

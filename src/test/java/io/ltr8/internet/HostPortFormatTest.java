@@ -14,8 +14,8 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@link HostPortFormat}: what it writes reads back to the same value, it reads as the parser of the same options
- * does, and a value the options refuse is not written.
+ * {@link HostPortFormat}: what it writes reads back to the same value, each form of a read answers as the read of the
+ * whole text does, and a value the options refuse is not written.
  */
 class HostPortFormatTest {
 
@@ -34,7 +34,8 @@ class HostPortFormatTest {
                 case 0 -> new Host.Address(InternetAddress.inet4Address(random.nextInt()));
                 case 1 -> new Host.Address(InternetAddress.inet6Address(random.nextLong(), random.nextInt(3) == 0 ? 0
                         : random.nextLong()));
-                default -> HostName.parse(random.nextBoolean() ? "bücher.example" : "h" + i + ".example");
+                default -> HostNameFormat.STANDARD.readHostName(random.nextBoolean() ? "bücher.example"
+                        : "h" + i + ".example");
             };
             HostPort value = random.nextInt(4) == 0 ? HostPort.of(host) : HostPort.of(host, random.nextInt(65536));
             StringBuilder sink = new StringBuilder();
@@ -91,17 +92,14 @@ class HostPortFormatTest {
     }
 
     @Test
-    void eachReadAnswersAndRefusesAsTheParserOfTheSameOptionsDoes() {
-        HostPortParser<HostPort> bounded = HostPort.parser().allowIdn(false).allowNoPort(false).minPort(80)
-                .maxPort(1023).build();
+    void eachReadOfATextAnswersAndRefusesAsTheWholeReadDoes() {
         for (String text : TEXTS) {
             for (HostPortFormat format : List.of(HostPortFormat.STANDARD, BOUNDED)) {
-                HostPortParser<HostPort> parser = format == BOUNDED ? bounded : HostPortParser.ANY;
-                InternetAddressFormatTest.same(text, parser::parse, parser::parse, parser::parse, parser::isValid,
-                        format::readHostPort, format::readHostPort, format::readHostPort, format::isValid,
-                        format::readString, (sink, t) -> format.write(sink, t));
-                assertEquals(outcome(() -> parser.parse(text)), outcome(() -> format.readHostPort(text)));
-                assertEquals(parser.tryParse(text), format.tryReadHostPort(text), text);
+                HostNameFormatTest.eachFormAgrees(text, HostPortFormatTest::outcome, format::readHostPort,
+                        format::readHostPort, format::readHostPort, format::isValid, format::readString,
+                        (sink, t) -> format.write(sink, t));
+                assertEquals(format.isValid(text) ? Optional.of(format.readHostPort(text)) : Optional.empty(),
+                        format.tryReadHostPort(text), text);
             }
         }
         assertEquals(false, BOUNDED.allowIdn());
@@ -124,8 +122,8 @@ class HostPortFormatTest {
     @Test
     void aWriteOfAValueTheOptionsRefuseAppendsNothing() {
         StringBuilder sink = new StringBuilder("kept");
-        HostName idn = HostName.parse("bücher.example");
-        HostName ldh = HostName.parse("example.com");
+        HostName idn = HostNameFormat.STANDARD.readHostName("bücher.example");
+        HostName ldh = HostNameFormat.STANDARD.readHostName("example.com");
         assertEquals(Constraint.ALLOW_IDN, assertThrows(HostPortConstraintException.class,
                 () -> BOUNDED.write(sink, HostPort.of(idn, 80))).constraint());
         assertEquals(Constraint.ALLOW_NO_PORT, assertThrows(HostPortConstraintException.class,

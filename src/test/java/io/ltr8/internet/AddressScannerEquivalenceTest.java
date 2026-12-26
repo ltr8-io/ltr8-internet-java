@@ -17,6 +17,9 @@ import org.junit.jupiter.api.Test;
  */
 class AddressScannerEquivalenceTest {
 
+    private static final Inet4AddressFormat IPV4 = Inet4AddressFormat.STANDARD;
+    private static final Inet6AddressFormat IPV6 = Inet6AddressFormat.STANDARD;
+
     private static final String ALPHABET = "0125.:af%";
 
     private static final String[] FRAGMENTS = {"0", "1", "00", "01", "9", "10", "25", "255", "256", "300", "ff",
@@ -74,14 +77,14 @@ class AddressScannerEquivalenceTest {
 
     private static void agree(String text) {
         byte[] v4 = Oracle.ipv4(text);
-        Optional<java.net.Inet4Address> ipv4 = InternetAddress.tryParseIpv4(text);
+        Optional<java.net.Inet4Address> ipv4 = IPV4.tryReadInet4Address(text);
         assertEquals(v4 != null, ipv4.isPresent(), () -> "IPv4 '" + text + "'");
-        assertEquals(v4 != null, InternetAddress.isIpv4(text), () -> "IPv4 '" + text + "'");
+        assertEquals(v4 != null, IPV4.isValid(text), () -> "IPv4 '" + text + "'");
         ipv4.map(InetAddress::getAddress).ifPresent(octets -> assertArrayEquals(v4, octets, text));
         byte[] v6 = Oracle.ipv6(text);
-        Optional<java.net.Inet6Address> ipv6 = InternetAddress.tryParseIpv6(text);
+        Optional<java.net.Inet6Address> ipv6 = IPV6.tryReadInet6Address(text);
         assertEquals(v6 != null, ipv6.isPresent(), () -> "IPv6 '" + text + "'");
-        assertEquals(v6 != null, InternetAddress.isIpv6(text), () -> "IPv6 '" + text + "'");
+        assertEquals(v6 != null, IPV6.isValid(text), () -> "IPv6 '" + text + "'");
         ipv6.map(InetAddress::getAddress).ifPresent(octets -> assertArrayEquals(v6, octets, text));
     }
 

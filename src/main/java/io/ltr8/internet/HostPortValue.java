@@ -1,16 +1,17 @@
 package io.ltr8.internet;
 
 /**
- * Makes the value of a host and port a parse admits: {@link HostValue}'s three methods, each also handed the port, or
- * -1 where the text has none. Bound to a parser by {@link HostPortParser.Builder#reading} so that the caller decides
- * what is built, from a host judged once; {@link HostPort#value()} builds the library's {@link HostPort}.
+ * Makes the value of a host and port a read admits: {@link HostValue}'s three methods, each also handed the port, or
+ * -1 where the text has none. Given to {@link HostPortFormat#readValue(CharSequence, HostPortValue)} at the read, so
+ * that the caller decides what is built, from a host judged once; {@link HostPort#value()} builds the library's
+ * {@link HostPort}.
  *
- * <p>A parse calls one of its methods once for a text it admits, after the parser's options are judged, and none for
- * a text it refuses. Methods that capture nothing and build nothing make a parse that allocates nothing. The sequence
+ * <p>A read calls one of its methods once for a text it admits, after the format's options are judged, and none for
+ * a text it refuses. Methods that capture nothing and build nothing make a read that allocates nothing. The sequence
  * must not be retained past the call; read from octets, it is the octets, each the character of its value, and the
  * range counts octets of UTF-8.
  *
- * @param <T> the value the parse returns
+ * @param <T> the value the read returns
  */
 public interface HostPortValue<T> {
 

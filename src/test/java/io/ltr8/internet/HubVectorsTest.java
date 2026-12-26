@@ -32,17 +32,18 @@ import org.junit.jupiter.api.TestFactory;
  * The hub's conformance suite, every case judged through each entry point the port has that reads its format:
  *
  * <ul>
- *   <li>the static reads and the parser's, of the case's options and, where it sets none, of the constant parser:
- *       {@code parse}, {@code tryParse} and {@code isValid}, of a {@code String}, of another {@link CharSequence} and
- *       of a range of a larger text, and the parser's {@code parse} of a {@code byte[]}, whole and over a range;</li>
- *   <li>the same of the parser of the case's options bound by {@code reading} to the caller's functions: once to
- *       functions that build the value and the format's {@code throwing()}, and once to functions that answer what
- *       they are handed and throw nothing.</li>
+ *   <li>the reads of the format of the case's options, which answer the library's value and throw its refusals:
+ *       {@code read}, {@code tryRead} and {@code isValid}, of a {@code String}, of another {@link CharSequence} and
+ *       of a range of a larger text, and of a {@code byte[]}, whole and over a range;</li>
+ *   <li>the same of that format built with the caller's own refusal, each read given the caller's own value
+ *       function at {@code readValue}, which answers what it is handed;</li>
+ *   <li>the format's {@code readString}, {@code tryReadString} and its write of a {@code String}.</li>
  * </ul>
  *
- * <p>What an entry point cannot be asked is said where its format is read: {@link Reads} for octets, and
- * {@link #host}, {@link #reference}, {@link #template}, {@link #network}, {@link #punycode} and {@link #expansion}. A
- * constraint is the option's name upper-cased, as the port's constants name it.
+ * <p>A network's text with host bits set is read by the value types' statics too, which admit it. What an entry point
+ * cannot be asked is said where its format is read: {@link Reads} for octets, and {@link #template},
+ * {@link #network}, {@link #punycode} and {@link #expansion}. A constraint is the option's name upper-cased, as the
+ * port's constants name it.
  */
 class HubVectorsTest {
 
@@ -156,15 +157,12 @@ class HubVectorsTest {
         return constraint == null ? null : constraint.toUpperCase(Locale.ROOT);
     }
 
-    /** The entry points of one case's format, and how its value is seen, written and judged by the options. */
+    /**
+     * The entry points of one case's format, and how its value is seen, written by the value's own text and by the
+     * format, and judged by the format's options; each null where there is none.
+     */
     private record Reader(Reads reads, Function<Object, Object> value, Function<Object, String> writer,
-            Function<Object, Optional<? extends Enum<?>>> violation, Function<Object, String> formatWriter,
-            Function<Object, Optional<? extends Enum<?>>> formatViolation) {
-
-        Reader(Reads reads, Function<Object, Object> value, Function<Object, String> writer,
-                Function<Object, Optional<? extends Enum<?>>> violation) {
-            this(reads, value, writer, violation, null, null);
-        }
+            Function<Object, String> formatWriter, Function<Object, Optional<? extends Enum<?>>> violation) {
     }
 
     /** The format's write of a value into a sink, as a {@code String}: {@code write(StringBuilder, value)}. */
@@ -273,7 +271,7 @@ class HubVectorsTest {
             this.ofOctet = index -> index;
         }
 
-        /** The three reads of a type or a parser, its ranged forms null where it has none. */
+        /** The three reads of a value type's statics, of characters alone. */
         void three(String name, Whole parse, Ranged parseRange, Whole tryParse, Ranged tryRange, Whole isValid,
                 Ranged isValidRange) {
             characters(parses, name + " parse", parse, parseRange);
@@ -281,26 +279,21 @@ class HubVectorsTest {
             characters(tests, name + " isValid", isValid, isValidRange);
         }
 
-        /** The three reads of a parser, and its {@code parse} of octets where it has one. */
-        void parser(String name, Whole parse, Ranged parseRange, RangedOctets octetRange, Whole tryParse,
-                Ranged tryRange, Whole isValid, Ranged isValidRange) {
-            three(name, parse, parseRange, tryParse, tryRange, isValid, isValidRange);
-            if (octetRange != null && octets != null) {
-                parses.add(new Read(name + " of octets", () -> octetRange.read(octets, 0, octets.length),
-                        ofOctet));
-                parses.add(new Read(name + " of octets, ranged",
-                        () -> octetRange.read(octetBuffer, octetsFrom, octetsFrom + octets.length),
-                        i -> ofOctet.applyAsInt(i - octetsFrom)));
-            }
-        }
-
         /**
-         * The reads of a format: as {@link #parser}, and its {@code isValid} of octets, whole and over a range, where it
-         * reads octets.
+         * The reads of a format: its read, {@code tryRead} and {@code isValid} of characters, and its read and
+         * {@code isValid} of octets, whole and over a range, where it reads octets.
          */
         void format(String name, Whole read, Ranged readRange, RangedOctets readOctets, Whole tryRead,
                 Ranged tryRange, Whole isValid, Ranged isValidRange, RangedOctets isValidOctets) {
-            parser(name, read, readRange, readOctets, tryRead, tryRange, isValid, isValidRange);
+            characters(parses, name + " read", read, readRange);
+            characters(tries, name + " tryRead", tryRead, tryRange);
+            characters(tests, name + " isValid", isValid, isValidRange);
+            if (readOctets != null && octets != null) {
+                parses.add(new Read(name + " of octets", () -> readOctets.read(octets, 0, octets.length), ofOctet));
+                parses.add(new Read(name + " of octets, ranged",
+                        () -> readOctets.read(octetBuffer, octetsFrom, octetsFrom + octets.length),
+                        i -> ofOctet.applyAsInt(i - octetsFrom)));
+            }
             if (isValidOctets != null && octets != null) {
                 tests.add(new Read(name + " isValid of octets", () -> isValidOctets.read(octets, 0, octets.length),
                         ofOctet));
@@ -395,12 +388,12 @@ class HubVectorsTest {
             reader = reader(c, c.octets() == null ? new Reads(text) : new Reads(c.octets()));
         } catch (IllegalArgumentException e) {
             return c.refused() != null && c.refused().options() ? List.of()
-                    : List.of("building the parser was refused: " + e.getMessage());
+                    : List.of("building the format was refused: " + e.getMessage());
         } catch (UnsupportedOperationException e) {
             return List.of(e.getMessage());
         }
         if (c.refused() != null && c.refused().options()) {
-            return List.of("the parser was built, and the case refuses its options");
+            return List.of("the format was built, and the case refuses its options");
         }
         if (reader.reads().parses.isEmpty()) {
             return List.of("no entry point was asked the case");
@@ -437,13 +430,6 @@ class HubVectorsTest {
         }
         if (read != null && reader.violation() != null) {
             Optional<String> broken = reader.violation().apply(read).map(Enum::name);
-            String expected = c.refused() == null ? null : constant(c.refused().constraint());
-            if (!Objects.equals(broken.orElse(null), expected)) {
-                differences.add(HubSuite.differs("violation", expected, broken));
-            }
-        }
-        if (read != null && reader.formatViolation() != null) {
-            Optional<String> broken = reader.formatViolation().apply(read).map(Enum::name);
             String expected = c.refused() == null ? null : constant(c.refused().constraint());
             if (!Objects.equals(broken.orElse(null), expected)) {
                 differences.add(HubSuite.differs("the format's violation", expected, broken));
@@ -537,19 +523,20 @@ class HubVectorsTest {
 
     /**
      * The value a text refused by an option names, read with none, for {@code violation()} to judge: a refusal holds
-     * nothing of the text, and so not the value either.
+     * nothing of the text, and so not the value either. A network is read with host bits admitted, as the value types'
+     * statics read it, since zero host bits is a rule the format judges.
      */
     private static Object unconstrained(Case c, String text) {
         return switch (c.format()) {
-            case "ipv4" -> InternetAddress.parseIpv4(text);
-            case "ipv6" -> InternetAddress.parseIpv6(text);
-            case "cidr4", "cidr4-network" -> CidrNetworkParser.WELL_FORMED_IPV4.parse(text);
-            case "cidr6", "cidr6-network" -> CidrNetworkParser.WELL_FORMED_IPV6.parse(text);
-            case "host-name" -> HostName.parse(text);
-            case "uri-template" -> UriTemplate.parse(text);
-            case "host-port" -> HostPort.parse(text);
-            case "uri-reference" -> Iri.parse(text, Iri.Grammar.URI);
-            case "iri-reference" -> Iri.parse(text, Iri.Grammar.IRI);
+            case "ipv4" -> Inet4AddressFormat.STANDARD.readInet4Address(text);
+            case "ipv6" -> Inet6AddressFormat.STANDARD.readInet6Address(text);
+            case "cidr4", "cidr4-network" -> CidrInet4Network.parse(text);
+            case "cidr6", "cidr6-network" -> CidrInet6Network.parse(text);
+            case "host-name" -> HostNameFormat.STANDARD.readHostName(text);
+            case "uri-template" -> UriTemplateFormat.STANDARD.readUriTemplate(text);
+            case "host-port" -> HostPortFormat.STANDARD.readHostPort(text);
+            case "uri-reference" -> IriFormat.builder().grammar(Iri.Grammar.URI).build().readIri(text);
+            case "iri-reference" -> IriFormat.STANDARD.readIri(text);
             default -> null;
         };
     }
@@ -562,7 +549,7 @@ class HubVectorsTest {
         return switch (c.format()) {
             case "ipv4", "ipv6" -> address(c, reads);
             case "cidr4", "cidr6" -> network(c, reads);
-            case "cidr4-network", "cidr6-network" -> networkParser(c, reads);
+            case "cidr4-network", "cidr6-network" -> networkFormat(c, reads);
             case "eui48", "eui64" -> eui(c, reads);
             case "host-name" -> hostName(c, reads);
             case "host" -> host(reads);
@@ -573,49 +560,9 @@ class HubVectorsTest {
         };
     }
 
-    /** The parser of the case's options, and the port's constant beside it where the case sets none. */
-    private static <P> Map<String, P> parsers(Case c, P built, String name, P constant) {
-        Map<String, P> parsers = new LinkedHashMap<>(Map.of("parser", built));
-        if (c.options() == null) {
-            parsers.put(name, constant);
-        }
-        return parsers;
-    }
-
-    @SuppressWarnings({"unchecked", "rawtypes"}) // a network of the other family is passed, for build() to refuse
+    @SuppressWarnings("unchecked") // a network of the other family is passed, for build() to refuse
     private static Reader address(Case c, Reads reads) {
         boolean four = c.format().equals("ipv4");
-        InternetAddressParser.Builder builder = four ? InternetAddress.ipv4Parser() : InternetAddress.ipv6Parser();
-        if (c.option("within") != null) {
-            builder.within(networks(c.option("within")));
-        }
-        if (c.option("excluding") != null) {
-            builder.excluding(networks(c.option("excluding")));
-        }
-        InternetAddressParser built = builder.build();
-        Map<String, InternetAddressParser> parsers = parsers(c, built, four ? "IPV4" : "IPV6",
-                four ? InternetAddressParser.IPV4 : InternetAddressParser.IPV6);
-        if (four) {
-            parsers.put("reading", builder.reading(InternetAddress::inet4Address, Inet4AddressRefusal.throwing())
-                    .build());
-            parsers.put("reading own", builder.reading(address -> new Seen(hex(address, 4)), OWN_IPV4).build());
-        } else {
-            parsers.put("reading", builder.reading(InternetAddress::inet6Address, Inet6AddressRefusal.throwing())
-                    .build());
-            parsers.put("reading own", builder.reading((high, low) -> new Seen(hex(high, 8) + hex(low, 8)),
-                    OWN_IPV6).build());
-        }
-        parsers.forEach((name, parser) -> reads.parser(name, parser::parse, parser::parse, parser::parse,
-                parser::tryParse, parser::tryParse, parser::isValid, parser::isValid));
-        if (c.options() == null && four) {
-            reads.three("InternetAddress IPv4", InternetAddress::parseIpv4, InternetAddress::parseIpv4,
-                    InternetAddress::tryParseIpv4, InternetAddress::tryParseIpv4, InternetAddress::isIpv4,
-                    InternetAddress::isIpv4);
-        } else if (c.options() == null) {
-            reads.three("InternetAddress IPv6", InternetAddress::parseIpv6, InternetAddress::parseIpv6,
-                    InternetAddress::tryParseIpv6, InternetAddress::tryParseIpv6, InternetAddress::isIpv6,
-                    InternetAddress::isIpv6);
-        }
         if (four) {
             Inet4AddressFormat.Builder formats = Inet4AddressFormat.builder();
             if (c.option("within") != null) {
@@ -648,8 +595,7 @@ class HubVectorsTest {
             reads.string("format", format::readString, format::readString, format::readString,
                     format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
             return new Reader(reads, v -> hex(((InetAddress) v).getAddress()), HubVectorsTest::addressText,
-                    v -> built.violation((InetAddress) v), written((sink, v) -> format.write(sink, (Inet4Address) v)),
-                    v -> format.violation((Inet4Address) v));
+                    written((sink, v) -> format.write(sink, (Inet4Address) v)), v -> format.violation((Inet4Address) v));
         }
         Inet6AddressFormat.Builder formats = Inet6AddressFormat.builder();
         if (c.option("within") != null) {
@@ -682,39 +628,8 @@ class HubVectorsTest {
         reads.string("format", format::readString, format::readString, format::readString,
                 format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
         return new Reader(reads, v -> hex(((InetAddress) v).getAddress()), HubVectorsTest::addressText,
-                v -> built.violation((InetAddress) v), written((sink, v) -> format.write(sink, (Inet6Address) v)),
-                v -> format.violation((Inet6Address) v));
+                written((sink, v) -> format.write(sink, (Inet6Address) v)), v -> format.violation((Inet6Address) v));
     }
-
-    private static final Inet4AddressRefusal<Object> OWN_IPV4 = new Inet4AddressRefusal<>() {
-        @Override
-        public Object syntax(CharSequence text, int from, int to, InternetAddressSyntaxException.Reason reason,
-                int index) {
-            return new Refused(reason.name(), index);
-        }
-
-        @Override
-        public Object constraint(CharSequence text, int from, int to,
-                InternetAddressConstraintException.Constraint constraint, int address) {
-            return new Constrained(constraint.name());
-        }
-    };
-
-    private static final Inet6AddressRefusal<Object> OWN_IPV6 = new Inet6AddressRefusal<>() {
-        @Override
-        public Object syntax(CharSequence text, int from, int to, InternetAddressSyntaxException.Reason reason,
-                int index) {
-            return new Refused(reason.name(), index);
-        }
-
-        @Override
-        public Object constraint(CharSequence text, int from, int to,
-                InternetAddressConstraintException.Constraint constraint, long high, long low) {
-            return new Constrained(constraint.name());
-        }
-    };
-
-
 
     private static Object networkValue(Object network) {
         CidrNetwork n = (CidrNetwork) network;
@@ -726,14 +641,14 @@ class HubVectorsTest {
     }
 
     /**
-     * A network's text with host bits admitted, which the value types' statics read. {@link CidrNetworkParser}, which
-     * alone takes octets and the caller's functions, holds every network to zero host bits as well, and is asked the
-     * formats that state that rule ({@link #networkParser}). It is asked octets that are no UTF-8 here too: they are no
+     * A network's text with host bits admitted, which the value types' statics read. A network's format, which alone
+     * takes octets and the caller's functions, holds every network to zero host bits as well, and is asked the
+     * formats that state that rule ({@link #networkFormat}). It is asked octets that are no UTF-8 here too: they are no
      * network's text, whatever its bits.
      */
     private static Reader network(Case c, Reads reads) {
         if (c.octets() != null) {
-            return networkParser(c, reads);
+            return networkFormat(c, reads);
         }
         if (c.format().equals("cidr4")) {
             reads.three("CidrInet4Network", CidrInet4Network::parse, CidrInet4Network::parse,
@@ -744,39 +659,12 @@ class HubVectorsTest {
                     CidrInet6Network::tryParse, CidrInet6Network::tryParse, CidrInet6Network::isWellFormed,
                     CidrInet6Network::isWellFormed);
         }
-        return new Reader(reads, HubVectorsTest::networkValue, v -> ((CidrNetwork) v).text(), null);
+        return new Reader(reads, HubVectorsTest::networkValue, v -> ((CidrNetwork) v).text(), null, null);
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"}) // as address(): a network of the other family is build()'s to refuse
-    private static Reader networkParser(Case c, Reads reads) {
+    private static Reader networkFormat(Case c, Reads reads) {
         boolean four = c.format().startsWith("cidr4");
-        CidrNetworkParser.Builder builder = four ? CidrInet4Network.parser() : CidrInet6Network.parser();
-        if (c.option("min_prefix") != null) {
-            builder.minPrefix(bound(c.option("min_prefix")));
-        }
-        if (c.option("max_prefix") != null) {
-            builder.maxPrefix(bound(c.option("max_prefix")));
-        }
-        if (c.option("within") != null) {
-            builder.within(networks(c.option("within")));
-        }
-        if (c.option("excluding") != null) {
-            builder.excluding(networks(c.option("excluding")));
-        }
-        CidrNetworkParser built = builder.build();
-        Map<String, CidrNetworkParser> parsers = parsers(c, built, four ? "IPV4" : "IPV6",
-                four ? CidrNetworkParser.IPV4 : CidrNetworkParser.IPV6);
-        if (four) {
-            parsers.put("reading", builder.reading(CidrInet4Network::of, CidrInet4NetworkRefusal.throwing()).build());
-            parsers.put("reading own", builder.reading((address, prefixLength) ->
-                    new Seen(networkValue(hex(address, 4), prefixLength)), OWN_CIDR4).build());
-        } else {
-            parsers.put("reading", builder.reading(CidrInet6Network::of, CidrInet6NetworkRefusal.throwing()).build());
-            parsers.put("reading own", builder.reading((high, low, prefixLength) ->
-                    new Seen(networkValue(hex(high, 8) + hex(low, 8), prefixLength)), OWN_CIDR6).build());
-        }
-        parsers.forEach((name, parser) -> reads.parser(name, parser::parse, parser::parse, parser::parse,
-                parser::tryParse, parser::tryParse, parser::isValid, parser::isValid));
         if (four) {
             CidrInet4NetworkFormat.Builder formats = CidrInet4NetworkFormat.builder();
             networkOptions(c, formats::minPrefix, formats::maxPrefix, n -> formats.within((List) n),
@@ -806,8 +694,8 @@ class HubVectorsTest {
             reads.string("format", format::readString, format::readString, format::readString,
                     format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
             return new Reader(reads, HubVectorsTest::networkValue, v -> ((CidrNetwork) v).text(),
-                    v -> built.violation((CidrNetwork) v), written((sink, v) -> format.write(sink,
-                    (CidrInet4Network) v)), v -> format.violation((CidrInet4Network) v));
+                    written((sink, v) -> format.write(sink, (CidrInet4Network) v)),
+                    v -> format.violation((CidrInet4Network) v));
         }
         CidrInet6NetworkFormat.Builder formats = CidrInet6NetworkFormat.builder();
         networkOptions(c, formats::minPrefix, formats::maxPrefix, n -> formats.within((List) n),
@@ -837,8 +725,8 @@ class HubVectorsTest {
         reads.string("format", format::readString, format::readString, format::readString,
                 format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
         return new Reader(reads, HubVectorsTest::networkValue, v -> ((CidrNetwork) v).text(),
-                v -> built.violation((CidrNetwork) v), written((sink, v) -> format.write(sink,
-                (CidrInet6Network) v)), v -> format.violation((CidrInet6Network) v));
+                written((sink, v) -> format.write(sink, (CidrInet6Network) v)),
+                v -> format.violation((CidrInet6Network) v));
     }
 
     /** The case's network options, given to a format's builder as they are to a parser's. */
@@ -860,34 +748,6 @@ class HubVectorsTest {
         }
     }
 
-    private static final CidrInet4NetworkRefusal<Object> OWN_CIDR4 = new CidrInet4NetworkRefusal<>() {
-        @Override
-        public Object syntax(CharSequence text, int from, int to, CidrSyntaxException.Reason reason, int index) {
-            return new Refused(reason.name(), index);
-        }
-
-        @Override
-        public Object constraint(CharSequence text, int from, int to, CidrConstraintException.Constraint constraint,
-                int address, int prefixLength) {
-            return new Constrained(constraint.name());
-        }
-    };
-
-    private static final CidrInet6NetworkRefusal<Object> OWN_CIDR6 = new CidrInet6NetworkRefusal<>() {
-        @Override
-        public Object syntax(CharSequence text, int from, int to, CidrSyntaxException.Reason reason, int index) {
-            return new Refused(reason.name(), index);
-        }
-
-        @Override
-        public Object constraint(CharSequence text, int from, int to, CidrConstraintException.Constraint constraint,
-                long high, long low, int prefixLength) {
-            return new Constrained(constraint.name());
-        }
-    };
-
-
-
     /** A bound the suite gives may be beyond an {@code int}; any such is outside the range every option admits. */
     private static int bound(Object bound) {
         long value = HubSuite.longValue(bound);
@@ -905,24 +765,8 @@ class HubVectorsTest {
     }
 
     private static Reader eui(Case c, Reads reads) {
-        MacAddressRefusal<Object> own = (text, from, to, bits, reason, index) -> new Refused(reason.name(), index);
         boolean eui48 = c.format().equals("eui48");
         int octets = eui48 ? 6 : 8;
-        if (eui48) {
-            reads.three("EUI-48", MacAddress::parseEui48, MacAddress::parseEui48, MacAddress::tryParseEui48,
-                    MacAddress::tryParseEui48, MacAddress::isEui48, MacAddress::isEui48);
-        } else {
-            reads.three("EUI-64", MacAddress::parseEui64, MacAddress::parseEui64, MacAddress::tryParseEui64,
-                    MacAddress::tryParseEui64, MacAddress::isEui64, MacAddress::isEui64);
-        }
-        MacAddressParser.Builder<byte[]> builder = eui48 ? MacAddress.eui48Parser() : MacAddress.eui64Parser();
-        Map<String, MacAddressParser<?>> parsers = new LinkedHashMap<>();
-        parsers.put("parser", builder.build());
-        parsers.put("reading", builder.reading(address -> octets(hex(address, octets)), MacAddressRefusal.throwing())
-                .build());
-        parsers.put("reading own", builder.reading(address -> new Seen(hex(address, octets)), own).build());
-        parsers.forEach((name, parser) -> reads.parser(name, parser::parse, parser::parse, parser::parse,
-                parser::tryParse, parser::tryParse, parser::isValid, parser::isValid));
         MacAddressFormat.Builder formats = MacAddressFormat.builder()
                 .width(eui48 ? MacAddressFormat.Width.EUI_48 : MacAddressFormat.Width.EUI_64);
         MacAddressFormat format = formats.build();
@@ -942,21 +786,21 @@ class HubVectorsTest {
                 ownFormat::isValid);
         reads.string("format", format::readString, format::readString, format::readString, format::tryReadString,
                 format::tryReadString, (sink, text) -> format.write(sink, (String) text));
-        return new Reader(reads, v -> hex((byte[]) v), v -> eui((byte[]) v), null,
-                written((sink, v) -> format.write(sink, (byte[]) v)), null);
+        return new Reader(reads, v -> hex((byte[]) v), null, written((sink, v) -> format.write(sink, (byte[]) v)),
+                null);
     }
 
     private static Optional<Seen> mapped(java.util.OptionalLong address, int octets) {
         return address.isPresent() ? Optional.of(new Seen(hex(address.getAsLong(), octets))) : Optional.empty();
     }
 
-
-
-    /** An EUI as {@code writeEui48} or {@code writeEui64} writes it, by its length; the octets are the address's. */
+    /** An EUI as the format of its width writes it into octets, by its length; the octets are the address's. */
     private static String eui(byte[] octets) {
         long address = new BigInteger(1, octets).longValue();
         byte[] text = new byte[octets.length * 3 - 1];
-        int end = octets.length == 6 ? MacAddress.writeEui48(address, text, 0) : MacAddress.writeEui64(address, text, 0);
+        MacAddressFormat format = octets.length == 6 ? MacAddressFormat.STANDARD
+                : MacAddressFormat.builder().width(MacAddressFormat.Width.EUI_64).build();
+        int end = format.write(text, 0, address);
         return new String(text, 0, end, StandardCharsets.US_ASCII);
     }
 
@@ -993,21 +837,6 @@ class HubVectorsTest {
     }
 
     private static Reader hostName(Case c, Reads reads) {
-        HostNameParser.Builder<HostName> builder = HostName.parser();
-        if (c.option("allow_idn") != null) {
-            builder.allowIdn((Boolean) c.option("allow_idn"));
-        }
-        HostNameParser<HostName> built = builder.build();
-        Map<String, HostNameParser<?>> parsers = parsers(c, built, "ANY", HostNameParser.ANY);
-        parsers.put("reading", builder.reading(HostName.value(), HostNameRefusal.throwing()).build());
-        parsers.put("reading own", builder.reading((text, from, to, idn) ->
-                new Seen(nameValue(HostName.value().of(text, from, to, idn), false)), OWN_NAME).build());
-        parsers.forEach((name, parser) -> reads.parser(name, parser::parse, parser::parse, parser::parse,
-                parser::tryParse, parser::tryParse, parser::isValid, parser::isValid));
-        if (c.options() == null) {
-            reads.three("HostName", HostName::parse, HostName::parse, HostName::tryParse, HostName::tryParse,
-                    HostName::isValid, HostName::isValid);
-        }
         HostNameFormat.Builder formats = HostNameFormat.builder();
         if (c.option("allow_idn") != null) {
             formats.allowIdn((Boolean) c.option("allow_idn"));
@@ -1036,41 +865,10 @@ class HubVectorsTest {
         reads.string("format", format::readString, format::readString, format::readString,
                 format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
         return new Reader(reads, v -> nameValue((HostName) v, false), v -> ((HostName) v).text(),
-                v -> built.violation((HostName) v), written((sink, v) -> format.write(sink, (HostName) v)),
-                v -> format.violation((HostName) v));
+                written((sink, v) -> format.write(sink, (HostName) v)), v -> format.violation((HostName) v));
     }
 
-    private static final HostNameRefusal<Object> OWN_NAME = new HostNameRefusal<>() {
-        @Override
-        public Object syntax(CharSequence text, int from, int to, HostSyntaxException.Reason reason, int index) {
-            return new Refused(reason.name(), index);
-        }
-
-        @Override
-        public Object constraint(CharSequence text, int from, int to,
-                HostNameConstraintException.Constraint constraint) {
-            return new Constrained(constraint.name());
-        }
-    };
-
-
-    /** {@link Host}'s three reads take a text whole: a range of one is read through a {@link HostParser}. */
     private static Reader host(Reads reads) {
-        reads.three("Host", Host::parse, null, Host::tryParse, null, Host::isValid, null);
-        HostParser.Builder<Host> builder = Host.parser();
-        Map<String, HostParser<?>> parsers = new LinkedHashMap<>();
-        parsers.put("parser", builder.build());
-        parsers.put("reading", builder.reading(HostValue.<Host>of(HostName.value(),
-                address -> new Host.Address(InternetAddress.inet4Address(address)),
-                (high, low) -> new Host.Address(InternetAddress.inet6Address(high, low))), HostRefusal.throwing())
-                .build());
-        parsers.put("reading own", builder.reading(HostValue.<Object>of(
-                (text, from, to, idn) -> new Seen(nameValue(HostName.value().of(text, from, to, idn), true)),
-                address -> new Seen(addressValue("ipv4", hex(address, 4))),
-                (high, low) -> new Seen(addressValue("ipv6", hex(high, 8) + hex(low, 8)))),
-                (text, from, to, reason, index) -> new Refused(reason.name(), index)).build());
-        parsers.forEach((name, parser) -> reads.parser(name, parser::parse, parser::parse, parser::parse,
-                parser::tryParse, parser::tryParse, parser::isValid, parser::isValid));
         HostFormat format = HostFormat.STANDARD;
         reads.format("format", format::readHost, format::readHost, format::readHost, format::tryReadHost,
                 format::tryReadHost, format::isValid, format::isValid, format::isValid);
@@ -1085,31 +883,11 @@ class HubVectorsTest {
                 (t, f, e) -> own.tryReadValue(t, f, e, seen), own::isValid, own::isValid, own::isValid);
         reads.string("format", format::readString, format::readString, format::readString,
                 format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
-        return new Reader(reads, HubVectorsTest::hostValue, v -> ((Host) v).text(), null,
+        return new Reader(reads, HubVectorsTest::hostValue, v -> ((Host) v).text(),
                 written((sink, v) -> format.write(sink, (Host) v)), null);
     }
 
-
     private static Reader mailbox(Case c, Reads reads) {
-        MailboxParser.Builder<Mailbox> builder = Mailbox.parser()
-                .allowDotAtomDomain(Boolean.TRUE.equals(c.option("allow_dot_atom_domain")))
-                .allowInternationalized(Boolean.TRUE.equals(c.option("allow_internationalized")));
-        if (c.option("min_length") != null) {
-            builder.minLength(bound(c.option("min_length")));
-        }
-        if (c.option("max_length") != null) {
-            builder.maxLength(bound(c.option("max_length")));
-        }
-        Map<String, MailboxParser<?>> parsers = parsers(c, builder.build(), "SMTP", MailboxParser.SMTP);
-        parsers.put("reading", builder.reading(Mailbox.value(), MailboxRefusal.throwing()).build());
-        parsers.put("reading own", builder.reading((text, from, to, at) ->
-                new Seen(mailboxValue(Mailbox.value().of(text, from, to, at))), OWN_MAILBOX).build());
-        parsers.forEach((name, parser) -> reads.parser(name, parser::parse, parser::parse, parser::parse,
-                parser::tryParse, parser::tryParse, parser::isValid, parser::isValid));
-        if (c.options() == null) {
-            reads.three("Mailbox", Mailbox::parse, Mailbox::parse, Mailbox::tryParse, Mailbox::tryParse,
-                    Mailbox::isValid, Mailbox::isValid);
-        }
         MailboxFormat.Builder formats = MailboxFormat.builder()
                 .allowDotAtomDomain(Boolean.TRUE.equals(c.option("allow_dot_atom_domain")))
                 .allowInternationalized(Boolean.TRUE.equals(c.option("allow_internationalized")));
@@ -1132,7 +910,7 @@ class HubVectorsTest {
             @Override
             public RuntimeException length(CharSequence text, int from, int to,
                     MailboxConstraintException.Constraint constraint, int bound) {
-                return new Answered(OWN_MAILBOX.length(text, from, to, constraint, bound));
+                return new Answered(new Constrained(constraint.name()));
             }
         }).build();
         MailboxValue<Object> seen = (text, from, to, at) -> new Seen(mailboxValue(Mailbox.value().of(text, from, to,
@@ -1143,51 +921,15 @@ class HubVectorsTest {
         reads.string("format", format::readString, format::readString, format::readString,
                 format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
         // The suite states no written text of a mailbox, which is its text: the format's write is held by its test.
-        return new Reader(reads, v -> mailboxValue((Mailbox) v), null, null, null, null);
+        return new Reader(reads, v -> mailboxValue((Mailbox) v), null, null, null);
     }
-
-    private static final MailboxRefusal<Object> OWN_MAILBOX = new MailboxRefusal<>() {
-        @Override
-        public Object syntax(CharSequence text, int from, int to, MailboxSyntaxException.Reason reason, int index) {
-            return new Refused(reason.name(), index);
-        }
-
-        @Override
-        public Object length(CharSequence text, int from, int to, MailboxConstraintException.Constraint constraint,
-                int bound) {
-            return new Constrained(constraint.name());
-        }
-    };
 
     private static Object mailboxValue(Mailbox mailbox) {
         return Map.of("domain", mailbox.domain(), "local_part", mailbox.localPart());
     }
 
-
     /** A template is parsed once and expanded many times, so it has no read of octets. */
     private static Reader template(Case c, Reads reads) {
-        UriTemplateParser.Builder<UriTemplate> builder = UriTemplate.parser();
-        if (c.option("min_length") != null) {
-            builder.minLength(bound(c.option("min_length")));
-        }
-        if (c.option("max_length") != null) {
-            builder.maxLength(bound(c.option("max_length")));
-        }
-        if (c.option("max_level") != null) {
-            builder.maxLevel(bound(c.option("max_level")));
-        }
-        UriTemplateParser<UriTemplate> built = builder.build();
-        Map<String, UriTemplateParser<?>> parsers = parsers(c, built, "ANY", UriTemplateParser.ANY);
-        parsers.put("reading", builder.reading(UriTemplate.NEW, UriTemplateRefusal.throwing()).build());
-        parsers.put("reading own", builder.reading((text, from, to, level) -> new Seen(Map.of("level",
-                BigInteger.valueOf(level), "variables", UriTemplate.NEW.of(text, from, to, level).variables())),
-                OWN_TEMPLATE).build());
-        parsers.forEach((name, parser) -> reads.parser(name, parser::parse, parser::parse, null, parser::tryParse,
-                parser::tryParse, parser::isValid, parser::isValid));
-        if (c.options() == null) {
-            reads.three("UriTemplate", UriTemplate::parse, UriTemplate::parse, UriTemplate::tryParse,
-                    UriTemplate::tryParse, UriTemplate::isValid, UriTemplate::isValid);
-        }
         UriTemplateFormat.Builder formats = UriTemplateFormat.builder();
         if (c.option("min_length") != null) {
             formats.minLength(bound(c.option("min_length")));
@@ -1205,19 +947,19 @@ class HubVectorsTest {
             @Override
             public RuntimeException syntax(CharSequence text, int from, int to,
                     UriTemplateSyntaxException.Reason reason, int index) {
-                return new Answered(OWN_TEMPLATE.syntax(text, from, to, reason, index));
+                return new Answered(new Refused(reason.name(), index));
             }
 
             @Override
             public RuntimeException length(CharSequence text, int from, int to,
                     UriTemplateConstraintException.Constraint constraint, int bound) {
-                return new Answered(OWN_TEMPLATE.length(text, from, to, constraint, bound));
+                return new Answered(new Constrained(constraint.name()));
             }
 
             @Override
             public RuntimeException constraint(CharSequence text, int from, int to,
                     UriTemplateConstraintException.Constraint constraint, int level) {
-                return new Answered(OWN_TEMPLATE.constraint(text, from, to, constraint, level));
+                return new Answered(new Constrained(constraint.name()));
             }
         }).build();
         UriTemplateValue<Object> seen = (text, from, to, level) -> new Seen(Map.of("level", BigInteger.valueOf(level),
@@ -1229,14 +971,8 @@ class HubVectorsTest {
                 format::tryReadString, (sink, text) -> format.write(sink, (String) text));
         // The suite states no written text of a template, which is its text: the format's write is held by its test.
         return new Reader(reads, v -> Map.of("level", BigInteger.valueOf(((UriTemplate) v).level()), "variables",
-                ((UriTemplate) v).variables()), null, v -> built.violation((UriTemplate) v), null,
-                v -> format.violation((UriTemplate) v));
+                ((UriTemplate) v).variables()), null, null, v -> format.violation((UriTemplate) v));
     }
-
-    private static final UriTemplateRefusal<Object> OWN_TEMPLATE = UriTemplateRefusal.of(
-            (text, from, to, reason, index) -> new Refused(reason.name(), index),
-            (text, from, to, constraint, bound) -> new Constrained(constraint.name()),
-            (text, from, to, constraint, level) -> new Constrained(constraint.name()));
 
     /**
      * An expansion case: its template read with no option and expanded through each of the port's three expansions
@@ -1247,7 +983,7 @@ class HubVectorsTest {
     @SuppressWarnings("unchecked") // a case's value is the object the README gives the format, which the checker holds
     private static List<String> expansion(Case c) {
         Map<String, Object> value = (Map<String, Object>) c.value();
-        UriTemplate template = UriTemplate.parse((String) value.get("template"));
+        UriTemplate template = UriTemplateFormat.STANDARD.readUriTemplate((String) value.get("template"));
         Map<String, UriTemplate.Value> variables = new HashMap<>();
         ((Map<String, Object>) value.get("variables")).forEach((name, v) -> variables.put(name, variable(v)));
         List<String> differences = new ArrayList<>();
@@ -1307,29 +1043,6 @@ class HubVectorsTest {
     }
 
     private static Reader hostPort(Case c, Reads reads) {
-        HostPortParser.Builder<HostPort> builder = HostPort.parser();
-        if (c.option("allow_idn") != null) {
-            builder.allowIdn((Boolean) c.option("allow_idn"));
-        }
-        if (c.option("allow_no_port") != null) {
-            builder.allowNoPort((Boolean) c.option("allow_no_port"));
-        }
-        if (c.option("min_port") != null) {
-            builder.minPort(bound(c.option("min_port")));
-        }
-        if (c.option("max_port") != null) {
-            builder.maxPort(bound(c.option("max_port")));
-        }
-        HostPortParser<HostPort> built = builder.build();
-        Map<String, HostPortParser<?>> parsers = parsers(c, built, "ANY", HostPortParser.ANY);
-        parsers.put("reading", builder.reading(HostPort.value(), HostPortRefusal.throwing()).build());
-        parsers.put("reading own", builder.reading(OWN_HOST_PORT_VALUE, OWN_HOST_PORT).build());
-        parsers.forEach((name, parser) -> reads.parser(name, parser::parse, parser::parse, parser::parse,
-                parser::tryParse, parser::tryParse, parser::isValid, parser::isValid));
-        if (c.options() == null) {
-            reads.three("HostPort", HostPort::parse, HostPort::parse, HostPort::tryParse, HostPort::tryParse,
-                    HostPort::isValid, HostPort::isValid);
-        }
         HostPortFormat.Builder formats = HostPortFormat.builder();
         if (c.option("allow_idn") != null) {
             formats.allowIdn((Boolean) c.option("allow_idn"));
@@ -1367,8 +1080,8 @@ class HubVectorsTest {
         reads.string("format", format::readString, format::readString, format::readString,
                 format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
         return new Reader(reads, v -> hostPortValue(hostValue(((HostPort) v).host()), ((HostPort) v).port().orElse(-1)),
-                v -> ((HostPort) v).text(), v -> built.violation((HostPort) v),
-                written((sink, v) -> format.write(sink, (HostPort) v)), v -> format.violation((HostPort) v));
+                v -> ((HostPort) v).text(), written((sink, v) -> format.write(sink, (HostPort) v)),
+                v -> format.violation((HostPort) v));
     }
 
     private static Object hostPortValue(Object host, int port) {
@@ -1392,55 +1105,10 @@ class HubVectorsTest {
         }
     };
 
-    private static final HostPortRefusal<Object> OWN_HOST_PORT = new HostPortRefusal<>() {
-        @Override
-        public Object syntax(CharSequence text, int from, int to, HostPortSyntaxException.Reason reason, int index) {
-            return new Refused(reason.name(), index);
-        }
-
-        @Override
-        public Object constraint(CharSequence text, int from, int to,
-                HostPortConstraintException.Constraint constraint) {
-            return new Constrained(constraint.name());
-        }
-    };
-
-
-    /** {@link Iri}'s three reads take a text whole: a range of one is read through an {@link IriReferenceParser}. */
     @SuppressWarnings("unchecked") // the suite's schemes are an array of strings, which the checker holds it to
     private static Reader reference(Case c, Reads reads) {
         boolean uri = c.format().equals("uri-reference");
         Iri.Grammar grammar = uri ? Iri.Grammar.URI : Iri.Grammar.IRI;
-        IriReferenceParser.Builder<Iri> builder = uri ? Iri.uriParser() : Iri.iriParser();
-        if (c.option("min_length") != null) {
-            builder.minLength(bound(c.option("min_length")));
-        }
-        if (c.option("max_length") != null) {
-            builder.maxLength(bound(c.option("max_length")));
-        }
-        if (c.option("schemes") != null) {
-            builder.schemes((List<String>) c.option("schemes"));
-        }
-        if (c.option("allow_relative") != null) {
-            builder.allowRelative((Boolean) c.option("allow_relative"));
-        }
-        if (c.option("allow_fragment") != null) {
-            builder.allowFragment((Boolean) c.option("allow_fragment"));
-        }
-        IriReferenceParser<Iri> built = builder.build();
-        Map<String, IriReferenceParser<?>> parsers = parsers(c, built, uri ? "URI_REFERENCE" : "IRI_REFERENCE",
-                uri ? IriReferenceParser.URI_REFERENCE : IriReferenceParser.IRI_REFERENCE);
-        parsers.put("reading", builder.reading(Iri::of, IriRefusal.throwing(grammar)).build());
-        parsers.put("reading own", builder.reading((text, from, to, schemeEnd, userinfoEnd, hostFrom, hostTo, kind,
-                portAt, pathFrom, queryAt, fragmentAt) -> new Seen(referenceValue(Iri.of(text, from, to, schemeEnd,
-                        userinfoEnd, hostFrom, hostTo, kind, portAt, pathFrom, queryAt, fragmentAt))), OWN_REFERENCE)
-                .build());
-        parsers.forEach((name, parser) -> reads.parser(name, parser::parse, parser::parse, parser::parse,
-                parser::tryParse, parser::tryParse, parser::isValid, parser::isValid));
-        if (c.options() == null) {
-            reads.three("Iri", t -> Iri.parse(t, grammar), null, t -> Iri.tryParse(t, grammar), null,
-                    t -> Iri.isValid(t, grammar), null);
-        }
         IriFormat.Builder formats = IriFormat.builder().grammar(grammar);
         if (c.option("min_length") != null) {
             formats.minLength(bound(c.option("min_length")));
@@ -1464,19 +1132,19 @@ class HubVectorsTest {
             @Override
             public RuntimeException syntax(CharSequence text, int from, int to, IriSyntaxException.Reason reason,
                     int index) {
-                return new Answered(OWN_REFERENCE.syntax(text, from, to, reason, index));
+                return new Answered(new Refused(reason.name(), index));
             }
 
             @Override
             public RuntimeException length(CharSequence text, int from, int to,
                     IriConstraintException.Constraint constraint, int bound) {
-                return new Answered(OWN_REFERENCE.length(text, from, to, constraint, bound));
+                return new Answered(new Constrained(constraint.name()));
             }
 
             @Override
             public RuntimeException constraint(CharSequence text, int from, int to,
                     IriConstraintException.Constraint constraint, int schemeEnd) {
-                return new Answered(OWN_REFERENCE.constraint(text, from, to, constraint, schemeEnd));
+                return new Answered(new Constrained(constraint.name()));
             }
         }).build();
         IriValue<Object> seen = (text, from, to, schemeEnd, userinfoEnd, hostFrom, hostTo, kind, portAt, pathFrom,
@@ -1488,29 +1156,8 @@ class HubVectorsTest {
         reads.string("format", format::readString, format::readString, format::readString,
                 format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
         // The suite states no written text of a reference, which is its text: the format's write is held by its test.
-        return new Reader(reads, v -> referenceValue((Iri) v), null, v -> built.violation((Iri) v), null,
-                v -> format.violation((Iri) v));
+        return new Reader(reads, v -> referenceValue((Iri) v), null, null, v -> format.violation((Iri) v));
     }
-
-    private static final IriRefusal<Object> OWN_REFERENCE = new IriRefusal<>() {
-        @Override
-        public Object syntax(CharSequence text, int from, int to, IriSyntaxException.Reason reason, int index) {
-            return new Refused(reason.name(), index);
-        }
-
-        @Override
-        public Object length(CharSequence text, int from, int to, IriConstraintException.Constraint constraint,
-                int bound) {
-            return new Constrained(constraint.name());
-        }
-
-        @Override
-        public Object constraint(CharSequence text, int from, int to, IriConstraintException.Constraint constraint,
-                int schemeEnd) {
-            return new Constrained(constraint.name());
-        }
-    };
-
 
     private static Object referenceValue(Iri iri) {
         Map<String, Object> value = new LinkedHashMap<>();

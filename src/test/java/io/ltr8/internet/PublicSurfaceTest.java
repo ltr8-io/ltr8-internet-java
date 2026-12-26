@@ -26,34 +26,36 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * The public surface of the package's parsers and caller's functions is exactly the one the project settled,
- * so that nothing is added to it unnoticed; the values and exceptions are pinned by their type names.
+ * The public surface of the package's value types and caller's functions is exactly the one the project settled, so
+ * that nothing is added to it unnoticed; the values and exceptions are pinned by their type names, and the formats
+ * among them, whose members {@link FormatSurfaceTest} holds. Each type is read and written by its format alone: no
+ * parser, no refusal of a parser and no static read of a value type is public.
  */
 class PublicSurfaceTest {
-
-    /** Every parser's reads: through its bound functions, of a text, a range of one and octets, and the two verdicts. */
-    private static final Set<String> PARSE = Set.of("parse(CharSequence)", "parse(CharSequence,int,int)",
-            "parse(byte[],int,int)", "tryParse(CharSequence)", "tryParse(CharSequence,int,int)",
-            "isValid(CharSequence)", "isValid(CharSequence,int,int)");
 
     private static final List<String> READERS = List.of("InternetAddressReader", "CidrNetworkReader",
             "MacAddressReader", "HostNameReader", "HostReader", "IriReader", "MailboxReader", "HostPortReader");
 
+    /** The formats, each a public type with its builder and its two refusals, whose members FormatSurfaceTest holds. */
+    private static final List<String> FORMATS = List.of("MacAddressFormat", "Inet4AddressFormat", "Inet6AddressFormat",
+            "CidrInet4NetworkFormat", "CidrInet6NetworkFormat", "HostNameFormat", "HostFormat", "HostPortFormat",
+            "MailboxFormat", "IriFormat", "UriTemplateFormat");
+
     /**
-     * The builder binds the caller's functions, and nothing else takes them: no public method outside a builder
-     * declares a parameter of a value function or a refusal, and no reader type is left to bind them.
+     * A format takes the caller's functions, its read the value function and its builder the refusal, and nothing else
+     * takes them: no public method outside a format declares a parameter of a value function or a refusal, and no
+     * reader type is left to bind them.
      */
     @Test
-    void noReadTakesAFunctionAndNoReaderBindsThem() throws Exception {
+    void noReadOutsideAFormatTakesAFunctionAndNoReaderBindsThem() throws Exception {
         for (Class<?> type : exportedTypes()) {
             // A format's read takes its value function, by the owner's word: FormatSurfaceTest holds the formats.
             if (FormatSurfaceTest.isOfAFormat(type)) {
                 continue;
             }
-            if (type.getSimpleName().equals("Builder") || type.getSimpleName().endsWith("Value")
-                    || type.getSimpleName().endsWith("Refusal") || type.getEnclosingClass() != null
-                    && (type.getEnclosingClass().getSimpleName().endsWith("Refusal")
-                    || type.getEnclosingClass().getSimpleName().endsWith("Value"))) {
+            // HostValue is made of the three value functions of its members.
+            if (type.getSimpleName().endsWith("Value") || type.getEnclosingClass() != null
+                    && type.getEnclosingClass().getSimpleName().endsWith("Value")) {
                 continue;
             }
             for (Method method : type.getDeclaredMethods()) {
@@ -77,48 +79,36 @@ class PublicSurfaceTest {
     void theOnlyPublicTypesAreTheSettled() throws Exception {
         Set<String> exported = new TreeSet<>();
         for (Class<?> type : exportedTypes()) {
-            if (!FormatSurfaceTest.isOfAFormat(type)) {
-                exported.add(type.getName().substring(type.getPackageName().length() + 1));
-            }
+            exported.add(type.getName().substring(type.getPackageName().length() + 1));
         }
-        assertEquals(new TreeSet<>(List.of(
+        Set<String> settled = new TreeSet<>();
+        for (String format : FORMATS) {
+            settled.addAll(List.of(format, format + "$Builder", format + "$ReadRefusal", format + "$WriteRefusal"));
+        }
+        settled.addAll(List.of(
                 "CidrConstraintException", "CidrConstraintException$Constraint", "CidrInet4Network",
-                "CidrInet4NetworkRefusal", "CidrInet4NetworkRefusal$ConstraintFunction",
-                "CidrInet4NetworkRefusal$SyntaxFunction", "CidrInet4NetworkValue", "CidrInet6Network",
-                "CidrInet6NetworkRefusal", "CidrInet6NetworkRefusal$ConstraintFunction",
-                "CidrInet6NetworkRefusal$SyntaxFunction", "CidrInet6NetworkValue", "CidrNetwork", "CidrNetworkParser",
-                "CidrNetworkParser$Builder", "CidrSyntaxException", "CidrSyntaxException$Reason",
-                "Host", "Host$Address", "HostName", "HostNameConstraintException", "HostNameConstraintException$Constraint",
-                "HostNameParser", "HostNameParser$Builder", "HostNameRefusal", "HostNameRefusal$ConstraintFunction",
-                "HostNameValue", "HostParser", "HostParser$Builder", "HostRefusal", "HostSyntaxException",
-                "HostSyntaxException$Reason", "HostValue", "Idna", "Idna$Property", "Idna$Violation", "Idna$Violation$Rule",
-                "Inet4AddressRefusal", "Inet4AddressRefusal$ConstraintFunction", "Inet4AddressRefusal$SyntaxFunction",
-                "Inet4AddressValue", "Inet6AddressRefusal", "Inet6AddressRefusal$ConstraintFunction",
-                "Inet6AddressRefusal$SyntaxFunction", "Inet6AddressValue", "InternetAddress",
+                "CidrInet4NetworkValue", "CidrInet6Network", "CidrInet6NetworkValue", "CidrNetwork",
+                "CidrSyntaxException", "CidrSyntaxException$Reason", "Host", "Host$Address", "HostName",
+                "HostNameConstraintException", "HostNameConstraintException$Constraint", "HostNameValue",
+                "HostSyntaxException", "HostSyntaxException$Reason", "HostValue", "Idna", "Idna$Property",
+                "Idna$Violation", "Idna$Violation$Rule", "Inet4AddressValue", "Inet6AddressValue", "InternetAddress",
                 "InternetAddressConstraintException", "InternetAddressConstraintException$Constraint",
-                "InternetAddressParser", "InternetAddressParser$Builder", "InternetAddressSyntaxException",
-                "InternetAddressSyntaxException$Reason", "Iri", "Iri$Authority",
+                "InternetAddressSyntaxException", "InternetAddressSyntaxException$Reason", "Iri", "Iri$Authority",
                 "Iri$Grammar", "Iri$Host", "Iri$Host$Kind", "IriConstraintException", "IriConstraintException$Constraint",
-                "IriConversionException", "IriReferenceParser", "IriReferenceParser$Builder", "IriRefusal",
-                "IriRefusal$ConstraintFunction", "IriRefusal$LengthFunction", "IriRefusal$SyntaxFunction",
-                "IriSyntaxException", "IriSyntaxException$Reason", "IriValue", "JavaUriConversionException", "MacAddress",
-                "MacAddressParser", "MacAddressParser$Builder", "MacAddressRefusal", "MacAddressSyntaxException",
+                "IriConversionException", "IriSyntaxException", "IriSyntaxException$Reason", "IriValue",
+                "JavaUriConversionException", "MacAddress", "MacAddressSyntaxException",
                 "MacAddressSyntaxException$Reason", "MacAddressValue", "Mailbox", "MailboxConstraintException",
-                "MailboxConstraintException$Constraint", "MailboxParser", "MailboxParser$Builder", "MailboxRefusal",
-                "MailboxRefusal$LengthFunction",
-                "MailboxRefusal$SyntaxFunction", "MailboxSyntaxException", "MailboxSyntaxException$Reason", "MailboxValue",
-                "HostPort", "HostPortConstraintException", "HostPortConstraintException$Constraint", "HostPortParser",
-                "HostPortParser$Builder", "HostPortRefusal", "HostPortRefusal$ConstraintFunction",
-                "HostPortRefusal$SyntaxFunction", "HostPortSyntaxException", "HostPortSyntaxException$Reason",
-                "HostPortValue", "UriTemplate", "UriTemplate$Value", "UriTemplate$Value$Items", "UriTemplate$Value$Pairs",
-                "UriTemplate$Value$Text", "UriTemplateConstraintException", "UriTemplateConstraintException$Constraint",
-                "UriTemplateExpansionException", "UriTemplateExpansionException$Reason", "UriTemplateParser",
-                "UriTemplateParser$Builder", "UriTemplateRefusal", "UriTemplateRefusal$ConstraintFunction",
-                "UriTemplateRefusal$LengthFunction", "UriTemplateRefusal$SyntaxFunction", "UriTemplateSyntaxException",
+                "MailboxConstraintException$Constraint", "MailboxSyntaxException", "MailboxSyntaxException$Reason",
+                "MailboxValue", "HostPort", "HostPortConstraintException", "HostPortConstraintException$Constraint",
+                "HostPortSyntaxException", "HostPortSyntaxException$Reason", "HostPortValue", "UriTemplate",
+                "UriTemplate$Value", "UriTemplate$Value$Items", "UriTemplate$Value$Pairs", "UriTemplate$Value$Text",
+                "UriTemplateConstraintException", "UriTemplateConstraintException$Constraint",
+                "UriTemplateExpansionException", "UriTemplateExpansionException$Reason", "UriTemplateSyntaxException",
                 "UriTemplateSyntaxException$Reason", "UriTemplateValue", "InternetAddressParserException",
                 "CidrNetworkParserException", "HostParserException", "HostPortParserException",
-                "IriReferenceParserException", "MailboxParserException", "UriTemplateParserException")),
-                exported);
+                "IriReferenceParserException", "MailboxParserException", "UriTemplateParserException",
+                "MacAddressFormat$Width"));
+        assertEquals(settled, exported);
     }
 
     static List<Class<?>> exportedTypes() throws Exception {
@@ -177,18 +167,8 @@ class PublicSurfaceTest {
 
     @Test
     void theAddressesHaveExactlyTheSettledMembers() {
-        assertEquals(Set.of("inet4Address(int)", "inet6Address(long,long)", "ipv4Parser()", "ipv6Parser()",
-                "isIpv4(CharSequence)", "isIpv4(CharSequence,int,int)", "isIpv6(CharSequence)",
-                "isIpv6(CharSequence,int,int)", "parseIpv4(CharSequence)", "parseIpv4(CharSequence,int,int)",
-                "parseIpv6(CharSequence)", "parseIpv6(CharSequence,int,int)", "text(Inet4Address)", "text(Inet6Address)",
-                "tryParseIpv4(CharSequence)", "tryParseIpv4(CharSequence,int,int)", "tryParseIpv6(CharSequence)",
-                "tryParseIpv6(CharSequence,int,int)", "writeIpv4(int,StringBuilder)", "writeIpv4(int,byte[],int)",
-                "writeIpv6(long,long,byte[],int)"), publicMembers(InternetAddress.class));
-        assertEquals(union(PARSE, Set.of("excluding()", "field IPV4", "field IPV6", "violation(InetAddress)",
-                "within()")), publicMembers(InternetAddressParser.class));
-        assertEquals(Set.of("within(List)", "excluding(List)", "reading(Inet4AddressValue,Inet4AddressRefusal)",
-                "reading(Inet6AddressValue,Inet6AddressRefusal)", "build()"),
-                publicMembers(InternetAddressParser.Builder.class));
+        assertEquals(Set.of("inet4Address(int)", "inet6Address(long,long)", "text(Inet4Address)", "text(Inet6Address)"),
+                publicMembers(InternetAddress.class));
     }
 
     @Test
@@ -197,175 +177,77 @@ class PublicSurfaceTest {
                 "familyBits()", "field FAMILY_BITS", "halves()", "hashCode()", "hostBitsAreZero()",
                 "isWellFormed(CharSequence)", "isWellFormed(CharSequence,int,int)",
                 "new public io.ltr8.internet.CidrInet4Network(byte[],int)", "of(int,int)", "parse(CharSequence)",
-                "parse(CharSequence,int,int)", "parser()", "prefix()", "prefixLength()", "text()", "toString()",
+                "parse(CharSequence,int,int)", "prefix()", "prefixLength()", "text()", "toString()",
                 "tryParse(CharSequence)", "tryParse(CharSequence,int,int)", "writeText(int,int,StringBuilder)",
                 "writeText(int,int,byte[],int)"), publicMembers(CidrInet4Network.class));
         assertEquals(Set.of("contains(CidrNetwork)", "contains(Inet6Address)", "contains(byte[])", "equals(Object)",
                 "familyBits()", "field FAMILY_BITS", "halves()", "hashCode()", "hostBitsAreZero()",
                 "isWellFormed(CharSequence)", "isWellFormed(CharSequence,int,int)",
                 "new public io.ltr8.internet.CidrInet6Network(byte[],int)", "of(long,long,int)", "parse(CharSequence)",
-                "parse(CharSequence,int,int)", "parser()", "prefix()", "prefixLength()", "text()", "toString()",
+                "parse(CharSequence,int,int)", "prefix()", "prefixLength()", "text()", "toString()",
                 "tryParse(CharSequence)", "tryParse(CharSequence,int,int)", "writeText(long,long,int,byte[],int)"),
                 publicMembers(CidrInet6Network.class));
-        assertEquals(union(PARSE, Set.of("excluding()", "field IPV4", "field IPV6", "maxPrefix()", "minPrefix()",
-                "violation(CidrNetwork)", "within()")), publicMembers(CidrNetworkParser.class));
-        assertEquals(Set.of("minPrefix(int)", "maxPrefix(int)", "within(List)", "excluding(List)",
-                "reading(CidrInet4NetworkValue,CidrInet4NetworkRefusal)",
-                "reading(CidrInet6NetworkValue,CidrInet6NetworkRefusal)", "build()"),
-                publicMembers(CidrNetworkParser.Builder.class));
+    }
+
+    /** An EUI is read and written by its format alone: the class names the family, and holds nothing. */
+    @Test
+    void theEuisHaveNoMemberOutsideTheirFormat() {
+        assertEquals(Set.of(), publicMembers(MacAddress.class));
     }
 
     @Test
-    void theEuisHaveExactlyTheSettledMembers() {
-        assertEquals(Set.of("eui48Parser()", "eui64Parser()", "isEui48(CharSequence)", "isEui48(CharSequence,int,int)",
-                "isEui64(CharSequence)", "isEui64(CharSequence,int,int)", "parseEui48(CharSequence)",
-                "parseEui48(CharSequence,int,int)", "parseEui64(CharSequence)", "parseEui64(CharSequence,int,int)",
-                "tryParseEui48(CharSequence)", "tryParseEui48(CharSequence,int,int)", "tryParseEui64(CharSequence)",
-                "tryParseEui64(CharSequence,int,int)", "writeEui48(long,byte[],int)", "writeEui64(long,byte[],int)"),
-                publicMembers(MacAddress.class));
-        assertEquals(PARSE, publicMembers(MacAddressParser.class));
-        assertEquals(Set.of("reading(MacAddressValue,MacAddressRefusal)", "build()"),
-                publicMembers(MacAddressParser.Builder.class));
-    }
-
-    @Test
-    void theFunctionsAreAValueOfThePrimitivesAndARefusalOfTwoKinds() {
-        for (Class<?> type : List.of(Inet4AddressValue.class, Inet6AddressValue.class,
-                Inet4AddressRefusal.SyntaxFunction.class, Inet4AddressRefusal.ConstraintFunction.class,
-                Inet6AddressRefusal.SyntaxFunction.class, Inet6AddressRefusal.ConstraintFunction.class,
-                CidrInet4NetworkValue.class, CidrInet6NetworkValue.class, CidrInet4NetworkRefusal.SyntaxFunction.class,
-                CidrInet4NetworkRefusal.ConstraintFunction.class, CidrInet6NetworkRefusal.SyntaxFunction.class,
-                CidrInet6NetworkRefusal.ConstraintFunction.class, MacAddressValue.class, MacAddressRefusal.class)) {
+    void theFunctionsAreAValueOfThePrimitives() {
+        for (Class<?> type : List.of(Inet4AddressValue.class, Inet6AddressValue.class, CidrInet4NetworkValue.class,
+                CidrInet6NetworkValue.class, MacAddressValue.class)) {
             assertTrue(type.isAnnotationPresent(FunctionalInterface.class), type::toString);
-        }
-        for (Class<?> type : List.of(Inet4AddressRefusal.class, Inet6AddressRefusal.class,
-                CidrInet4NetworkRefusal.class, CidrInet6NetworkRefusal.class)) {
-            assertFalse(type.isAnnotationPresent(FunctionalInterface.class), type::toString);
         }
         assertEquals(Set.of("of(int)"), publicMembers(Inet4AddressValue.class));
         assertEquals(Set.of("of(long,long)"), publicMembers(Inet6AddressValue.class));
-        assertEquals(Set.of("constraint(CharSequence,int,int,Constraint,int)", "syntax(CharSequence,int,int,Reason,int)",
-                "of(SyntaxFunction,ConstraintFunction)", "throwing()"), publicMembers(Inet4AddressRefusal.class));
-        assertEquals(Set.of("constraint(CharSequence,int,int,Constraint,long,long)",
-                "syntax(CharSequence,int,int,Reason,int)", "of(SyntaxFunction,ConstraintFunction)", "throwing()"),
-                publicMembers(Inet6AddressRefusal.class));
         assertEquals(Set.of("of(int,int)"), publicMembers(CidrInet4NetworkValue.class));
         assertEquals(Set.of("of(long,long,int)"), publicMembers(CidrInet6NetworkValue.class));
-        assertEquals(Set.of("constraint(CharSequence,int,int,Constraint,int,int)",
-                "syntax(CharSequence,int,int,Reason,int)", "of(SyntaxFunction,ConstraintFunction)", "throwing()"),
-                publicMembers(CidrInet4NetworkRefusal.class));
-        assertEquals(Set.of("constraint(CharSequence,int,int,Constraint,long,long,int)",
-                "syntax(CharSequence,int,int,Reason,int)", "of(SyntaxFunction,ConstraintFunction)", "throwing()"),
-                publicMembers(CidrInet6NetworkRefusal.class));
         assertEquals(Set.of("of(long)"), publicMembers(MacAddressValue.class));
-        assertEquals(Set.of("syntax(CharSequence,int,int,int,Reason,int)", "throwing()"),
-                publicMembers(MacAddressRefusal.class));
     }
 
     @Test
     void theNamesHaveExactlyTheSettledMembers() {
-        Set<String> parse = Set.of("parse(CharSequence)", "parse(CharSequence,int,int)", "tryParse(CharSequence)",
-                "tryParse(CharSequence,int,int)", "isValid(CharSequence)", "isValid(CharSequence,int,int)");
-        assertEquals(union(parse, Set.of("parser()", "value()", "unicode()", "ascii()", "isIdn()", "text()",
-                "equals(Object)", "hashCode()", "toString()")), publicMembers(HostName.class));
-        assertEquals(union(PARSE, Set.of("field ANY", "violation(HostName)", "allowIdn()")),
-                publicMembers(HostNameParser.class));
-        assertEquals(Set.of("allowIdn(boolean)", "reading(HostNameValue,HostNameRefusal)", "build()"),
-                publicMembers(HostNameParser.Builder.class));
-        assertEquals(Set.of("text()", "parse(CharSequence)", "tryParse(CharSequence)", "isValid(CharSequence)",
-                "parser()"), publicMembers(Host.class));
-        assertEquals(PARSE, publicMembers(HostParser.class));
-        assertEquals(Set.of("reading(HostValue,HostRefusal)", "build()"), publicMembers(HostParser.Builder.class));
-        assertEquals(union(PARSE, Set.of("field URI_REFERENCE", "field IRI_REFERENCE", "violation(Iri)",
-                "grammar()", "schemes()", "allowRelative()", "allowFragment()", "minLength()", "maxLength()")),
-                publicMembers(IriReferenceParser.class));
-        assertEquals(union(parse, Set.of("parser()", "value()", "localPart()", "domain()", "toString()",
-                "equals(Object)", "hashCode()")), publicMembers(Mailbox.class));
-        assertEquals(union(PARSE, Set.of("field SMTP", "allowDotAtomDomain()", "allowInternationalized()",
-                "minLength()", "maxLength()")), publicMembers(MailboxParser.class));
+        assertEquals(Set.of("value()", "unicode()", "ascii()", "isIdn()", "text()", "equals(Object)", "hashCode()",
+                "toString()"), publicMembers(HostName.class));
+        assertEquals(Set.of("text()"), publicMembers(Host.class));
+        assertEquals(Set.of("value()", "localPart()", "domain()", "toString()", "equals(Object)", "hashCode()"),
+                publicMembers(Mailbox.class));
+        // A reference is read by its format: Iri's own statics make one of its parts or convert a java.net.URI.
+        for (String member : publicMembers(Iri.class)) {
+            assertFalse(member.startsWith("parse(") || member.startsWith("tryParse(") || member.startsWith("isValid(")
+                    || member.endsWith("Parser()"), member);
+        }
     }
 
     @Test
-    void theNamesFunctionsAreTheirComponentsAndARefusal() {
-        for (Class<?> type : List.of(HostNameValue.class, HostRefusal.class, HostNameRefusal.ConstraintFunction.class,
-                IriValue.class, IriRefusal.SyntaxFunction.class, IriRefusal.LengthFunction.class,
-                IriRefusal.ConstraintFunction.class, MailboxValue.class, MailboxRefusal.SyntaxFunction.class,
-                MailboxRefusal.LengthFunction.class)) {
+    void theNamesFunctionsAreTheirComponents() {
+        for (Class<?> type : List.of(HostNameValue.class, IriValue.class, MailboxValue.class, UriTemplateValue.class)) {
             assertTrue(type.isAnnotationPresent(FunctionalInterface.class), type::toString);
-        }
-        for (Class<?> type : List.of(HostNameRefusal.class, IriRefusal.class, MailboxRefusal.class)) {
-            assertFalse(type.isAnnotationPresent(FunctionalInterface.class), type::toString);
         }
         assertEquals(Set.of("of(CharSequence,int,int,boolean)"), publicMembers(HostNameValue.class));
         assertEquals(Set.of("name(CharSequence,int,int,boolean)", "ipv4(int)", "ipv6(long,long)",
                 "of(HostNameValue,Inet4AddressValue,Inet6AddressValue)"), publicMembers(HostValue.class));
-        assertEquals(Set.of("syntax(CharSequence,int,int,Reason,int)", "throwing()"),
-                publicMembers(HostRefusal.class));
-        assertEquals(Set.of("constraint(CharSequence,int,int,Constraint)", "of(HostRefusal,ConstraintFunction)",
-                "throwing()"), publicMembers(HostNameRefusal.class));
         assertEquals(Set.of("of(CharSequence,int,int,int,int,int,int,Kind,int,int,int,int)"),
                 publicMembers(IriValue.class));
-        assertEquals(Set.of("syntax(CharSequence,int,int,Reason,int)", "constraint(CharSequence,int,int,Constraint,int)",
-                "length(CharSequence,int,int,Constraint,int)", "of(SyntaxFunction,LengthFunction,ConstraintFunction)",
-                "throwing(Grammar)"), publicMembers(IriRefusal.class));
         assertEquals(Set.of("of(CharSequence,int,int,int)"), publicMembers(MailboxValue.class));
-        assertEquals(Set.of("syntax(CharSequence,int,int,Reason,int)", "length(CharSequence,int,int,Constraint,int)",
-                "of(SyntaxFunction,LengthFunction)", "throwing()"), publicMembers(MailboxRefusal.class));
-        assertTrue(UriTemplateValue.class.isAnnotationPresent(FunctionalInterface.class));
-        assertFalse(UriTemplateRefusal.class.isAnnotationPresent(FunctionalInterface.class));
         assertEquals(Set.of("of(CharSequence,int,int,int)"), publicMembers(UriTemplateValue.class));
-        assertEquals(Set.of("syntax(CharSequence,int,int,Reason,int)", "length(CharSequence,int,int,Constraint,int)",
-                "constraint(CharSequence,int,int,Constraint,int)", "of(SyntaxFunction,LengthFunction,ConstraintFunction)",
-                "throwing()"), publicMembers(UriTemplateRefusal.class));
     }
 
     @Test
     void theHostPortAndTheUriTemplateHaveExactlyTheSettledMembers() {
-        Set<String> parse = Set.of("parse(CharSequence)", "parse(CharSequence,int,int)", "tryParse(CharSequence)",
-                "tryParse(CharSequence,int,int)", "isValid(CharSequence)", "isValid(CharSequence,int,int)");
-        assertEquals(union(parse, Set.of("parser()", "value()", "of(Host)", "of(Host,int)", "host()", "port()",
-                "text()", "equals(Object)", "hashCode()", "toString()",
-                "new public io.ltr8.internet.HostPort(io.ltr8.internet.Host,java.util.OptionalInt)")),
+        assertEquals(Set.of("value()", "of(Host)", "of(Host,int)", "host()", "port()", "text()", "equals(Object)",
+                "hashCode()", "toString()",
+                "new public io.ltr8.internet.HostPort(io.ltr8.internet.Host,java.util.OptionalInt)"),
                 publicMembers(HostPort.class));
-        assertEquals(union(PARSE, Set.of("field ANY", "violation(HostPort)", "allowIdn()", "allowNoPort()",
-                "minPort()", "maxPort()")), publicMembers(HostPortParser.class));
-        assertEquals(Set.of("allowIdn(boolean)", "allowNoPort(boolean)", "minPort(int)", "maxPort(int)",
-                "reading(HostPortValue,HostPortRefusal)", "build()"), publicMembers(HostPortParser.Builder.class));
         assertEquals(Set.of("name(CharSequence,int,int,boolean,int)", "ipv4(int,int)", "ipv6(long,long,int)"),
                 publicMembers(HostPortValue.class));
-        assertFalse(HostPortRefusal.class.isAnnotationPresent(FunctionalInterface.class));
-        assertEquals(Set.of("syntax(CharSequence,int,int,Reason,int)", "constraint(CharSequence,int,int,Constraint)",
-                "of(SyntaxFunction,ConstraintFunction)", "throwing()"), publicMembers(HostPortRefusal.class));
-        assertEquals(union(parse, Set.of("parser()", "text()", "level()", "variables()", "expand(Function)",
-                "expand(Map)", "expand(Function,StringBuilder)", "expand(Function,IriReferenceParser)",
-                "expand(Map,IriReferenceParser)", "equals(Object)", "hashCode()", "toString()")),
-                publicMembers(UriTemplate.class));
+        assertEquals(Set.of("text()", "level()", "variables()", "expand(Function)", "expand(Map)",
+                "expand(Function,StringBuilder)", "expand(Function,IriFormat)", "expand(Map,IriFormat)",
+                "equals(Object)", "hashCode()", "toString()"), publicMembers(UriTemplate.class));
         assertEquals(Set.of("of(String)", "of(List)", "of(SequencedMap)"), publicMembers(UriTemplate.Value.class));
-        assertEquals(union(parse, Set.of("field ANY", "violation(UriTemplate)", "minLength()", "maxLength()",
-                "maxLevel()")), publicMembers(UriTemplateParser.class));
-        assertEquals(Set.of("minLength(int)", "maxLength(int)", "maxLevel(int)",
-                "reading(UriTemplateValue,UriTemplateRefusal)", "build()"),
-                publicMembers(UriTemplateParser.Builder.class));
-        assertEquals(Set.of("minLength(int)", "maxLength(int)", "schemes(Collection)", "allowRelative(boolean)",
-                "allowFragment(boolean)", "reading(IriValue,IriRefusal)", "build()"),
-                publicMembers(IriReferenceParser.Builder.class));
-        assertEquals(Set.of("minLength(int)", "maxLength(int)", "allowDotAtomDomain(boolean)",
-                "allowInternationalized(boolean)", "reading(MailboxValue,MailboxRefusal)", "build()"),
-                publicMembers(MailboxParser.Builder.class));
-        for (Class<?> type : List.of(HostPortParser.class, HostPortParser.Builder.class, UriTemplate.class,
-                UriTemplateParser.class, UriTemplateParser.Builder.class)) {
-            for (Constructor<?> constructor : type.getDeclaredConstructors()) {
-                assertFalse(Modifier.isPublic(constructor.getModifiers()) || Modifier.isProtected(
-                        constructor.getModifiers()), constructor::toString);
-            }
-            assertTrue(Modifier.isFinal(type.getModifiers()), type::toString);
-        }
-    }
-
-    private static Set<String> union(Set<String> a, Set<String> b) {
-        Set<String> all = new TreeSet<>(a);
-        all.addAll(b);
-        return all;
     }
 
     /** Each family's base permits exactly the kinds its reads throw, and has no member nor constructor of its own. */
@@ -415,12 +297,8 @@ class PublicSurfaceTest {
 
     @Test
     void nothingIsMadeOutsideThePackage() {
-        for (Class<?> type : List.of(InternetAddress.class, InternetAddressParser.class,
-                InternetAddressParser.Builder.class, CidrNetworkParser.class, CidrNetworkParser.Builder.class,
-                MacAddress.class, MacAddressParser.class, MacAddressParser.Builder.class, HostName.class,
-                HostNameParser.class, HostNameParser.Builder.class, HostParser.class, HostParser.Builder.class,
-                IriReferenceParser.class, IriReferenceParser.Builder.class, Mailbox.class, MailboxParser.class,
-                MailboxParser.Builder.class)) {
+        for (Class<?> type : List.of(InternetAddress.class, MacAddress.class, HostName.class, Mailbox.class,
+                UriTemplate.class)) {
             for (Constructor<?> constructor : type.getDeclaredConstructors()) {
                 assertFalse(Modifier.isPublic(constructor.getModifiers()) || Modifier.isProtected(
                         constructor.getModifiers()), constructor::toString);

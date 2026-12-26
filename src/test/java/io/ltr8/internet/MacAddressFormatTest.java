@@ -16,18 +16,32 @@ import java.util.SplittableRandom;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@link MacAddressFormat}: what it writes reads back to the same address, it reads as the parser reads and refuses
- * with the parser's reason and index, and its quiet reads call no refusal.
+ * {@link MacAddressFormat}: what it writes reads back to the same address, each form of a read answers and refuses
+ * with the same reason and index, and its quiet reads call no refusal.
  */
 class MacAddressFormatTest {
 
     private static final MacAddressFormat EUI64 = MacAddressFormat.builder().width(Width.EUI_64).build();
 
-    /** Texts of both widths, admitted and refused, ASCII and not, to hold each read to the parser's. */
-    private static final List<String> TEXTS = List.of("00-00-5E-00-53-01", "00:00:5e:00:53:01", "aa-BB-cc-DD-ee-FF",
-            "00-00-5E-00-53", "00-00-5E-00-53-01-", "00-00-5E:00-53-01", "00:00:5E:00:53:0G", "00 00 5E 00 53 01",
-            "", "0", "00-00-5E-00-53-01-02-03", "00:00:5E:00:53:01:02:03", "00-00-5E-00-53-01-02", "\u00E9\u00E9-00",
-            "\uFF10\uFF10-00-5E-00-53-01", "00-00-5E-00-53-0\uD83D\uDE00", "FF-FF-FF-FF-FF-FF-FF-FF");
+    /** Texts of both widths, admitted and refused, ASCII and not, and what an EUI-48 and an EUI-64 format read. */
+    private static final String[][] READS = {
+        {"00-00-5E-00-53-01", "00005e005301", "refused LENGTH at 17"},
+        {"00:00:5e:00:53:01", "00005e005301", "refused LENGTH at 17"},
+        {"aa-BB-cc-DD-ee-FF", "aabbccddeeff", "refused LENGTH at 17"},
+        {"00-00-5E-00-53", "refused LENGTH at 14", "refused LENGTH at 14"},
+        {"00-00-5E-00-53-01-", "refused LENGTH at 17", "refused LENGTH at 18"},
+        {"00-00-5E:00-53-01", "refused SEPARATOR at 8", "refused SEPARATOR at 8"},
+        {"00:00:5E:00:53:0G", "refused DIGIT at 16", "refused DIGIT at 16"},
+        {"00 00 5E 00 53 01", "refused SEPARATOR at 2", "refused SEPARATOR at 2"},
+        {"", "refused LENGTH at 0", "refused LENGTH at 0"},
+        {"0", "refused LENGTH at 1", "refused LENGTH at 1"},
+        {"00-00-5E-00-53-01-02-03", "refused LENGTH at 17", "00005e0053010203"},
+        {"00:00:5E:00:53:01:02:03", "refused LENGTH at 17", "00005e0053010203"},
+        {"00-00-5E-00-53-01-02", "refused LENGTH at 17", "refused LENGTH at 20"},
+        {"\u00E9\u00E9-00", "refused DIGIT at 0", "refused DIGIT at 0"},
+        {"\uFF10\uFF10-00-5E-00-53-01", "refused DIGIT at 0", "refused DIGIT at 0"},
+        {"00-00-5E-00-53-0\uD83D\uDE00", "refused DIGIT at 16", "refused DIGIT at 16"},
+        {"FF-FF-FF-FF-FF-FF-FF-FF", "refused LENGTH at 17", "ffffffffffffffff"}};
 
     @Test
     void aWriteReadsBackToTheSameAddress() {
@@ -48,11 +62,6 @@ class MacAddressFormatTest {
                 byte[] destination = new byte[30];
                 int end = format.write(destination, 3, address);
                 assertEquals(text, new String(destination, 3, end - 3, StandardCharsets.US_ASCII));
-                byte[] parser = new byte[23];
-                int parserEnd = format.width() == Width.EUI_48 ? MacAddress.writeEui48(address, parser, 0)
-                        : MacAddress.writeEui64(address, parser, 0);
-                assertEquals(new String(parser, 0, parserEnd, StandardCharsets.US_ASCII), text,
-                        "the format writes what the static writer writes");
             }
         }
     }
@@ -66,38 +75,36 @@ class MacAddressFormatTest {
     }
 
     @Test
-    void eachReadAnswersAndRefusesAsTheParserDoes() {
-        for (String text : TEXTS) {
+    void eachReadAnswersAndRefusesWithItsReasonAndIndex() {
+        for (String[] row : READS) {
             for (MacAddressFormat format : List.of(MacAddressFormat.STANDARD, EUI64)) {
-                MacAddressParser<byte[]> parser = (format.width() == Width.EUI_48 ? MacAddress.eui48Parser()
-                        : MacAddress.eui64Parser()).build();
-                String parsed = outcome(() -> parser.parse(text));
-                assertEquals(parsed, outcome(() -> format.readBytes(text)), text);
+                String text = row[0];
+                String expected = row[format == EUI64 ? 2 : 1];
+                boolean admitted = !expected.startsWith("refused");
+                assertEquals(expected, outcome(() -> format.readBytes(text), 0), text);
                 String buffer = "ab" + text + "c";
-                assertEquals(outcome(() -> parser.parse(buffer, 2, text.length() + 2)),
-                        outcome(() -> format.readBytes(buffer, 2, text.length() + 2)), text);
+                assertEquals(expected, outcome(() -> format.readBytes(buffer, 2, text.length() + 2), 2), text);
                 byte[] octets = text.getBytes(StandardCharsets.UTF_8);
-                assertEquals(outcome(() -> parser.parse(octets, 0, octets.length)),
-                        outcome(() -> format.readBytes(octets, 0, octets.length)), text);
-                assertEquals(parser.isValid(text), format.isValid(text), text);
-                assertEquals(parser.isValid(text), format.isValid(octets, 0, octets.length), text);
-                assertEquals(parser.tryParse(text).isPresent(), format.tryReadBytes(text).isPresent(), text);
-                assertEquals(parser.tryParse(text).isPresent(), format.tryReadLong(text).isPresent(), text);
-                assertEquals(parser.isValid(text) ? Optional.of(text) : Optional.empty(), format.tryReadString(text));
-                if (parser.isValid(text)) {
+                assertEquals(expected, outcome(() -> format.readBytes(octets, 0, octets.length), 0), text);
+                assertEquals(admitted, format.isValid(text), text);
+                assertEquals(admitted, format.isValid(octets, 0, octets.length), text);
+                assertEquals(admitted, format.tryReadBytes(text).isPresent(), text);
+                assertEquals(admitted, format.tryReadLong(text).isPresent(), text);
+                assertEquals(admitted ? Optional.of(text) : Optional.empty(), format.tryReadString(text));
+                if (admitted) {
                     assertSame(text, format.readString(text), "a whole String is answered itself");
                     assertEquals(text, format.readString(octets, 0, octets.length));
                 }
-                assertEquals(parsed, outcome(() -> {
+                assertEquals(expected, outcome(() -> {
                     format.readString(text);
-                    return parser.parse(text);
-                }), text);
-                assertEquals(parsed, outcome(() -> {
+                    return format.readBytes(text);
+                }, 0), text);
+                assertEquals(expected, outcome(() -> {
                     StringBuilder sink = new StringBuilder();
                     format.write(sink, text);
                     assertEquals(text, sink.toString());
-                    return parser.parse(text);
-                }), text);
+                    return format.readBytes(text);
+                }, 0), text);
             }
         }
     }
@@ -179,13 +186,13 @@ class MacAddressFormatTest {
         assertThrows(NullPointerException.class, () -> MacAddressFormat.STANDARD.write(null, 0L));
     }
 
-    /** What a read answered, as text: the octets in hexadecimal, or the refusal's type, reason and index. */
-    static String outcome(java.util.function.Supplier<Object> read) {
+    /** What a read answered, as text: the octets in hexadecimal, or the refusal's reason and index from {@code from}. */
+    static String outcome(java.util.function.Supplier<Object> read, int from) {
         try {
             Object answer = read.get();
             return answer instanceof byte[] octets ? java.util.HexFormat.of().formatHex(octets) : String.valueOf(answer);
         } catch (MacAddressSyntaxException e) {
-            return "refused " + e.reason() + " at " + e.index() + ": " + e.getMessage();
+            return "refused " + e.reason() + " at " + (e.index() - from);
         }
     }
 }

@@ -69,7 +69,7 @@ public final class InternetAddressSyntaxException extends InternetAddressParserE
      * text's end where it ends early. In an IPv6 address's dotted quad, a refusal of its first {@code dec-octet} is
      * at the {@code .} after it, which is where the group is first seen to be one.
      *
-     * <p>The text is the range read, and the index counts from the start of the sequence given, so a ranged parse's
+     * <p>The text is the range read, and the index counts from the start of the sequence given, so a ranged read's
      * index is into the caller's own buffer and the text's end is the range's. Every character of the text before
      * the index is ASCII, so its offset into the text is the same counted in UTF-16 units, code points or UTF-8
      * octets.

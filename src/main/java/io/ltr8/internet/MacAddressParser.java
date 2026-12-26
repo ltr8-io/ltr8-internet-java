@@ -20,7 +20,7 @@ import java.util.Optional;
  *
  * @param <T> the value a parse returns
  */
-public final class MacAddressParser<T> {
+final class MacAddressParser<T> {
 
     private final int octets;
     private final MacAddressValue<T> value;

@@ -19,10 +19,10 @@ import java.util.Optional;
  *
  * @param <T> the value a parse returns
  */
-public final class HostParser<T> {
+final class HostParser<T> {
 
     /** The parser of {@link Host}'s own reads. */
-    static final HostParser<Host> ANY = Host.parser().build();
+    static final HostParser<Host> ANY = host().build();
 
     private final HostValue<T> value;
     private final HostRefusal<T> refusal;
@@ -104,6 +104,11 @@ public final class HostParser<T> {
     /** {@link #isValid(CharSequence)} of the text {@code text} holds over {@code [from, to)}. */
     public boolean isValid(CharSequence text, int from, int to) {
         return HostGrammar.read(text, from, to, HostValues.ADMITTED, Answer.REFUSED);
+    }
+
+    /** A builder of a parser of hosts that makes a {@code Host} and throws a refusal. */
+    static Builder<Host> host() {
+        return new Builder<>(HostValues.HOST, HostRefusal.throwing());
     }
 
     /**

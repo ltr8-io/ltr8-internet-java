@@ -12,37 +12,38 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class HostTest {
 
     private static String refused(String text) {
-        return assertThrows(HostSyntaxException.class, () -> Host.parse(text)).getMessage();
+        return assertThrows(HostSyntaxException.class, () -> HostFormat.STANDARD.readHost(text)).getMessage();
     }
 
     @Test
     void theThreeMembers() {
-        assertInstanceOf(HostName.class, Host.parse("localhost"));
-        assertEquals("127.0.0.1", Host.parse("127.0.0.1").text());
-        assertEquals("::1", Host.parse("::1").text());
+        assertInstanceOf(HostName.class, HostFormat.STANDARD.readHost("localhost"));
+        assertEquals("127.0.0.1", HostFormat.STANDARD.readHost("127.0.0.1").text());
+        assertEquals("::1", HostFormat.STANDARD.readHost("::1").text());
     }
 
     @Test
     void anIpv6AddressComparesByItsOctets() {
-        assertEquals(Host.parse("::1"), Host.parse("0:0:0:0:0:0:0:1"));
-        assertEquals("::1", Host.parse("0:0:0:0:0:0:0:1").text());
+        assertEquals(HostFormat.STANDARD.readHost("::1"), HostFormat.STANDARD.readHost("0:0:0:0:0:0:0:1"));
+        assertEquals("::1", HostFormat.STANDARD.readHost("0:0:0:0:0:0:0:1").text());
     }
 
     @Test
     void bracketsAreASecondSpellingWrittenBackBare() {
-        assertEquals(Host.parse("::1"), Host.parse("[::1]"));
-        assertEquals("::1", Host.parse("[::1]").text());
+        assertEquals(HostFormat.STANDARD.readHost("::1"), HostFormat.STANDARD.readHost("[::1]"));
+        assertEquals("::1", HostFormat.STANDARD.readHost("[::1]").text());
     }
 
     @Test
     void theFamiliesNeverMeet() {
-        assertNotEquals(Host.parse("127.0.0.1"), Host.parse("::ffff:127.0.0.1"));
-        assertNotEquals(Host.parse("localhost"), Host.parse("127.0.0.1"));
+        assertNotEquals(HostFormat.STANDARD.readHost("127.0.0.1"), HostFormat.STANDARD.readHost("::ffff:127.0.0.1"));
+        assertNotEquals(HostFormat.STANDARD.readHost("localhost"), HostFormat.STANDARD.readHost("127.0.0.1"));
     }
 
     @Test
     void aNameComparesByName() {
-        assertEquals(Host.parse("xn--bcher-kva.example"), Host.parse("b\u00FCcher.example"));
+        assertEquals(HostFormat.STANDARD.readHost("xn--bcher-kva.example"),
+                HostFormat.STANDARD.readHost("b\u00FCcher.example"));
     }
 
     @Test

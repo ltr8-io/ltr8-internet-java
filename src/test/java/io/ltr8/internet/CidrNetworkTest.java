@@ -18,6 +18,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 /** A CIDR network's text, read to a value of its family, and the value's containment. */
 class CidrNetworkTest {
 
+    private static final Inet4AddressFormat IPV4 = Inet4AddressFormat.STANDARD;
+    private static final Inet6AddressFormat IPV6 = Inet6AddressFormat.STANDARD;
+
     @Test
     void aNetworkIsAValueWithContainment() {
         CidrInet4Network ten = CidrInet4Network.parse("10.0.0.0/8");
@@ -33,12 +36,12 @@ class CidrNetworkTest {
     @Test
     void aNetworkContainsAnAddressOfItsFamily() {
         CidrInet4Network ten = CidrInet4Network.parse("10.0.0.0/8");
-        assertTrue(ten.contains(InternetAddress.parseIpv4("10.255.0.1")));
-        assertFalse(ten.contains(InternetAddress.parseIpv4("11.0.0.1")));
+        assertTrue(ten.contains(IPV4.readInet4Address("10.255.0.1")));
+        assertFalse(ten.contains(IPV4.readInet4Address("11.0.0.1")));
         CidrInet6Network documentation = CidrInet6Network.parse("2001:db8::/32");
-        assertTrue(documentation.contains(InternetAddress.parseIpv6("2001:db8:ffff::1")));
-        assertFalse(documentation.contains(InternetAddress.parseIpv6("2001:db9::1")));
-        assertTrue(CidrInet6Network.parse("::ffff:0:0/96").contains(InternetAddress.parseIpv6("::ffff:192.0.2.1")));
+        assertTrue(documentation.contains(IPV6.readInet6Address("2001:db8:ffff::1")));
+        assertFalse(documentation.contains(IPV6.readInet6Address("2001:db9::1")));
+        assertTrue(CidrInet6Network.parse("::ffff:0:0/96").contains(IPV6.readInet6Address("::ffff:192.0.2.1")));
     }
 
     /** Host bits are the value's question, not the text's. */
@@ -84,7 +87,7 @@ class CidrNetworkTest {
         assertEquals(index, thrown.index(), text);
         assertTrue(CidrInet4Network.tryParse(text).isEmpty());
         assertFalse(CidrInet4Network.isWellFormed(text));
-        assertTrue(CidrInet4Network.parser().build().tryParse(text).isEmpty());
+        assertTrue(CidrInet4NetworkFormat.STANDARD.tryReadCidrInet4Network(text).isEmpty());
     }
 
     @ParameterizedTest

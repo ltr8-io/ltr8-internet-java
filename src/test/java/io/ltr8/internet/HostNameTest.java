@@ -17,22 +17,22 @@ class HostNameTest {
     private static final String BUCHER = "b\u00FCcher.example";
 
     private static String refused(String text) {
-        return assertThrows(HostSyntaxException.class, () -> HostName.parse(text)).getMessage();
+        return assertThrows(HostSyntaxException.class, () -> HostNameFormat.STANDARD.readHostName(text)).getMessage();
     }
 
     @Test
     void anLdhNameIsItselfLowercased() {
-        HostName name = HostName.parse("Api.Example.COM");
+        HostName name = HostNameFormat.STANDARD.readHostName("Api.Example.COM");
         assertEquals("api.example.com", name.unicode());
         assertEquals("api.example.com", name.ascii());
         assertFalse(name.isIdn());
-        assertEquals(HostName.parse("api.example.com"), name);
+        assertEquals(HostNameFormat.STANDARD.readHostName("api.example.com"), name);
     }
 
     @Test
     void aULabelAndItsALabelAreOneName() {
-        HostName unicode = HostName.parse(BUCHER);
-        HostName ascii = HostName.parse("xn--bcher-kva.example");
+        HostName unicode = HostNameFormat.STANDARD.readHostName(BUCHER);
+        HostName ascii = HostNameFormat.STANDARD.readHostName("xn--bcher-kva.example");
         assertEquals(unicode, ascii);
         assertEquals(unicode.hashCode(), ascii.hashCode());
         assertEquals(BUCHER, ascii.unicode());
@@ -43,20 +43,21 @@ class HostNameTest {
 
     @Test
     void anALabelFoldsAsciiCase() {
-        assertEquals(BUCHER, HostName.parse("XN--BCHER-KVA.Example").unicode());
+        assertEquals(BUCHER, HostNameFormat.STANDARD.readHostName("XN--BCHER-KVA.Example").unicode());
     }
 
     /** {@code ตัวอย่าง.ไทย}, IANA's Thai test name. */
     @Test
     void aThaiName() {
-        HostName thai = HostName.parse("\u0E15\u0E31\u0E27\u0E2D\u0E22\u0E48\u0E32\u0E07.\u0E44\u0E17\u0E22");
+        HostName thai = HostNameFormat.STANDARD.readHostName(
+                "\u0E15\u0E31\u0E27\u0E2D\u0E22\u0E48\u0E32\u0E07.\u0E44\u0E17\u0E22");
         assertTrue(thai.ascii().startsWith("xn--"));
-        assertEquals(thai, HostName.parse(thai.ascii()));
+        assertEquals(thai, HostNameFormat.STANDARD.readHostName(thai.ascii()));
     }
 
     @Test
     void anArabicNameMeetsTheBidiRule() {
-        assertTrue(HostName.parse("\u0645\u062B\u0627\u0644.example").isIdn());
+        assertTrue(HostNameFormat.STANDARD.readHostName("\u0645\u062B\u0627\u0644.example").isIdn());
         assertTrue(refused("1abc.\u0645\u062B\u0627\u0644").contains("Bidi rule"));
     }
 
@@ -90,12 +91,14 @@ class HostNameTest {
 
     /** {@code octetIndex} is -1 for a text holding a lone surrogate, which no octets encode. */
     private static void refusedAt(String text, HostSyntaxException.Reason reason, int index, int octetIndex) {
-        HostNameRefusal<Object> refusal = SyntaxRefusals.hostName((read, from, to, why, at) -> List.of(why, at));
-        HostNameParser<Object> parser = HostName.parser().reading((read, from, to, idn) -> "read", refusal).build();
-        assertEquals(List.of(reason, index), parser.parse(text));
+        HostSyntaxException thrown = assertThrows(HostSyntaxException.class,
+                () -> HostNameFormat.STANDARD.readHostName(text));
+        assertEquals(List.of(reason, index), List.of(thrown.reason(), thrown.index()));
         if (octetIndex >= 0) {
             byte[] octets = text.getBytes(StandardCharsets.UTF_8);
-            assertEquals(List.of(reason, octetIndex), parser.parse(octets, 0, octets.length));
+            HostSyntaxException ofOctets = assertThrows(HostSyntaxException.class,
+                    () -> HostNameFormat.STANDARD.readHostName(octets, 0, octets.length));
+            assertEquals(List.of(reason, octetIndex), List.of(ofOctets.reason(), ofOctets.index()));
         }
     }
 
@@ -129,9 +132,9 @@ class HostNameTest {
     @Test
     void lengthsAreCountedInTheALabelForm() {
         assertTrue(refused("a".repeat(64) + ".example").contains("at most 63"));
-        HostName.parse("a".repeat(63) + ".example");
+        HostNameFormat.STANDARD.readHostName("a".repeat(63) + ".example");
         String long1 = ("a".repeat(63) + ".").repeat(3) + "a".repeat(61);
-        assertEquals(253, HostName.parse(long1).ascii().length());
+        assertEquals(253, HostNameFormat.STANDARD.readHostName(long1).ascii().length());
         assertTrue(refused(long1 + "a").contains("at most 253"));
     }
 
@@ -144,14 +147,15 @@ class HostNameTest {
 
     @Test
     void contextualCharactersFollowTheirRules() {
-        HostName.parse("\u0915\u094D\u200D\u0937.example");
+        HostNameFormat.STANDARD.readHostName("\u0915\u094D\u200D\u0937.example");
         assertTrue(refused("a\u200Db.example").contains("contextual rule"));
     }
 
     @Test
     void aDigitMayLeadAnyLabelButTheLast() {
-        assertEquals("3com.example", HostName.parse("3com.example").unicode());
-        assertEquals("localhost", HostName.parse("localhost").unicode());
-        assertNotEquals(HostName.parse("a.example"), HostName.parse("b.example"));
+        assertEquals("3com.example", HostNameFormat.STANDARD.readHostName("3com.example").unicode());
+        assertEquals("localhost", HostNameFormat.STANDARD.readHostName("localhost").unicode());
+        assertNotEquals(HostNameFormat.STANDARD.readHostName("a.example"),
+                HostNameFormat.STANDARD.readHostName("b.example"));
     }
 }

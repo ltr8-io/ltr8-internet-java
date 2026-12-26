@@ -130,11 +130,11 @@ public final class HostSyntaxException extends HostParserException {
     private final Idna.Violation idnaViolation;
 
     /**
-     * What is wrong with {@code text} over {@code [from, to)}, which a parse refused with {@code reason} at
+     * What is wrong with {@code text} over {@code [from, to)}, which a read refused with {@code reason} at
      * {@code index}, as {@link #detail()} words it: for a refusal function, which is handed the reason and the index
-     * alone. A sequence a parse of octets handed it is read as those octets.
+     * alone. A sequence a read of octets handed it is read as those octets.
      *
-     * @throws IllegalArgumentException if a host or host name parse does not refuse the text so
+     * @throws IllegalArgumentException if a host or host name read does not refuse the text so
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if {@code text} or {@code reason} is null
      */
@@ -142,7 +142,7 @@ public final class HostSyntaxException extends HostParserException {
         return judgement(Octets.source(text), from, to, reason, index).detail();
     }
 
-    /** The exception a parse throws for the refusal of {@code text} over {@code [from, to)}. */
+    /** The exception a read throws for the refusal of {@code text} over {@code [from, to)}. */
     static HostSyntaxException of(CharSequence text, int from, int to, Reason reason, int index) {
         HostJudgement judgement = judgement(Octets.source(text), from, to, reason, index);
         return new HostSyntaxException(reason, index, judgement.detail(), judgement.idnaViolation());

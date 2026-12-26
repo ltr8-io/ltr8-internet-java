@@ -12,7 +12,7 @@ import java.util.Objects;
  *
  * @param <T> the value the parse returns
  */
-public interface CidrInet6NetworkRefusal<T> {
+interface CidrInet6NetworkRefusal<T> {
 
     /**
      * Answers text over {@code [from, to)} of {@code text} that is not an IPv6 network.

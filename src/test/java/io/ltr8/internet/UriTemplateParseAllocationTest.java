@@ -21,18 +21,15 @@ class UriTemplateParseAllocationTest {
 
     private static final String TEXT = "https://example.com/users{/id}{?fields,page}";
     private static final String REFUSED = "https://example.com/users{/id}{?fields,page:0}";
-    private static final UriTemplate TEMPLATE = UriTemplate.parse(TEXT);
-    private static final UriTemplate COMPOSITE = UriTemplate.parse("/search{?tags}{&filter*}");
+    private static final UriTemplateFormat FORMAT = UriTemplateFormat.STANDARD;
+    private static final UriTemplate TEMPLATE = FORMAT.readUriTemplate(TEXT);
+    private static final UriTemplate COMPOSITE = FORMAT.readUriTemplate("/search{?tags}{&filter*}");
     private static final Map<String, Value> VALUES = Map.of("id", Value.of("ada"), "fields", Value.of("name,email"),
             "page", Value.of("2"));
     private static final Function<String, Value> LOOKUP = VALUES::get;
     private static final Function<String, Value> COMPOSITE_LOOKUP = composite()::get;
     private static final StringBuilder ROOM = new StringBuilder(256);
-    private static final UriTemplateParser<Boolean> VALID = UriTemplate.parser().reading(
-            (text, from, to, level) -> Boolean.TRUE, UriTemplateRefusal.of(
-                    (text, from, to, reason, index) -> AllocationProbe.refused(reason, index),
-                    (text, from, to, constraint, bound) -> AllocationProbe.refused(constraint, bound),
-                    (text, from, to, constraint, level) -> AllocationProbe.refused(constraint, level))).build();
+    private static final UriTemplateValue<Boolean> VALID = (text, from, to, level) -> Boolean.TRUE;
 
     private static Map<String, Value> composite() {
         LinkedHashMap<String, String> filter = new LinkedHashMap<>();
@@ -55,14 +52,15 @@ class UriTemplateParseAllocationTest {
     @Test
     void uriTemplate() {
         AllocationProbe.Ledger ledger = new AllocationProbe.Ledger("UriTemplate");
-        ledger.atMost("UriTemplate.parse \"" + TEXT + "\"", () -> sink = UriTemplate.parse(TEXT), 1672);
-        ledger.none("UriTemplate.isValid", () -> sink = UriTemplate.isValid(TEXT));
-        ledger.none("UriTemplate.isValid refused", () -> sink = UriTemplate.isValid(REFUSED));
-        ledger.none("UriTemplate.tryParse refused", () -> sink = UriTemplate.tryParse(REFUSED));
-        ledger.throwsAtMost("UriTemplate.parse refused \"" + REFUSED + "\"", UriTemplateSyntaxException.class,
-                () -> sink = UriTemplate.parse(REFUSED), 2936);
-        ledger.none("a validating Boolean parser, .parse", () -> sink = VALID.parse(TEXT));
-        ledger.none("the same, refused", () -> sink = VALID.parse(REFUSED));
+        ledger.atMost("UriTemplateFormat.STANDARD.readUriTemplate \"" + TEXT + "\"",
+                () -> sink = FORMAT.readUriTemplate(TEXT), 1672);
+        ledger.none("isValid", () -> sink = FORMAT.isValid(TEXT));
+        ledger.none("isValid refused", () -> sink = FORMAT.isValid(REFUSED));
+        ledger.none("tryReadUriTemplate refused", () -> sink = FORMAT.tryReadUriTemplate(REFUSED));
+        ledger.throwsAtMost("readUriTemplate refused \"" + REFUSED + "\"", UriTemplateSyntaxException.class,
+                () -> sink = FORMAT.readUriTemplate(REFUSED), 2936);
+        ledger.none("readValue of a Boolean value function", () -> sink = FORMAT.readValue(TEXT, VALID));
+        ledger.none("the same by tryReadValue, refused", () -> sink = FORMAT.tryReadValue(REFUSED, VALID));
         ledger.none("expand(variables, builder) of strings, into a builder with room", () -> {
             ROOM.setLength(0);
             TEMPLATE.expand(LOOKUP, ROOM);

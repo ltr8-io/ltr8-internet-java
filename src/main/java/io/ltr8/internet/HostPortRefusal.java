@@ -18,7 +18,7 @@ import java.util.Objects;
  *
  * @param <T> the value the parse returns
  */
-public interface HostPortRefusal<T> {
+interface HostPortRefusal<T> {
 
     /**
      * Answers text over {@code [from, to)} of {@code text} that is not a host and port.

@@ -15,8 +15,8 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@link MailboxFormat}: what it writes reads back to the same mailbox, it reads as the parser of the same options
- * does, and a mailbox its read refuses is not written.
+ * {@link MailboxFormat}: what it writes reads back to the same mailbox, each form of its read answers as the read of
+ * the whole text does, and a mailbox its read refuses is not written.
  */
 class MailboxFormatTest {
 
@@ -56,17 +56,34 @@ class MailboxFormatTest {
     }
 
     @Test
-    void eachReadAnswersAndRefusesAsTheParserOfTheSameOptionsDoes() {
-        MailboxParser<Mailbox> wide = Mailbox.parser().allowDotAtomDomain(true).allowInternationalized(true)
-                .minLength(4).maxLength(40).build();
+    void eachReadFormAnswersAndRefusesAsTheReadOfTheWholeText() {
         for (String text : TEXTS) {
             for (MailboxFormat format : List.of(MailboxFormat.STANDARD, WIDE)) {
-                MailboxParser<Mailbox> parser = format == WIDE ? wide : MailboxParser.SMTP;
-                InternetAddressFormatTest.same(text, parser::parse, parser::parse, parser::parse, parser::isValid,
-                        format::readMailbox, format::readMailbox, format::readMailbox, format::isValid,
-                        format::readString, (sink, t) -> format.write(sink, t));
-                assertEquals(outcome(() -> parser.parse(text)), outcome(() -> format.readMailbox(text)));
-                assertEquals(parser.tryParse(text), format.tryReadMailbox(text), text);
+                String expected = outcome(() -> format.readMailbox(text));
+                boolean admitted = expected.startsWith("value");
+                assertEquals(expected, outcome(() -> format.readMailbox(new StringBuilder(text))), text);
+                String buffer = "<<" + text + ">";
+                assertEquals(outcome(() -> format.readMailbox(text), 0),
+                        outcome(() -> format.readMailbox(buffer, 2, buffer.length() - 1), 2), text);
+                byte[] octets = buffer.getBytes(StandardCharsets.UTF_8);
+                assertEquals(kind(expected), kind(outcome(() -> format.readMailbox(octets, 2, octets.length - 1))),
+                        text);
+                assertEquals(admitted, format.isValid(text), text);
+                assertEquals(admitted, format.isValid(buffer, 2, buffer.length() - 1), text);
+                assertEquals(admitted, format.isValid(octets, 2, octets.length - 1), text);
+                assertEquals(admitted ? Optional.of(format.readMailbox(text)) : Optional.empty(),
+                        format.tryReadMailbox(text), text);
+                assertEquals(admitted ? "value " + text : expected, outcome(() -> {
+                    String string = format.readString(text);
+                    assertSame(text, string, "a whole String is answered itself");
+                    return string;
+                }), text);
+                StringBuilder sink = new StringBuilder("x");
+                assertEquals(admitted ? "value null" : expected, outcome(() -> {
+                    format.write(sink, text);
+                    return null;
+                }), text);
+                assertEquals(admitted ? "x" + text : "x", sink.toString(), "a refused write appends nothing");
             }
         }
         assertEquals(true, WIDE.allowDotAtomDomain());
@@ -74,6 +91,23 @@ class MailboxFormatTest {
         assertEquals(OptionalInt.of(4), WIDE.minLength());
         assertEquals(OptionalInt.of(40), WIDE.maxLength());
         assertEquals(OptionalInt.empty(), MailboxFormat.STANDARD.maxLength());
+    }
+
+    /** What a read of a range from {@code offset} came to, its index counted from the range's start, no message. */
+    private static String outcome(Supplier<Object> read, int offset) {
+        try {
+            return "value " + read.get();
+        } catch (MailboxSyntaxException e) {
+            return "syntax " + e.reason() + " at " + (e.index() < 0 ? e.index() : e.index() - offset);
+        } catch (MailboxConstraintException e) {
+            return "constraint " + e.constraint() + " " + e.bound();
+        }
+    }
+
+    /** An outcome without its index or message: an index into octets counts other units than one into chars. */
+    private static String kind(String outcome) {
+        int at = outcome.indexOf(" at ");
+        return outcome.startsWith("syntax ") ? outcome.substring(0, at) : outcome;
     }
 
     static String outcome(Supplier<Object> read) {

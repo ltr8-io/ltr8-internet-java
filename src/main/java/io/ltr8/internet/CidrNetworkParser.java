@@ -30,7 +30,7 @@ import java.util.OptionalInt;
  * @param <N> the family's network type, {@link CidrInet4Network} or {@link CidrInet6Network}
  * @param <T> the value a parse returns
  */
-public final class CidrNetworkParser<N extends CidrNetwork, T> {
+final class CidrNetworkParser<N extends CidrNetwork, T> {
 
     static final CidrInet4NetworkValue<CidrInet4Network> NEW_CIDR4 = CidrInet4Network::of;
     static final CidrInet6NetworkValue<CidrInet6Network> NEW_CIDR6 = CidrInet6Network::of;

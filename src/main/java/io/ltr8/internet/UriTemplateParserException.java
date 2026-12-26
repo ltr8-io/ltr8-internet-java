@@ -1,14 +1,14 @@
 package io.ltr8.internet;
 
 /**
- * A refusal of a URI Template by {@link UriTemplate}'s reads and a {@link UriTemplateParser}'s: a
- * {@link UriTemplateSyntaxException} where the text is not a template, or a {@link UriTemplateConstraintException} where a
- * parser's options do not admit it. A caller catches this one type and switches over it, and the switch needs no {@code
- * default}, as the permitted kinds are all there are:
+ * A refusal of a URI Template by a read or a write of {@link UriTemplateFormat} with its default refusal: a
+ * {@link UriTemplateSyntaxException} where the text is not a template, or a {@link UriTemplateConstraintException} where
+ * a format's options do not admit it. A caller catches this one type and switches over it, and the switch needs no
+ * {@code default}, as the permitted kinds are all there are:
  *
  * <pre>{@code
  * try {
- *     return parser.parse(text);
+ *     return format.readUriTemplate(text);
  * } catch (UriTemplateParserException e) {
  *     throw switch (e) {
  *         case UriTemplateSyntaxException s -> new BadRequest("not a template: " + s.reason());

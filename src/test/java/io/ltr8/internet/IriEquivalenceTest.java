@@ -18,6 +18,16 @@ import org.junit.jupiter.api.Test;
  */
 class IriEquivalenceTest {
 
+    private static final IriFormat URI_FORMAT = IriFormat.builder().grammar(Iri.Grammar.URI).build();
+
+    /** The format of {@code grammar}, with no option set. */
+    private static IriFormat format(Iri.Grammar grammar) {
+        return switch (grammar) {
+            case URI -> URI_FORMAT;
+            case IRI -> IriFormat.STANDARD;
+        };
+    }
+
     static final String[] FRAGMENTS = {"http", "a", "B", "1", "+", "-", ".", ":", "//", "/", "?", "#", "@",
         "[", "]", "::1", "1::2::3", "v1.x", "V7.a:b", "v1", "vz.x", "%", "%2", "%41", "%zz", " ", "^", "\"", "!", "~",
         "_", "127.0.0.1", "256.1.1.1", ":80", ":8a", "x:y", "\u00E9", "\u4F8B", "\uE000", "\uFDD0", "\uFFFE", "\uD800",
@@ -69,21 +79,21 @@ class IriEquivalenceTest {
                 assertEquals(refused.getMessage(), thrown.detail(), context);
                 assertEquals(refused.index, thrown.index(), context);
             }
-            assertFalse(Iri.isValid(text, grammar), context);
-            assertTrue(Iri.tryParse(text, grammar).isEmpty(), context);
+            assertFalse(format(grammar).isValid(text), context);
+            assertTrue(format(grammar).tryReadIri(text).isEmpty(), context);
             return;
         }
-        Iri value = Iri.parse(text, grammar);
+        Iri value = format(grammar).readIri(text);
         assertEquals(List.of(expected.text(), expected.scheme(), expected.authority(), expected.path(),
                 expected.query(), expected.fragment()), List.of(value.text(), value.scheme(), value.authority(),
                 value.path(), value.query(), value.fragment()), context);
-        assertTrue(Iri.isValid(text, grammar), context);
-        assertEquals(value, Iri.tryParse(text, grammar).orElseThrow(), context);
+        assertTrue(format(grammar).isValid(text), context);
+        assertEquals(value, format(grammar).tryReadIri(text).orElseThrow(), context);
     }
 
     private static IriSyntaxException refusal(String text, Iri.Grammar grammar) {
         try {
-            Iri.parse(text, grammar);
+            format(grammar).readIri(text);
         } catch (IriSyntaxException thrown) {
             return thrown;
         }

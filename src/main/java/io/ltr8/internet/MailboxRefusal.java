@@ -17,7 +17,7 @@ import java.util.Objects;
  *
  * @param <T> the value the parse returns
  */
-public interface MailboxRefusal<T> {
+interface MailboxRefusal<T> {
 
     /**
      * Answers text over {@code [from, to)} of {@code text} that is not a mailbox under the parser's options.

@@ -14,6 +14,16 @@ import org.junit.jupiter.api.Test;
 /** Every reason a reference is refused for, with its index. A literal's characters beyond ASCII are escapes. */
 class IriRefusalTest {
 
+    private static final IriFormat URI_FORMAT = IriFormat.builder().grammar(Iri.Grammar.URI).build();
+
+    /** The format of {@code grammar}, with no option set. */
+    private static IriFormat format(Iri.Grammar grammar) {
+        return switch (grammar) {
+            case URI -> URI_FORMAT;
+            case IRI -> IriFormat.STANDARD;
+        };
+    }
+
     private record Refusal(Grammar grammar, String text, Reason reason, int index) {
     }
 
@@ -38,7 +48,7 @@ class IriRefusalTest {
     void eachRefusalHasItsReasonAndIndex() {
         assertAll(REFUSALS.stream().map(refusal -> () -> {
             IriSyntaxException thrown = assertThrows(IriSyntaxException.class,
-                    () -> Iri.parse(refusal.text(), refusal.grammar()));
+                    () -> format(refusal.grammar()).readIri(refusal.text()));
             assertEquals(List.of(refusal.reason(), refusal.index()), List.of(thrown.reason(), thrown.index()),
                     refusal.text());
             assertEquals("the text " + thrown.detail(), thrown.getMessage());
@@ -55,16 +65,16 @@ class IriRefusalTest {
     @Test
     void aUriSaysItsFirstCharacterBeyondAsciiFirst() {
         IriSyntaxException thrown = assertThrows(IriSyntaxException.class,
-                () -> Iri.parse("http://[::1]x/\u00E9\u00E8", Grammar.URI));
+                () -> URI_FORMAT.readIri("http://[::1]x/\u00E9\u00E8"));
         assertEquals(List.of(Reason.NON_ASCII, 14), List.of(thrown.reason(), thrown.index()));
         assertEquals(Reason.AFTER_IP_LITERAL, assertThrows(IriSyntaxException.class,
-                () -> Iri.parse("http://[::1]x/\u00E9\u00E8", Grammar.IRI)).reason());
+                () -> IriFormat.STANDARD.readIri("http://[::1]x/\u00E9\u00E8")).reason());
     }
 
-    /** A refusal function's caller hands the two back, so a pair no parse answers is a defect and is not worded. */
+    /** A refusal function's caller hands the two back, so a pair no read answers is a defect and is not worded. */
     @Test
     void aDetailIsOfTheRefusalAParseMakesAndOfNoOther() {
-        assertEquals(assertThrows(IriSyntaxException.class, () -> Iri.parse("/a b", Grammar.URI)).detail(),
+        assertEquals(assertThrows(IriSyntaxException.class, () -> URI_FORMAT.readIri("/a b")).detail(),
                 IriSyntaxException.detail("/a b", 0, 4, Grammar.URI, Reason.CHARACTER, 2));
         assertThrows(IllegalArgumentException.class,
                 () -> IriSyntaxException.detail("/a b", 0, 4, Grammar.URI, Reason.CHARACTER, 1));
@@ -76,7 +86,7 @@ class IriRefusalTest {
 
     @Test
     void aGrammarIsRequired() {
-        assertThrows(NullPointerException.class, () -> Iri.parse("a:b", null));
-        assertThrows(NullPointerException.class, () -> Iri.tryParse(null, Grammar.URI));
+        assertThrows(NullPointerException.class, () -> IriFormat.builder().grammar(null));
+        assertThrows(NullPointerException.class, () -> URI_FORMAT.tryReadIri(null));
     }
 }
