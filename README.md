@@ -54,10 +54,10 @@ code point assigned between their versions, and on the few characters a version 
 | Format | Read by, into | Standard |
 |---|---|---|
 | URI-reference, IRI-reference | `IriFormat`, an `Iri` | RFC 3986 Appendix A, RFC 3987 §2.2 |
-| IPv4 address | `Inet4AddressFormat`, the JDK's `Inet4Address` | RFC 3986's `IPv4address` |
-| IPv6 address | `Inet6AddressFormat`, the JDK's `Inet6Address` | RFC 4291 §2.2, written back in RFC 5952's form |
-| CIDR network | `CidrInet4NetworkFormat`, `CidrInet6NetworkFormat`, a `CidrInet4Network` or `CidrInet6Network` | RFC 4632, RFC 4291 §2.3 |
-| EUI-48, EUI-64 address | `MacAddressFormat`, a `byte[]` or a `long` | RFC 9542 §1.1's hexadecimal notation, hyphen-separated; `:` also read |
+| IPv4 address | `Ipv4AddressFormat`, the JDK's `Inet4Address` | RFC 3986's `IPv4address` |
+| IPv6 address | `Ipv6AddressFormat`, the JDK's `Inet6Address` | RFC 4291 §2.2, written back in RFC 5952's form |
+| CIDR network | `Ipv4NetworkFormat`, `Ipv6NetworkFormat`, a `CidrInet4Network` or `CidrInet6Network` | RFC 4632, RFC 4291 §2.3 |
+| EUI-48, EUI-64 address | `EuiFormat`, a `byte[]` or a `long` | RFC 9542 §1.1's hexadecimal notation, hyphen-separated; `:` also read |
 | Host name | `HostNameFormat`, a `HostName` | RFC 1123 §2.1, IDNA2008 (RFC 5890 to 5893), Punycode (RFC 3492) |
 | Host | `HostFormat`, a `Host` | RFC 3987's `ihost` with a DNS name: a host name, an IPv4 or an IPv6 address |
 | Host and port | `HostPortFormat`, a `HostPort` | RFC 3986 §3.2.2 and §3.2.3's `host [":" port]`, the host `Host`'s and the port 0 to 65535 (RFC 6335 §6) |
@@ -107,7 +107,7 @@ format share a sealed base, which permits them and no other, and which extends `
 
 A value written that no form has text for is no text refused, and is an `InternetTextException`, with a `reason()` and
 no index, the same in every format that can meet it: `SCOPED_ADDRESS`, an IPv6 address with a scope, in
-`Inet6AddressFormat`, `HostFormat` and `HostPortFormat`; `EUI_WIDTH`, an EUI of another width than the format's;
+`Ipv6AddressFormat`, `HostFormat` and `HostPortFormat`; `EUI_WIDTH`, an EUI of another width than the format's;
 `PREFIX_LENGTH`, a prefix length outside 0 to the family's width; and `PORT`, a port outside 0 to 65535 that is not -1.
 It extends `IllegalArgumentException`, and no base of a read's refusals permits it.
 
@@ -325,11 +325,11 @@ the port bounds. A length or a prefix length is a `long`; a port and a level are
 
 | Format | Reads and writes | Options | Writes a value as |
 |---|---|---|---|
-| `MacAddressFormat` | an EUI as `byte[]` or `long` | `width`: `EUI_48`, `EUI_64` | uppercase hex, `-` between octets |
-| `Inet4AddressFormat` | `Inet4Address`, or its bits | `within`, `excluding` | the dotted quad |
-| `Inet6AddressFormat` | `Inet6Address`, or its halves | `within`, `excluding` | RFC 5952's text |
-| `CidrInet4NetworkFormat` | `CidrInet4Network`, or its bits and prefix length | `minPrefix`, `maxPrefix`, `within`, `excluding` | the dotted quad, `/`, the prefix length |
-| `CidrInet6NetworkFormat` | `CidrInet6Network`, or its halves and prefix length | as the IPv4 network's | RFC 5952's text, `/`, the prefix length |
+| `EuiFormat` | an EUI as `byte[]` or `long` | `width`: `EUI_48`, `EUI_64` | uppercase hex, `-` between octets |
+| `Ipv4AddressFormat` | `Inet4Address`, or its bits | `within`, `excluding` | the dotted quad |
+| `Ipv6AddressFormat` | `Inet6Address`, or its halves | `within`, `excluding` | RFC 5952's text |
+| `Ipv4NetworkFormat` | `CidrInet4Network`, or its bits and prefix length | `minPrefix`, `maxPrefix`, `within`, `excluding` | the dotted quad, `/`, the prefix length |
+| `Ipv6NetworkFormat` | `CidrInet6Network`, or its halves and prefix length | as the IPv4 network's | RFC 5952's text, `/`, the prefix length |
 | `HostNameFormat` | `HostName` | `allowIdn` | its U-label form, ASCII's letters lowercase |
 | `HostFormat` | `Host`, a `Host.Address`, or an address's bits | none | its member's canonical text, an IPv6 address unbracketed |
 | `HostPortFormat` | `HostPort`, or an address's bits and a port | `allowIdn`, `allowNoPort`, `minPort`, `maxPort` | its canonical text, an IPv6 address bracketed |
@@ -417,18 +417,18 @@ removed, and each type is read and written by its format alone. Each removed nam
 
 | Removed | Its replacement |
 |---|---|
-| `MacAddress.parseEui48`, `tryParseEui48`, `isEui48` | `MacAddressFormat.STANDARD`'s `readBytes`, `tryReadBytes`, `isValid` |
-| `MacAddress.parseEui64`, `tryParseEui64`, `isEui64` | the same of `MacAddressFormat.builder().width(Width.EUI_64).build()` |
-| `MacAddress.writeEui48(address, destination, offset)` | `MacAddressFormat.STANDARD.write(destination, offset, address)`, which refuses an address with a bit set above the 48th, as `writeEui48` did not: it wrote the low 48 bits |
+| `MacAddress.parseEui48`, `tryParseEui48`, `isEui48` | `EuiFormat.STANDARD`'s `readBytes`, `tryReadBytes`, `isValid` |
+| `MacAddress.parseEui64`, `tryParseEui64`, `isEui64` | the same of `EuiFormat.builder().width(Width.EUI_64).build()` |
+| `MacAddress.writeEui48(address, destination, offset)` | `EuiFormat.STANDARD.write(destination, offset, address)`, which refuses an address with a bit set above the 48th, as `writeEui48` did not: it wrote the low 48 bits |
 | `MacAddress.writeEui64(address, destination, offset)` | the EUI-64 format's `write(destination, offset, address)` |
-| `MacAddress.eui48Parser()`, `eui64Parser()`, `MacAddressParser` | `MacAddressFormat.builder()` |
-| `InternetAddress.parseIpv4`, `tryParseIpv4`, `isIpv4` | `Inet4AddressFormat.STANDARD`'s `readInet4Address`, `tryReadInet4Address`, `isValid` |
-| `InternetAddress.parseIpv6`, `tryParseIpv6`, `isIpv6` | `Inet6AddressFormat.STANDARD`'s `readInet6Address`, `tryReadInet6Address`, `isValid` |
-| `InternetAddress.writeIpv4(address, destination, offset)` | `Inet4AddressFormat.STANDARD.write(destination, offset, address)` |
-| `InternetAddress.writeIpv4(address, sink)` | `Inet4AddressFormat.STANDARD.write(sink, address)` |
-| `InternetAddress.writeIpv6(high, low, destination, offset)` | `Inet6AddressFormat.STANDARD.write(destination, offset, high, low)` |
-| `InternetAddress.ipv4Parser()`, `ipv6Parser()`, `InternetAddressParser` | `Inet4AddressFormat.builder()`, `Inet6AddressFormat.builder()` |
-| `CidrInet4Network.parser()`, `CidrInet6Network.parser()`, `CidrNetworkParser`, its `IPV4` and `IPV6` | `CidrInet4NetworkFormat`, `CidrInet6NetworkFormat`: `builder()`, `STANDARD` |
+| `MacAddress.eui48Parser()`, `eui64Parser()`, `MacAddressParser` | `EuiFormat.builder()` |
+| `InternetAddress.parseIpv4`, `tryParseIpv4`, `isIpv4` | `Ipv4AddressFormat.STANDARD`'s `readInet4Address`, `tryReadInet4Address`, `isValid` |
+| `InternetAddress.parseIpv6`, `tryParseIpv6`, `isIpv6` | `Ipv6AddressFormat.STANDARD`'s `readInet6Address`, `tryReadInet6Address`, `isValid` |
+| `InternetAddress.writeIpv4(address, destination, offset)` | `Ipv4AddressFormat.STANDARD.write(destination, offset, address)` |
+| `InternetAddress.writeIpv4(address, sink)` | `Ipv4AddressFormat.STANDARD.write(sink, address)` |
+| `InternetAddress.writeIpv6(high, low, destination, offset)` | `Ipv6AddressFormat.STANDARD.write(destination, offset, high, low)` |
+| `InternetAddress.ipv4Parser()`, `ipv6Parser()`, `InternetAddressParser` | `Ipv4AddressFormat.builder()`, `Ipv6AddressFormat.builder()` |
+| `CidrInet4Network.parser()`, `CidrInet6Network.parser()`, `CidrNetworkParser`, its `IPV4` and `IPV6` | `Ipv4NetworkFormat`, `Ipv6NetworkFormat`: `builder()`, `STANDARD` |
 | `HostName.parse`, `tryParse`, `isValid`, `parser()`, `HostNameParser`, its `ANY` | `HostNameFormat`: `readHostName`, `tryReadHostName`, `isValid`, `builder()`, `STANDARD` |
 | `Host.parse`, `tryParse`, `isValid`, `parser()`, `HostParser` | `HostFormat`: `readHost`, `tryReadHost`, `isValid`, `builder()`, `STANDARD` |
 | `HostPort.parse`, `tryParse`, `isValid`, `parser()`, `HostPortParser`, its `ANY` | `HostPortFormat`: `readHostPort`, `tryReadHostPort`, `isValid`, `builder()`, `STANDARD` |
@@ -452,7 +452,7 @@ removed, and each type is read and written by its format alone. Each removed nam
 | `IriConversionException` | the format's refusal of the `URI`'s text, by default an `IriSyntaxException` or an `IriConstraintException` |
 
 Each range form of a removed read, `parse(text, from, to)` and its siblings, is the same of the format's read. The
-`Width` of the EUI-64 row is `MacAddressFormat.Width`. Kept, since no format's call equals them:
+`Width` of the EUI-64 row is `EuiFormat.Width`. Kept, since no format's call equals them:
 `CidrInet4Network.parse`, `tryParse`, `isWellFormed` and `writeText`, and the IPv6 network's, which admit and write a
 network's host bits where a format refuses them; `InternetAddress.text`, `inet4Address` and `inet6Address`;
 `HostName.value()`, `HostPort.value()`, `Mailbox.value()` and `Iri.of`; `Iri.toJavaUri()`, and `fromJavaUri` and
@@ -480,9 +480,9 @@ has no cause: `java.net.URI`'s own exception holds the text whole, and its words
 `io.ltr8.unicode.units.Quote`.
 
 ```java
-Inet4Address address = Inet4AddressFormat.STANDARD.readInet4Address("192.0.2.1");  // InternetAddressSyntaxException if not
-Optional<Inet6Address> maybe = Inet6AddressFormat.STANDARD.tryReadInet6Address("2001:db8::1");
-boolean isOne = Inet4AddressFormat.STANDARD.isValid(buffer, from, to);              // a range of a larger CharSequence
+Inet4Address address = Ipv4AddressFormat.STANDARD.readInet4Address("192.0.2.1");  // InternetAddressSyntaxException if not
+Optional<Inet6Address> maybe = Ipv6AddressFormat.STANDARD.tryReadInet6Address("2001:db8::1");
+boolean isOne = Ipv4AddressFormat.STANDARD.isValid(buffer, from, to);               // a range of a larger CharSequence
 
 HostName name = HostNameFormat.STANDARD.readHostName("bücher.example");
 name.ascii();                                                                       // "xn--bcher-kva.example"
@@ -490,13 +490,13 @@ IriFormat uri = IriFormat.builder().grammar(Iri.Grammar.URI).build();
 Iri reference = uri.readIri("https://example.com/a?q=1");
 URI legacy = reference.toJavaUri();                                    // for an API that takes a java.net.URI
 Iri back = Iri.fromJavaUri(legacy, uri);                               // and from one: here toJavaUri() is equal
-MacAddressFormat eui64 = MacAddressFormat.builder().width(MacAddressFormat.Width.EUI_64).build();
+EuiFormat eui64 = EuiFormat.builder().width(EuiFormat.Width.EUI_64).build();
 byte[] octets = eui64.readBytes("02-00-5E-10-00-00-00-01");            // eight octets
 
-int end = Inet6AddressFormat.STANDARD.write(out, at, high, low);       // RFC 5952's text, as octets at `at`
-Inet4AddressFormat.STANDARD.write(builder, bits);                      // appended, no String made
+int end = Ipv6AddressFormat.STANDARD.write(out, at, high, low);        // RFC 5952's text, as octets at `at`
+Ipv4AddressFormat.STANDARD.write(builder, bits);                       // appended, no String made
 end = CidrInet4Network.writeText(bits, 24, out, end);                  // "192.0.2.0/24", its host bits as given
-end = MacAddressFormat.STANDARD.write(out, end, 0x00005E005301L);      // "00-00-5E-00-53-01"
+end = EuiFormat.STANDARD.write(out, end, 0x00005E005301L);             // "00-00-5E-00-53-01"
 ```
 
 An address, a network and an EUI are written from their numbers too, as the value functions receive them (below), so
@@ -530,7 +530,7 @@ A format's builder narrows what it reads by its options, and the format refuses 
 exception:
 
 ```java
-Inet4AddressFormat internal = Inet4AddressFormat.builder()
+Ipv4AddressFormat internal = Ipv4AddressFormat.builder()
         .within(List.of(CidrInet4Network.parse("10.0.0.0/8")))
         .excluding(List.of(CidrInet4Network.parse("10.255.0.0/16")))
         .build();
@@ -538,14 +538,14 @@ internal.readInet4Address("10.1.2.3");                 // an Inet4Address
 internal.tryReadInet4Address("192.0.2.1");             // Optional.empty()
 
 IriFormat https = IriFormat.builder().grammar(Iri.Grammar.URI).schemes(List.of("https")).allowRelative(false).build();
-CidrInet6NetworkFormat routes = CidrInet6NetworkFormat.builder().minPrefix(32).maxPrefix(64).build();
+Ipv6NetworkFormat routes = Ipv6NetworkFormat.builder().minPrefix(32).maxPrefix(64).build();
 HostNameFormat ascii = HostNameFormat.builder().allowIdn(false).build();
 HostPortFormat listener = HostPortFormat.builder().allowNoPort(false).minPort(1024).build();
 UriTemplateFormat simple = UriTemplateFormat.builder().maxLevel(2).build();
 ```
 
 Each format's `STANDARD` is the format with no option set, a reference's and a template's holding its text to 8,192 code
-points; `IriFormat.STANDARD` reads an IRI-reference, and `MacAddressFormat.STANDARD` an EUI-48 address. A list is the
+points; `IriFormat.STANDARD` reads an IRI-reference, and `EuiFormat.STANDARD` an EUI-48 address. A list is the
 set it holds: an unset `within` or `schemes` admits every value, and an empty one admits none, so `build()` refuses it;
 an empty `excluding` excludes nothing, and `excluding()` answers it as unset, empty. A format is immutable, and safe to
 share between threads where its refusals are, as the library's own are.
@@ -576,15 +576,15 @@ throw a `NullPointerException` that names it, as `Inet4AddressValue answered nul
 
 ```java
 // The caller's own exception: one exception per refusal, not two.
-Inet4AddressFormat internal = Inet4AddressFormat.builder()
+Ipv4AddressFormat internal = Ipv4AddressFormat.builder()
         .within(List.of(CidrInet4Network.parse("10.0.0.0/8")))
-        .readRefusal(new Inet4AddressFormat.ReadRefusal() {
-            public RuntimeException syntax(CharSequence text, int from, int to, Inet4AddressFormat format,
+        .readRefusal(new Ipv4AddressFormat.ReadRefusal() {
+            public RuntimeException syntax(CharSequence text, int from, int to, Ipv4AddressFormat format,
                     Reason reason, int index) {
                 return new BadRequest("not an IPv4 address at " + index);
             }
 
-            public RuntimeException constraint(CharSequence text, int from, int to, Inet4AddressFormat format,
+            public RuntimeException constraint(CharSequence text, int from, int to, Ipv4AddressFormat format,
                     Constraint constraint) {
                 return new BadRequest("not an address of " + format.within().orElseThrow());
             }
@@ -592,7 +592,7 @@ Inet4AddressFormat internal = Inet4AddressFormat.builder()
         .build();
 int read = internal.readValue(text, address -> address);
 int inPlace = internal.readValue(utf8, from, to, address -> address);  // read from octets in place
-long eui = MacAddressFormat.STANDARD.readLong(text);
+long eui = EuiFormat.STANDARD.readLong(text);
 ```
 
 A host name, a host, a reference, a mailbox, a host and port and a URI Template are read the same way, and their
@@ -658,7 +658,7 @@ apart.
 
 | | IPv4 | IPv6 | The JDK's |
 |---|---|---|---|
-| `Inet4AddressFormat.STANDARD.readInet4Address` / `Inet6AddressFormat`'s `readInet6Address` | 16 | 58 | `ofLiteral`: 15 / 69 |
+| `Ipv4AddressFormat.STANDARD.readInet4Address` / `Ipv6AddressFormat`'s `readInet6Address` | 16 | 58 | `ofLiteral`: 15 / 69 |
 | `tryReadInet4Address` / `tryReadInet6Address` | 16 | 61 | |
 | `isValid` | 17 | 46 | |
 | `readValue` of a `String` / UTF-8 octets | 18 / 25 | 45 / 40 | |
@@ -667,13 +667,13 @@ apart.
 | `text` | 18 | 52 | `getHostAddress`: 11 / 78 |
 | `CidrInet4Network.parse` / `CidrInet6Network.parse` | 21 | 39 | |
 | `isWellFormed` | 21 | 40 | |
-| `CidrInet4NetworkFormat` / `CidrInet6NetworkFormat` `readValue` of a `String` / UTF-8 octets | 23 / 18 | 43 / 37 | |
+| `Ipv4NetworkFormat` / `Ipv6NetworkFormat` `readValue` of a `String` / UTF-8 octets | 23 / 18 | 43 / 37 | |
 | `writeText` into a `byte[]` | 10 | 31 | |
 | `CidrInet4Network.writeText` into a `StringBuilder` | 20 | | `append(network.text())`: 30 / 43 |
 
 | | EUI-48 | EUI-64 | The JDK's |
 |---|---|---|---|
-| `MacAddressFormat`'s `readBytes`, of each width | 11 | 14 | `HexFormat.ofDelimiter` the text's separator, `parseHex`: 23 |
+| `EuiFormat`'s `readBytes`, of each width | 11 | 14 | `HexFormat.ofDelimiter` the text's separator, `parseHex`: 23 |
 | `isValid` | 11 | 15 | |
 | `readValue` of a `String` / UTF-8 octets | 12 / 10 | 14 | |
 | `write` of the number into a `byte[]` | 7.8 | | `HexFormat.formatHex` into a `StringBuilder`: 10 |
@@ -778,7 +778,7 @@ IPv4 `192.0.2.1`, refused `192.0.2.256`; IPv6 `2001:db8::1`, refused `2001:db8::
 
 | Entry point | Returns | Beyond the value, on success | Refusal, throwing | Refusal, not throwing |
 |---|---|---|---|---|
-| `Inet4AddressFormat.STANDARD.readInet4Address` / `Inet6AddressFormat.STANDARD.readInet6Address` | `Inet4Address` (56) / `Inet6Address` (120) | 24 / 32: the octet array the JDK's factory takes | 3,000 / 3,056 | |
+| `Ipv4AddressFormat.STANDARD.readInet4Address` / `Ipv6AddressFormat.STANDARD.readInet6Address` | `Inet4Address` (56) / `Inet6Address` (120) | 24 / 32: the octet array the JDK's factory takes | 3,000 / 3,056 | |
 | `tryReadInet4Address` / `tryReadInet6Address` | `Optional` of the address | 40 / 48 | | 0 |
 | `isValid` | `boolean` | 0 | | 0 |
 | a format with `within` and `excluding` set, `readInet4Address` / `readInet6Address` | the address | 24 / 32: the octet array | 2,792 / 2,824, `198.51.100.1` / `2001:db9::1` outside `within` | |
@@ -798,7 +798,7 @@ IPv4 `192.0.2.0/24`, refused `192.0.2.0/33`; IPv6 `2001:db8::/32`, refused `2001
 | `CidrInet4Network.parse` / `CidrInet6Network.parse` | `CidrInet4Network` (48) / `CidrInet6Network` (56) | 24 / 32: the prefix octets, which the record's constructor copies | 2,920 / 2,920 | |
 | `CidrInet4Network.tryParse` / `CidrInet6Network.tryParse` | `Optional` of the network | 40 / 48 | | 0 |
 | `CidrInet4Network.isWellFormed` / `CidrInet6Network.isWellFormed` | `boolean` | 0 | | 0 |
-| `CidrInet4NetworkFormat.STANDARD.readCidrInet4Network` / `CidrInet6NetworkFormat.STANDARD.readCidrInet6Network` | the network | 24 / 32: the prefix octets | 2,920 / 2,920 | |
+| `Ipv4NetworkFormat.STANDARD.readCidrInet4Network` / `Ipv6NetworkFormat.STANDARD.readCidrInet6Network` | the network | 24 / 32: the prefix octets | 2,920 / 2,920 | |
 | `tryReadCidrInet4Network` / `tryReadCidrInet6Network` | `Optional` of the network | 40 / 48 | | 0 |
 | `isValid` | `boolean` | 0 | | 0 |
 | a format with `minPrefix`, `maxPrefix`, `within` and `excluding` set, its read of `10.2.0.0/16` / `2001:db8:1::/48` | the network | 24 / 32: the prefix octets | 2,872 / 2,872, `10.1.2.0/24` / `2001:db8:ffff::/56` excluded | |
@@ -811,7 +811,7 @@ IPv4 `192.0.2.0/24`, refused `192.0.2.0/33`; IPv6 `2001:db8::/32`, refused `2001
 ### EUI-48 and EUI-64
 
 EUI-48 `00:00:5e:00:53:01`, refused `00:00:5e:00:53:0g`; EUI-64 `02:00:5e:10:00:00:00:01`, refused
-`02:00:5e:10:00:00:00:0g`. Figures are EUI-48 / EUI-64, read by `MacAddressFormat.STANDARD` and by the EUI-64 format.
+`02:00:5e:10:00:00:00:0g`. Figures are EUI-48 / EUI-64, read by `EuiFormat.STANDARD` and by the EUI-64 format.
 
 | Entry point | Returns | Beyond the value, on success | Refusal, throwing | Refusal, not throwing |
 |---|---|---|---|---|

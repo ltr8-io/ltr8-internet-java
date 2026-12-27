@@ -53,20 +53,20 @@ class CallerFunctionsTest {
     private static final List<String> TEMPLATES = List.of("/a/{b}", "{+path}/x", "{/a*}", "{a", "/a}",
             "x".repeat(65));
 
-    private static Inet4AddressFormat.Builder v4() {
-        return Inet4AddressFormat.builder().within(List.of(CidrInet4Network.parse("192.0.2.0/24")));
+    private static Ipv4AddressFormat.Builder v4() {
+        return Ipv4AddressFormat.builder().within(List.of(CidrInet4Network.parse("192.0.2.0/24")));
     }
 
-    private static Inet6AddressFormat.Builder v6() {
-        return Inet6AddressFormat.builder().excluding(List.of(CidrInet6Network.parse("2001:db8::/32")));
+    private static Ipv6AddressFormat.Builder v6() {
+        return Ipv6AddressFormat.builder().excluding(List.of(CidrInet6Network.parse("2001:db8::/32")));
     }
 
-    private static CidrInet4NetworkFormat.Builder net4() {
-        return CidrInet4NetworkFormat.builder().maxPrefix(24);
+    private static Ipv4NetworkFormat.Builder net4() {
+        return Ipv4NetworkFormat.builder().maxPrefix(24);
     }
 
-    private static CidrInet6NetworkFormat.Builder net6() {
-        return CidrInet6NetworkFormat.builder().minPrefix(16);
+    private static Ipv6NetworkFormat.Builder net6() {
+        return Ipv6NetworkFormat.builder().minPrefix(16);
     }
 
     private static HostNameFormat.Builder noIdn() {
@@ -95,38 +95,38 @@ class CallerFunctionsTest {
 
     @Test
     void withTheFactoryAndTheThrowingRefusalAReadOfTheValueIsTheDefaultRead() {
-        Inet4AddressFormat v4 = v4().build();
-        Inet4AddressFormat v4Bound = v4().readRefusal(Inet4AddressFormat.ReadRefusal.throwing()).build();
+        Ipv4AddressFormat v4 = v4().build();
+        Ipv4AddressFormat v4Bound = v4().readRefusal(Ipv4AddressFormat.ReadRefusal.throwing()).build();
         for (String text : V4_TEXTS) {
             same(() -> v4.readInet4Address(text), () -> v4Bound.readValue(text, InternetAddress::inet4Address));
             byte[] octets = ascii(text);
             same(() -> v4.readInet4Address(text), () -> v4Bound.readValue(octets, 0, octets.length,
                     InternetAddress::inet4Address));
         }
-        Inet6AddressFormat v6 = v6().build();
-        Inet6AddressFormat v6Bound = v6().readRefusal(Inet6AddressFormat.ReadRefusal.throwing()).build();
+        Ipv6AddressFormat v6 = v6().build();
+        Ipv6AddressFormat v6Bound = v6().readRefusal(Ipv6AddressFormat.ReadRefusal.throwing()).build();
         for (String text : V6_TEXTS) {
             same(() -> v6.readInet6Address(text), () -> v6Bound.readValue(text, InternetAddress::inet6Address));
             byte[] octets = ascii(text);
             same(() -> v6.readInet6Address(text), () -> v6Bound.readValue(octets, 0, octets.length,
                     InternetAddress::inet6Address));
         }
-        CidrInet4NetworkFormat net4 = net4().build();
-        CidrInet4NetworkFormat net4Bound = net4().readRefusal(CidrInet4NetworkFormat.ReadRefusal.throwing()).build();
+        Ipv4NetworkFormat net4 = net4().build();
+        Ipv4NetworkFormat net4Bound = net4().readRefusal(Ipv4NetworkFormat.ReadRefusal.throwing()).build();
         for (String text : NET4_TEXTS) {
             same(() -> net4.readCidrInet4Network(text), () -> net4Bound.readValue(text, CidrInet4Network::of));
         }
-        CidrInet6NetworkFormat net6 = net6().build();
-        CidrInet6NetworkFormat net6Bound = net6().readRefusal(CidrInet6NetworkFormat.ReadRefusal.throwing()).build();
+        Ipv6NetworkFormat net6 = net6().build();
+        Ipv6NetworkFormat net6Bound = net6().readRefusal(Ipv6NetworkFormat.ReadRefusal.throwing()).build();
         for (String text : NET6_TEXTS) {
             same(() -> net6.readCidrInet6Network(text), () -> net6Bound.readValue(text, CidrInet6Network::of));
         }
-        MacAddressFormat eui48 = MacAddressFormat.builder().readRefusal(MacAddressFormat.ReadRefusal.throwing()).build();
-        MacAddressFormat eui64 = MacAddressFormat.builder().width(MacAddressFormat.Width.EUI_64).build();
-        MacAddressFormat eui64Bound = MacAddressFormat.builder().width(MacAddressFormat.Width.EUI_64)
-                .readRefusal(MacAddressFormat.ReadRefusal.throwing()).build();
+        EuiFormat eui48 = EuiFormat.builder().readRefusal(EuiFormat.ReadRefusal.throwing()).build();
+        EuiFormat eui64 = EuiFormat.builder().width(EuiFormat.Width.EUI_64).build();
+        EuiFormat eui64Bound = EuiFormat.builder().width(EuiFormat.Width.EUI_64)
+                .readRefusal(EuiFormat.ReadRefusal.throwing()).build();
         for (String text : EUIS) {
-            same(() -> MacAddressFormat.STANDARD.readBytes(text), () -> eui48.readValue(text,
+            same(() -> EuiFormat.STANDARD.readBytes(text), () -> eui48.readValue(text,
                     address -> octets(address, 6)));
             same(() -> eui64.readBytes(text + ":00:00"), () -> eui64Bound.readValue(text + ":00:00",
                     address -> octets(address, 8)));
@@ -233,25 +233,25 @@ class CallerFunctionsTest {
      */
     @Test
     void aValueFunctionThatAnswersNullIsANullPointerExceptionNamingIt() {
-        nullIsRefused("MacAddressValue", "00-00-5E-00-53-01", "00-00-5E-00-53-0G", MacAddressFormat.STANDARD::readValue,
-                MacAddressFormat.STANDARD::tryReadValue,
-                MacAddressFormat.STANDARD::readValue, MacAddressFormat.STANDARD::tryReadValue,
+        nullIsRefused("MacAddressValue", "00-00-5E-00-53-01", "00-00-5E-00-53-0G", EuiFormat.STANDARD::readValue,
+                EuiFormat.STANDARD::tryReadValue,
+                EuiFormat.STANDARD::readValue, EuiFormat.STANDARD::tryReadValue,
                 (MacAddressValue<Object>) address -> null);
-        nullIsRefused("Inet4AddressValue", "192.0.2.1", "192.0.2.256", Inet4AddressFormat.STANDARD::readValue,
-                Inet4AddressFormat.STANDARD::tryReadValue,
-                Inet4AddressFormat.STANDARD::readValue, Inet4AddressFormat.STANDARD::tryReadValue,
+        nullIsRefused("Inet4AddressValue", "192.0.2.1", "192.0.2.256", Ipv4AddressFormat.STANDARD::readValue,
+                Ipv4AddressFormat.STANDARD::tryReadValue,
+                Ipv4AddressFormat.STANDARD::readValue, Ipv4AddressFormat.STANDARD::tryReadValue,
                 (Inet4AddressValue<Object>) address -> null);
-        nullIsRefused("Inet6AddressValue", "::1", "1::2::3", Inet6AddressFormat.STANDARD::readValue,
-                Inet6AddressFormat.STANDARD::tryReadValue,
-                Inet6AddressFormat.STANDARD::readValue, Inet6AddressFormat.STANDARD::tryReadValue,
+        nullIsRefused("Inet6AddressValue", "::1", "1::2::3", Ipv6AddressFormat.STANDARD::readValue,
+                Ipv6AddressFormat.STANDARD::tryReadValue,
+                Ipv6AddressFormat.STANDARD::readValue, Ipv6AddressFormat.STANDARD::tryReadValue,
                 (Inet6AddressValue<Object>) (high, low) -> null);
-        nullIsRefused("CidrInet4NetworkValue", "10.0.0.0/8", "10.0.0.0", CidrInet4NetworkFormat.STANDARD::readValue,
-                CidrInet4NetworkFormat.STANDARD::tryReadValue,
-                CidrInet4NetworkFormat.STANDARD::readValue, CidrInet4NetworkFormat.STANDARD::tryReadValue,
+        nullIsRefused("CidrInet4NetworkValue", "10.0.0.0/8", "10.0.0.0", Ipv4NetworkFormat.STANDARD::readValue,
+                Ipv4NetworkFormat.STANDARD::tryReadValue,
+                Ipv4NetworkFormat.STANDARD::readValue, Ipv4NetworkFormat.STANDARD::tryReadValue,
                 (CidrInet4NetworkValue<Object>) (address, prefixLength) -> null);
-        nullIsRefused("CidrInet6NetworkValue", "2001:db8::/32", "::/129", CidrInet6NetworkFormat.STANDARD::readValue,
-                CidrInet6NetworkFormat.STANDARD::tryReadValue,
-                CidrInet6NetworkFormat.STANDARD::readValue, CidrInet6NetworkFormat.STANDARD::tryReadValue,
+        nullIsRefused("CidrInet6NetworkValue", "2001:db8::/32", "::/129", Ipv6NetworkFormat.STANDARD::readValue,
+                Ipv6NetworkFormat.STANDARD::tryReadValue,
+                Ipv6NetworkFormat.STANDARD::readValue, Ipv6NetworkFormat.STANDARD::tryReadValue,
                 (CidrInet6NetworkValue<Object>) (high, low, prefixLength) -> null);
         nullIsRefused("HostNameValue", "example.com", "a..b", HostNameFormat.STANDARD::readValue,
                 HostNameFormat.STANDARD::tryReadValue,
@@ -331,15 +331,15 @@ class CallerFunctionsTest {
     @Test
     void aReadRefusalIsHandedTheFormatThatRefused() {
         List<Object> handed = new ArrayList<>();
-        handedFormat(handed, MacAddressFormat.builder()
-                .readRefusal(keeping(MacAddressFormat.ReadRefusal.class, handed)).build(), f -> f.readBytes("00"));
-        handedFormat(handed, v4().readRefusal(keeping(Inet4AddressFormat.ReadRefusal.class, handed)).build(),
+        handedFormat(handed, EuiFormat.builder()
+                .readRefusal(keeping(EuiFormat.ReadRefusal.class, handed)).build(), f -> f.readBytes("00"));
+        handedFormat(handed, v4().readRefusal(keeping(Ipv4AddressFormat.ReadRefusal.class, handed)).build(),
                 f -> f.readInet4Address("198.51.100.1"));
-        handedFormat(handed, v6().readRefusal(keeping(Inet6AddressFormat.ReadRefusal.class, handed)).build(),
+        handedFormat(handed, v6().readRefusal(keeping(Ipv6AddressFormat.ReadRefusal.class, handed)).build(),
                 f -> f.readInet6Address("2001:db8::1"));
-        handedFormat(handed, net4().readRefusal(keeping(CidrInet4NetworkFormat.ReadRefusal.class, handed)).build(),
+        handedFormat(handed, net4().readRefusal(keeping(Ipv4NetworkFormat.ReadRefusal.class, handed)).build(),
                 f -> f.readCidrInet4Network("10.0.0.0/25"));
-        handedFormat(handed, net6().readRefusal(keeping(CidrInet6NetworkFormat.ReadRefusal.class, handed)).build(),
+        handedFormat(handed, net6().readRefusal(keeping(Ipv6NetworkFormat.ReadRefusal.class, handed)).build(),
                 f -> f.readCidrInet6Network("2000::/8"));
         handedFormat(handed, noIdn().readRefusal(keeping(HostNameFormat.ReadRefusal.class, handed)).build(),
                 f -> f.readHostName("bücher.example"));
@@ -401,30 +401,30 @@ class CallerFunctionsTest {
         assertEquals(List.of(true, false, false), List.of(names.isValid("example.com"), names.isValid("a..b"),
                 names.isValid("bücher.example")));
         why.clear();
-        CidrInet4NetworkFormat networks = net4().readRefusal(new CidrInet4NetworkFormat.ReadRefusal() {
+        Ipv4NetworkFormat networks = net4().readRefusal(new Ipv4NetworkFormat.ReadRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+            public RuntimeException syntax(CharSequence text, int from, int to, Ipv4NetworkFormat format,
                     CidrSyntaxException.Reason reason, int index) {
                 why.add(List.of(reason, index));
                 return new Answered(Boolean.FALSE);
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+            public RuntimeException constraint(CharSequence text, int from, int to, Ipv4NetworkFormat format,
                     CidrConstraintException.Constraint constraint) {
                 why.add(constraint);
                 return new Answered(Boolean.FALSE);
             }
 
             @Override
-            public RuntimeException hostBits(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+            public RuntimeException hostBits(CharSequence text, int from, int to, Ipv4NetworkFormat format,
                     long prefixLength) {
                 why.add(CidrConstraintException.Constraint.ZERO_HOST_BITS);
                 return new Answered(Boolean.FALSE);
             }
 
             @Override
-            public RuntimeException bound(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+            public RuntimeException bound(CharSequence text, int from, int to, Ipv4NetworkFormat format,
                     CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
                 why.add(constraint);
                 return new Answered(Boolean.FALSE);
@@ -593,83 +593,83 @@ class CallerFunctionsTest {
         answer(() -> listener.readHostPort("a.example:80"));
         assertEquals(List.of("syntax PORT", "bound MIN_PORT 80 of 1024"), answered);
 
-        Inet4AddressFormat within = v4().readRefusal(new Inet4AddressFormat.ReadRefusal() {
+        Ipv4AddressFormat within = v4().readRefusal(new Ipv4AddressFormat.ReadRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, Inet4AddressFormat format,
+            public RuntimeException syntax(CharSequence text, int from, int to, Ipv4AddressFormat format,
                     InternetAddressSyntaxException.Reason reason, int index) {
                 return new Answered("syntax " + reason);
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, Inet4AddressFormat format,
+            public RuntimeException constraint(CharSequence text, int from, int to, Ipv4AddressFormat format,
                     InternetAddressConstraintException.Constraint constraint) {
                 return new Answered("constraint " + constraint);
             }
         }).build();
         assertEquals("syntax LEADING_ZERO", answer(() -> within.readInet4Address("01.2.3.4")));
         assertEquals("constraint WITHIN", answer(() -> within.readInet4Address("198.51.100.1")));
-        Inet6AddressFormat v6 = v6().readRefusal(new Inet6AddressFormat.ReadRefusal() {
+        Ipv6AddressFormat v6 = v6().readRefusal(new Ipv6AddressFormat.ReadRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, Inet6AddressFormat format,
+            public RuntimeException syntax(CharSequence text, int from, int to, Ipv6AddressFormat format,
                     InternetAddressSyntaxException.Reason reason, int index) {
                 return new Answered("syntax " + reason);
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, Inet6AddressFormat format,
+            public RuntimeException constraint(CharSequence text, int from, int to, Ipv6AddressFormat format,
                     InternetAddressConstraintException.Constraint constraint) {
                 return new Answered("constraint " + constraint);
             }
         }).build();
         assertEquals("syntax GROUP_TOO_LONG", answer(() -> v6.readInet6Address("::12345")));
 
-        CidrInet4NetworkFormat net4 = net4().readRefusal(new CidrInet4NetworkFormat.ReadRefusal() {
+        Ipv4NetworkFormat net4 = net4().readRefusal(new Ipv4NetworkFormat.ReadRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+            public RuntimeException syntax(CharSequence text, int from, int to, Ipv4NetworkFormat format,
                     CidrSyntaxException.Reason reason, int index) {
                 return new Answered("syntax " + reason);
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+            public RuntimeException constraint(CharSequence text, int from, int to, Ipv4NetworkFormat format,
                     CidrConstraintException.Constraint constraint) {
                 return new Answered("constraint " + constraint);
             }
 
             @Override
-            public RuntimeException hostBits(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+            public RuntimeException hostBits(CharSequence text, int from, int to, Ipv4NetworkFormat format,
                     long prefixLength) {
                 return new Answered("constraint " + CidrConstraintException.Constraint.ZERO_HOST_BITS);
             }
 
             @Override
-            public RuntimeException bound(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+            public RuntimeException bound(CharSequence text, int from, int to, Ipv4NetworkFormat format,
                     CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
                 return new Answered("bound " + constraint + " " + prefixLength + " of " + bound);
             }
         }).build();
         assertEquals("syntax SLASH", answer(() -> net4.readCidrInet4Network("192.0.2.0")));
-        CidrInet6NetworkFormat wide = net6().readRefusal(new CidrInet6NetworkFormat.ReadRefusal() {
+        Ipv6NetworkFormat wide = net6().readRefusal(new Ipv6NetworkFormat.ReadRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
+            public RuntimeException syntax(CharSequence text, int from, int to, Ipv6NetworkFormat format,
                     CidrSyntaxException.Reason reason, int index) {
                 return new Answered("syntax " + reason);
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
+            public RuntimeException constraint(CharSequence text, int from, int to, Ipv6NetworkFormat format,
                     CidrConstraintException.Constraint constraint) {
                 return new Answered("constraint " + constraint);
             }
 
             @Override
-            public RuntimeException hostBits(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
+            public RuntimeException hostBits(CharSequence text, int from, int to, Ipv6NetworkFormat format,
                     long prefixLength) {
                 return new Answered("constraint " + CidrConstraintException.Constraint.ZERO_HOST_BITS);
             }
 
             @Override
-            public RuntimeException bound(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
+            public RuntimeException bound(CharSequence text, int from, int to, Ipv6NetworkFormat format,
                     CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
                 return new Answered("bound " + constraint + " " + prefixLength + " of " + bound);
             }
@@ -744,7 +744,7 @@ class CallerFunctionsTest {
         assertThrows(NullPointerException.class, () -> v6().build().readValue("::1", null));
         assertThrows(NullPointerException.class, () -> net4().build().readValue("10.0.0.0/8", null));
         assertThrows(NullPointerException.class, () -> net6().build().readValue("2001::/16", null));
-        assertThrows(NullPointerException.class, () -> MacAddressFormat.STANDARD.readValue("00:00:5e:00:53:01", null));
+        assertThrows(NullPointerException.class, () -> EuiFormat.STANDARD.readValue("00:00:5e:00:53:01", null));
         assertThrows(NullPointerException.class, () -> HostNameFormat.STANDARD.readValue("example.com", null));
         assertThrows(NullPointerException.class, () -> HostFormat.STANDARD.readValue("example.com", null));
         assertThrows(NullPointerException.class, () -> IriFormat.STANDARD.readValue("https://example.com/", null));
@@ -755,7 +755,7 @@ class CallerFunctionsTest {
         assertThrows(NullPointerException.class, () -> v6().readRefusal(null));
         assertThrows(NullPointerException.class, () -> net4().readRefusal(null));
         assertThrows(NullPointerException.class, () -> net6().readRefusal(null));
-        assertThrows(NullPointerException.class, () -> MacAddressFormat.builder().readRefusal(null));
+        assertThrows(NullPointerException.class, () -> EuiFormat.builder().readRefusal(null));
         assertThrows(NullPointerException.class, () -> HostNameFormat.builder().readRefusal(null));
         assertThrows(NullPointerException.class, () -> HostFormat.builder().readRefusal(null));
         assertThrows(NullPointerException.class, () -> IriFormat.builder().readRefusal(null));
@@ -768,8 +768,8 @@ class CallerFunctionsTest {
     /** A format holds nothing that changes: every field of every format is final. */
     @Test
     void aFormatIsImmutableByConstruction() {
-        for (Class<?> type : List.of(Inet4AddressFormat.class, Inet6AddressFormat.class, CidrInet4NetworkFormat.class,
-                CidrInet6NetworkFormat.class, MacAddressFormat.class, HostNameFormat.class, HostFormat.class,
+        for (Class<?> type : List.of(Ipv4AddressFormat.class, Ipv6AddressFormat.class, Ipv4NetworkFormat.class,
+                Ipv6NetworkFormat.class, EuiFormat.class, HostNameFormat.class, HostFormat.class,
                 IriFormat.class, MailboxFormat.class, HostPortFormat.class, UriTemplateFormat.class)) {
             for (Field field : type.getDeclaredFields()) {
                 assertTrue(Modifier.isFinal(field.getModifiers()), field::toString);
@@ -786,7 +786,7 @@ class CallerFunctionsTest {
                 admitted));
         assertThrows(NullPointerException.class, () -> HostNameFormat.STANDARD.tryReadValue(null, admitted));
         assertThrows(NullPointerException.class, () -> HostFormat.STANDARD.readHost((CharSequence) null));
-        assertThrows(NullPointerException.class, () -> MacAddressFormat.STANDARD.isValid(null));
+        assertThrows(NullPointerException.class, () -> EuiFormat.STANDARD.isValid(null));
         assertThrows(NullPointerException.class, () -> UriTemplateFormat.STANDARD.tryReadUriTemplate(null));
     }
 
@@ -832,9 +832,9 @@ class CallerFunctionsTest {
 
     private static List<Kind> kinds() {
         List<Kind> kinds = new ArrayList<>();
-        Inet4AddressFormat v4 = v4().readRefusal(recording(Inet4AddressFormat.ReadRefusal.class)).build();
-        Inet4AddressFormat v4Try = v4().readRefusal(failing(Inet4AddressFormat.ReadRefusal.class)).build();
-        Inet4AddressFormat v4Default = v4().build();
+        Ipv4AddressFormat v4 = v4().readRefusal(recording(Ipv4AddressFormat.ReadRefusal.class)).build();
+        Ipv4AddressFormat v4Try = v4().readRefusal(failing(Ipv4AddressFormat.ReadRefusal.class)).build();
+        Ipv4AddressFormat v4Default = v4().build();
         kinds.add(new Kind("ipv4", V4_TEXTS, true) {
             Object whole(String text) { return v4.readValue(text, InternetAddress::inet4Address); }
             Object ranged(CharSequence text, int from, int to) {
@@ -847,9 +847,9 @@ class CallerFunctionsTest {
             boolean isValid(String text) { return v4Try.isValid(text); }
             Object defaultRead(String text) { return v4Default.readInet4Address(text); }
         });
-        Inet6AddressFormat v6 = v6().readRefusal(recording(Inet6AddressFormat.ReadRefusal.class)).build();
-        Inet6AddressFormat v6Try = v6().readRefusal(failing(Inet6AddressFormat.ReadRefusal.class)).build();
-        Inet6AddressFormat v6Default = v6().build();
+        Ipv6AddressFormat v6 = v6().readRefusal(recording(Ipv6AddressFormat.ReadRefusal.class)).build();
+        Ipv6AddressFormat v6Try = v6().readRefusal(failing(Ipv6AddressFormat.ReadRefusal.class)).build();
+        Ipv6AddressFormat v6Default = v6().build();
         kinds.add(new Kind("ipv6", V6_TEXTS, true) {
             Object whole(String text) { return v6.readValue(text, InternetAddress::inet6Address); }
             Object ranged(CharSequence text, int from, int to) {
@@ -862,9 +862,9 @@ class CallerFunctionsTest {
             boolean isValid(String text) { return v6Try.isValid(text); }
             Object defaultRead(String text) { return v6Default.readInet6Address(text); }
         });
-        CidrInet4NetworkFormat net4 = net4().readRefusal(recording(CidrInet4NetworkFormat.ReadRefusal.class)).build();
-        CidrInet4NetworkFormat net4Try = net4().readRefusal(failing(CidrInet4NetworkFormat.ReadRefusal.class)).build();
-        CidrInet4NetworkFormat net4Default = net4().build();
+        Ipv4NetworkFormat net4 = net4().readRefusal(recording(Ipv4NetworkFormat.ReadRefusal.class)).build();
+        Ipv4NetworkFormat net4Try = net4().readRefusal(failing(Ipv4NetworkFormat.ReadRefusal.class)).build();
+        Ipv4NetworkFormat net4Default = net4().build();
         kinds.add(new Kind("ipv4 network", NET4_TEXTS, true) {
             Object whole(String text) { return net4.readValue(text, CidrInet4Network::of); }
             Object ranged(CharSequence text, int from, int to) {
@@ -875,9 +875,9 @@ class CallerFunctionsTest {
             boolean isValid(String text) { return net4Try.isValid(text); }
             Object defaultRead(String text) { return net4Default.readCidrInet4Network(text); }
         });
-        CidrInet6NetworkFormat net6 = net6().readRefusal(recording(CidrInet6NetworkFormat.ReadRefusal.class)).build();
-        CidrInet6NetworkFormat net6Try = net6().readRefusal(failing(CidrInet6NetworkFormat.ReadRefusal.class)).build();
-        CidrInet6NetworkFormat net6Default = net6().build();
+        Ipv6NetworkFormat net6 = net6().readRefusal(recording(Ipv6NetworkFormat.ReadRefusal.class)).build();
+        Ipv6NetworkFormat net6Try = net6().readRefusal(failing(Ipv6NetworkFormat.ReadRefusal.class)).build();
+        Ipv6NetworkFormat net6Default = net6().build();
         kinds.add(new Kind("ipv6 network", NET6_TEXTS, true) {
             Object whole(String text) { return net6.readValue(text, CidrInet6Network::of); }
             Object ranged(CharSequence text, int from, int to) {
@@ -889,11 +889,11 @@ class CallerFunctionsTest {
             Object defaultRead(String text) { return net6Default.readCidrInet6Network(text); }
         });
         MacAddressValue<byte[]> eui48 = address -> octets(address, 6);
-        MacAddressFormat eui = MacAddressFormat.builder().readRefusal((text, from, to, format, reason, index) -> {
+        EuiFormat eui = EuiFormat.builder().readRefusal((text, from, to, format, reason, index) -> {
             assertEquals(48, format.width().bits());
             return new Answered(syntax(text, from, to, reason, index));
         }).build();
-        MacAddressFormat euiTry = MacAddressFormat.builder()
+        EuiFormat euiTry = EuiFormat.builder()
                 .readRefusal((text, from, to, format, reason, index) -> fail(text, from, to, format, reason, index))
                 .build();
         kinds.add(new Kind("eui-48", EUIS, true) {
@@ -902,7 +902,7 @@ class CallerFunctionsTest {
             Object octets(byte[] text, int from, int to) { return eui.readValue(text, from, to, eui48); }
             Optional<?> tryRead(String text) { return euiTry.tryReadValue(text, eui48); }
             boolean isValid(String text) { return euiTry.isValid(text); }
-            Object defaultRead(String text) { return MacAddressFormat.STANDARD.readBytes(text); }
+            Object defaultRead(String text) { return EuiFormat.STANDARD.readBytes(text); }
         });
         HostNameFormat names = noIdn().readRefusal(recording(HostNameFormat.ReadRefusal.class)).build();
         HostNameFormat nameTry = noIdn().readRefusal(failing(HostNameFormat.ReadRefusal.class)).build();

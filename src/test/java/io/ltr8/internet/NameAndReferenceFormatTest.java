@@ -175,14 +175,14 @@ class NameAndReferenceFormatTest {
     private static List<EntryPoint> entryPoints() {
         HostNameFormat names = HostNameFormat.STANDARD;
         HostFormat hosts = HostFormat.STANDARD;
-        MacAddressFormat eui48 = MacAddressFormat.STANDARD;
-        MacAddressFormat eui64 = MacAddressFormat.builder().width(MacAddressFormat.Width.EUI_64).build();
+        EuiFormat eui48 = EuiFormat.STANDARD;
+        EuiFormat eui64 = EuiFormat.builder().width(EuiFormat.Width.EUI_64).build();
         List<EntryPoint> points = new ArrayList<>(List.of(
                 new EntryPoint("HostNameFormat.STANDARD", names::readHostName, names::tryReadHostName, names::isValid),
                 new EntryPoint("HostFormat.STANDARD", hosts::readHost, hosts::tryReadHost, hosts::isValid),
-                new EntryPoint("MacAddressFormat.STANDARD", text -> List.of(eui48.readBytes(text)),
+                new EntryPoint("EuiFormat.STANDARD", text -> List.of(eui48.readBytes(text)),
                         text -> eui48.tryReadBytes(text).map(List::of), eui48::isValid),
-                new EntryPoint("MacAddressFormat EUI-64", text -> List.of(eui64.readBytes(text)),
+                new EntryPoint("EuiFormat EUI-64", text -> List.of(eui64.readBytes(text)),
                         text -> eui64.tryReadBytes(text).map(List::of), eui64::isValid),
                 new EntryPoint("ASCII_NAMES", ASCII_NAMES::readHostName, ASCII_NAMES::tryReadHostName,
                         ASCII_NAMES::isValid)));

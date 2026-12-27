@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import io.ltr8.internet.MacAddressFormat.Width;
+import io.ltr8.internet.EuiFormat.Width;
 import java.net.Inet6Address;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -20,10 +20,10 @@ import org.junit.jupiter.api.Test;
  */
 class WriteTextTest {
 
-    private static final Inet4AddressFormat IPV4 = Inet4AddressFormat.STANDARD;
-    private static final Inet6AddressFormat IPV6 = Inet6AddressFormat.STANDARD;
-    private static final MacAddressFormat EUI48 = MacAddressFormat.STANDARD;
-    private static final MacAddressFormat EUI64 = MacAddressFormat.builder().width(Width.EUI_64).build();
+    private static final Ipv4AddressFormat IPV4 = Ipv4AddressFormat.STANDARD;
+    private static final Ipv6AddressFormat IPV6 = Ipv6AddressFormat.STANDARD;
+    private static final EuiFormat EUI48 = EuiFormat.STANDARD;
+    private static final EuiFormat EUI64 = EuiFormat.builder().width(Width.EUI_64).build();
 
     @Test
     void anIpv6AddressIsRfc5952sText() {

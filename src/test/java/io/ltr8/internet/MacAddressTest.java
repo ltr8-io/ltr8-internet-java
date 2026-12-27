@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.ltr8.internet.MacAddressFormat.Width;
+import io.ltr8.internet.EuiFormat.Width;
 import io.ltr8.internet.MacAddressSyntaxException.Reason;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -17,8 +17,8 @@ class MacAddressTest {
 
     private static final String BEFORE = "mac ";
     private static final String AFTER = "-0";
-    private static final MacAddressFormat EUI48 = MacAddressFormat.STANDARD;
-    private static final MacAddressFormat EUI64 = MacAddressFormat.builder().width(Width.EUI_64).build();
+    private static final EuiFormat EUI48 = EuiFormat.STANDARD;
+    private static final EuiFormat EUI64 = EuiFormat.builder().width(Width.EUI_64).build();
 
     private static void refuses(String text, Reason reason, int index) {
         MacAddressSyntaxException thrown = assertThrows(MacAddressSyntaxException.class,

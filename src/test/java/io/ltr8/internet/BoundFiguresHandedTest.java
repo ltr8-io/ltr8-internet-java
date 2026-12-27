@@ -89,9 +89,9 @@ class BoundFiguresHandedTest {
     void anIpv4NetworksPrefixLengthIsHandedWithTheBoundItBreaks() {
         Recorded read = new Recorded();
         Recorded write = new Recorded();
-        CidrInet4NetworkFormat format = CidrInet4NetworkFormat.builder().minPrefix(16).maxPrefix(24)
-                .readRefusal(read.as(CidrInet4NetworkFormat.ReadRefusal.class))
-                .writeRefusal(write.as(CidrInet4NetworkFormat.WriteRefusal.class)).build();
+        Ipv4NetworkFormat format = Ipv4NetworkFormat.builder().minPrefix(16).maxPrefix(24)
+                .readRefusal(read.as(Ipv4NetworkFormat.ReadRefusal.class))
+                .writeRefusal(write.as(Ipv4NetworkFormat.WriteRefusal.class)).build();
         CidrConstraintException.Constraint min = CidrConstraintException.Constraint.MIN_PREFIX;
         CidrConstraintException.Constraint max = CidrConstraintException.Constraint.MAX_PREFIX;
         ReadOf reads = new ReadOf(format::readString, format::readString);
@@ -114,9 +114,9 @@ class BoundFiguresHandedTest {
     void anIpv6NetworksPrefixLengthIsHandedWithTheBoundItBreaks() {
         Recorded read = new Recorded();
         Recorded write = new Recorded();
-        CidrInet6NetworkFormat format = CidrInet6NetworkFormat.builder().minPrefix(32).maxPrefix(64)
-                .readRefusal(read.as(CidrInet6NetworkFormat.ReadRefusal.class))
-                .writeRefusal(write.as(CidrInet6NetworkFormat.WriteRefusal.class)).build();
+        Ipv6NetworkFormat format = Ipv6NetworkFormat.builder().minPrefix(32).maxPrefix(64)
+                .readRefusal(read.as(Ipv6NetworkFormat.ReadRefusal.class))
+                .writeRefusal(write.as(Ipv6NetworkFormat.WriteRefusal.class)).build();
         CidrConstraintException.Constraint min = CidrConstraintException.Constraint.MIN_PREFIX;
         CidrConstraintException.Constraint max = CidrConstraintException.Constraint.MAX_PREFIX;
         ReadOf reads = new ReadOf(format::readString, format::readString);

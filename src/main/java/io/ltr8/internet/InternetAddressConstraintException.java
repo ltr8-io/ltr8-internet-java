@@ -1,7 +1,7 @@
 package io.ltr8.internet;
 
 /**
- * Thrown by a read of {@link Inet4AddressFormat} or {@link Inet6AddressFormat} with its default refusal when the text
+ * Thrown by a read of {@link Ipv4AddressFormat} or {@link Ipv6AddressFormat} with its default refusal when the text
  * is an address and the format's options refuse it, and by a write that refuses an address: a different type from
  * {@link InternetAddressSyntaxException} so that text not of the format and a value outside the options are told apart.
  * {@link #constraint()} names the option; the message is for reading, and may change.

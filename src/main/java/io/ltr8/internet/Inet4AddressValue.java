@@ -2,7 +2,7 @@ package io.ltr8.internet;
 
 /**
  * Makes the value of an IPv4 address a read admits, from its 32 bits: given to
- * {@link Inet4AddressFormat#readValue(CharSequence, Inet4AddressValue)} at the read, in place of the JDK's factory, so
+ * {@link Ipv4AddressFormat#readValue(CharSequence, Inet4AddressValue)} at the read, in place of the JDK's factory, so
  * that the caller decides what is built.
  *
  * <p>A read calls it once for a text it admits, after the text is read and the format's options are judged, and

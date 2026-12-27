@@ -125,25 +125,25 @@ final class RefusalIndexTest {
 
     // The readers, one a format, each built with recording refusals.
 
-    private static Reader mac(MacAddressFormat.Width width) {
-        MacAddressFormat[] self = new MacAddressFormat[1];
-        self[0] = MacAddressFormat.builder().width(width)
+    private static Reader mac(EuiFormat.Width width) {
+        EuiFormat[] self = new EuiFormat[1];
+        self[0] = EuiFormat.builder().width(width)
                 .readRefusal((text, from, to, format, reason, index) ->
                         new Refused(format, self[0], "syntax", reason, index, null))
-                .writeRefusal(new MacAddressFormat.WriteRefusal() {
+                .writeRefusal(new EuiFormat.WriteRefusal() {
                     @Override
-                    public RuntimeException syntax(CharSequence text, MacAddressFormat format,
+                    public RuntimeException syntax(CharSequence text, EuiFormat format,
                             MacAddressSyntaxException.Reason reason, int index) {
                         return new Refused(format, self[0], "syntax", reason, index, null);
                     }
 
                     @Override
-                    public RuntimeException unwritable(MacAddressFormat format, InternetTextException.Reason reason) {
+                    public RuntimeException unwritable(EuiFormat format, InternetTextException.Reason reason) {
                         return new Refused(format, self[0], "unwritable", reason, NONE, null);
                     }
                 })
                 .build();
-        MacAddressFormat f = self[0];
+        EuiFormat f = self[0];
         return new Reader() {
             public void read(CharSequence text, int from, int to) {
                 f.readString(text, from, to);
@@ -161,33 +161,33 @@ final class RefusalIndexTest {
     }
 
     private static Reader inet4() {
-        Inet4AddressFormat[] self = new Inet4AddressFormat[1];
-        self[0] = Inet4AddressFormat.builder().readRefusal(new Inet4AddressFormat.ReadRefusal() {
+        Ipv4AddressFormat[] self = new Ipv4AddressFormat[1];
+        self[0] = Ipv4AddressFormat.builder().readRefusal(new Ipv4AddressFormat.ReadRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, Inet4AddressFormat format,
+            public RuntimeException syntax(CharSequence text, int from, int to, Ipv4AddressFormat format,
                     InternetAddressSyntaxException.Reason reason, int index) {
                 return new Refused(format, self[0], "syntax", reason, index, null);
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, Inet4AddressFormat format,
+            public RuntimeException constraint(CharSequence text, int from, int to, Ipv4AddressFormat format,
                     InternetAddressConstraintException.Constraint constraint) {
                 return new Refused(format, self[0], "constraint", constraint, NONE, null);
             }
-        }).writeRefusal(new Inet4AddressFormat.WriteRefusal() {
+        }).writeRefusal(new Ipv4AddressFormat.WriteRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, Inet4AddressFormat format,
+            public RuntimeException syntax(CharSequence text, Ipv4AddressFormat format,
                     InternetAddressSyntaxException.Reason reason, int index) {
                 return new Refused(format, self[0], "syntax", reason, index, null);
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, Inet4AddressFormat format,
+            public RuntimeException constraint(CharSequence text, Ipv4AddressFormat format,
                     InternetAddressConstraintException.Constraint constraint) {
                 return new Refused(format, self[0], "constraint", constraint, NONE, null);
             }
         }).build();
-        Inet4AddressFormat f = self[0];
+        Ipv4AddressFormat f = self[0];
         return new Reader() {
             public void read(CharSequence text, int from, int to) {
                 f.readString(text, from, to);
@@ -205,38 +205,38 @@ final class RefusalIndexTest {
     }
 
     private static Reader inet6() {
-        Inet6AddressFormat[] self = new Inet6AddressFormat[1];
-        self[0] = Inet6AddressFormat.builder().readRefusal(new Inet6AddressFormat.ReadRefusal() {
+        Ipv6AddressFormat[] self = new Ipv6AddressFormat[1];
+        self[0] = Ipv6AddressFormat.builder().readRefusal(new Ipv6AddressFormat.ReadRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, Inet6AddressFormat format,
+            public RuntimeException syntax(CharSequence text, int from, int to, Ipv6AddressFormat format,
                     InternetAddressSyntaxException.Reason reason, int index) {
                 return new Refused(format, self[0], "syntax", reason, index, null);
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, Inet6AddressFormat format,
+            public RuntimeException constraint(CharSequence text, int from, int to, Ipv6AddressFormat format,
                     InternetAddressConstraintException.Constraint constraint) {
                 return new Refused(format, self[0], "constraint", constraint, NONE, null);
             }
-        }).writeRefusal(new Inet6AddressFormat.WriteRefusal() {
+        }).writeRefusal(new Ipv6AddressFormat.WriteRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, Inet6AddressFormat format,
+            public RuntimeException syntax(CharSequence text, Ipv6AddressFormat format,
                     InternetAddressSyntaxException.Reason reason, int index) {
                 return new Refused(format, self[0], "syntax", reason, index, null);
             }
 
             @Override
-            public RuntimeException unwritable(Inet6AddressFormat format, InternetTextException.Reason reason) {
+            public RuntimeException unwritable(Ipv6AddressFormat format, InternetTextException.Reason reason) {
                 return new Refused(format, self[0], "unwritable", reason, NONE, null);
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, Inet6AddressFormat format,
+            public RuntimeException constraint(CharSequence text, Ipv6AddressFormat format,
                     InternetAddressConstraintException.Constraint constraint) {
                 return new Refused(format, self[0], "constraint", constraint, NONE, null);
             }
         }).build();
-        Inet6AddressFormat f = self[0];
+        Ipv6AddressFormat f = self[0];
         return new Reader() {
             public void read(CharSequence text, int from, int to) {
                 f.readString(text, from, to);
@@ -254,63 +254,63 @@ final class RefusalIndexTest {
     }
 
     private static Reader cidr4() {
-        CidrInet4NetworkFormat[] self = new CidrInet4NetworkFormat[1];
-        self[0] = CidrInet4NetworkFormat.builder().readRefusal(new CidrInet4NetworkFormat.ReadRefusal() {
+        Ipv4NetworkFormat[] self = new Ipv4NetworkFormat[1];
+        self[0] = Ipv4NetworkFormat.builder().readRefusal(new Ipv4NetworkFormat.ReadRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+            public RuntimeException syntax(CharSequence text, int from, int to, Ipv4NetworkFormat format,
                     CidrSyntaxException.Reason reason, int index) {
                 return new Refused(format, self[0], "syntax", reason, index, null);
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+            public RuntimeException constraint(CharSequence text, int from, int to, Ipv4NetworkFormat format,
                     CidrConstraintException.Constraint constraint) {
                 return new Refused(format, self[0], "constraint", constraint, NONE, null);
             }
 
             @Override
-            public RuntimeException hostBits(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+            public RuntimeException hostBits(CharSequence text, int from, int to, Ipv4NetworkFormat format,
                     long prefixLength) {
                 return new Refused(format, self[0], "hostBits", CidrConstraintException.Constraint.ZERO_HOST_BITS,
                         NONE, prefixLength);
             }
 
             @Override
-            public RuntimeException bound(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+            public RuntimeException bound(CharSequence text, int from, int to, Ipv4NetworkFormat format,
                     CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
                 return new Refused(format, self[0], "bound", constraint, NONE, List.of(prefixLength, bound));
             }
-        }).writeRefusal(new CidrInet4NetworkFormat.WriteRefusal() {
+        }).writeRefusal(new Ipv4NetworkFormat.WriteRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, CidrInet4NetworkFormat format,
+            public RuntimeException syntax(CharSequence text, Ipv4NetworkFormat format,
                     CidrSyntaxException.Reason reason, int index) {
                 return new Refused(format, self[0], "syntax", reason, index, null);
             }
 
             @Override
-            public RuntimeException bound(CharSequence text, CidrInet4NetworkFormat format,
+            public RuntimeException bound(CharSequence text, Ipv4NetworkFormat format,
                     CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
                 return new Refused(format, self[0], "bound", constraint, NONE, List.of(prefixLength, bound));
             }
 
             @Override
-            public RuntimeException unwritable(CidrInet4NetworkFormat format, InternetTextException.Reason reason) {
+            public RuntimeException unwritable(Ipv4NetworkFormat format, InternetTextException.Reason reason) {
                 return new Refused(format, self[0], "unwritable", reason, NONE, null);
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, CidrInet4NetworkFormat format,
+            public RuntimeException constraint(CharSequence text, Ipv4NetworkFormat format,
                     CidrConstraintException.Constraint constraint) {
                 return new Refused(format, self[0], "constraint", constraint, NONE, null);
             }
 
             @Override
-            public RuntimeException hostBits(CharSequence text, CidrInet4NetworkFormat format, long prefixLength) {
+            public RuntimeException hostBits(CharSequence text, Ipv4NetworkFormat format, long prefixLength) {
                 return new Refused(format, self[0], "hostBits", CidrConstraintException.Constraint.ZERO_HOST_BITS,
                         NONE, prefixLength);
             }
         }).build();
-        CidrInet4NetworkFormat f = self[0];
+        Ipv4NetworkFormat f = self[0];
         return new Reader() {
             public void read(CharSequence text, int from, int to) {
                 f.readString(text, from, to);
@@ -328,63 +328,63 @@ final class RefusalIndexTest {
     }
 
     private static Reader cidr6() {
-        CidrInet6NetworkFormat[] self = new CidrInet6NetworkFormat[1];
-        self[0] = CidrInet6NetworkFormat.builder().readRefusal(new CidrInet6NetworkFormat.ReadRefusal() {
+        Ipv6NetworkFormat[] self = new Ipv6NetworkFormat[1];
+        self[0] = Ipv6NetworkFormat.builder().readRefusal(new Ipv6NetworkFormat.ReadRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
+            public RuntimeException syntax(CharSequence text, int from, int to, Ipv6NetworkFormat format,
                     CidrSyntaxException.Reason reason, int index) {
                 return new Refused(format, self[0], "syntax", reason, index, null);
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
+            public RuntimeException constraint(CharSequence text, int from, int to, Ipv6NetworkFormat format,
                     CidrConstraintException.Constraint constraint) {
                 return new Refused(format, self[0], "constraint", constraint, NONE, null);
             }
 
             @Override
-            public RuntimeException hostBits(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
+            public RuntimeException hostBits(CharSequence text, int from, int to, Ipv6NetworkFormat format,
                     long prefixLength) {
                 return new Refused(format, self[0], "hostBits", CidrConstraintException.Constraint.ZERO_HOST_BITS,
                         NONE, prefixLength);
             }
 
             @Override
-            public RuntimeException bound(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
+            public RuntimeException bound(CharSequence text, int from, int to, Ipv6NetworkFormat format,
                     CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
                 return new Refused(format, self[0], "bound", constraint, NONE, List.of(prefixLength, bound));
             }
-        }).writeRefusal(new CidrInet6NetworkFormat.WriteRefusal() {
+        }).writeRefusal(new Ipv6NetworkFormat.WriteRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, CidrInet6NetworkFormat format,
+            public RuntimeException syntax(CharSequence text, Ipv6NetworkFormat format,
                     CidrSyntaxException.Reason reason, int index) {
                 return new Refused(format, self[0], "syntax", reason, index, null);
             }
 
             @Override
-            public RuntimeException bound(CharSequence text, CidrInet6NetworkFormat format,
+            public RuntimeException bound(CharSequence text, Ipv6NetworkFormat format,
                     CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
                 return new Refused(format, self[0], "bound", constraint, NONE, List.of(prefixLength, bound));
             }
 
             @Override
-            public RuntimeException unwritable(CidrInet6NetworkFormat format, InternetTextException.Reason reason) {
+            public RuntimeException unwritable(Ipv6NetworkFormat format, InternetTextException.Reason reason) {
                 return new Refused(format, self[0], "unwritable", reason, NONE, null);
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, CidrInet6NetworkFormat format,
+            public RuntimeException constraint(CharSequence text, Ipv6NetworkFormat format,
                     CidrConstraintException.Constraint constraint) {
                 return new Refused(format, self[0], "constraint", constraint, NONE, null);
             }
 
             @Override
-            public RuntimeException hostBits(CharSequence text, CidrInet6NetworkFormat format, long prefixLength) {
+            public RuntimeException hostBits(CharSequence text, Ipv6NetworkFormat format, long prefixLength) {
                 return new Refused(format, self[0], "hostBits", CidrConstraintException.Constraint.ZERO_HOST_BITS,
                         NONE, prefixLength);
             }
         }).build();
-        CidrInet6NetworkFormat f = self[0];
+        Ipv6NetworkFormat f = self[0];
         return new Reader() {
             public void read(CharSequence text, int from, int to) {
                 f.readString(text, from, to);
@@ -753,8 +753,8 @@ final class RefusalIndexTest {
             return null;
         }
         return switch (format) {
-            case "eui48" -> mac(MacAddressFormat.Width.EUI_48);
-            case "eui64" -> mac(MacAddressFormat.Width.EUI_64);
+            case "eui48" -> mac(EuiFormat.Width.EUI_48);
+            case "eui64" -> mac(EuiFormat.Width.EUI_64);
             case "ipv4" -> inet4();
             case "ipv6" -> inet6();
             case "cidr4", "cidr4-network" -> cidr4();

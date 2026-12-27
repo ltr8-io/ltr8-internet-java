@@ -9,10 +9,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.ltr8.internet.CidrConstraintException;
 import io.ltr8.internet.CidrInet4Network;
-import io.ltr8.internet.CidrInet4NetworkFormat;
+import io.ltr8.internet.Ipv4NetworkFormat;
 import io.ltr8.internet.CidrInet4NetworkValue;
 import io.ltr8.internet.CidrInet6Network;
-import io.ltr8.internet.CidrInet6NetworkFormat;
+import io.ltr8.internet.Ipv6NetworkFormat;
 import io.ltr8.internet.CidrInet6NetworkValue;
 import io.ltr8.internet.Host;
 import io.ltr8.internet.HostFormat;
@@ -21,15 +21,15 @@ import io.ltr8.internet.HostNameConstraintException;
 import io.ltr8.internet.HostNameFormat;
 import io.ltr8.internet.HostPort;
 import io.ltr8.internet.HostPortFormat;
-import io.ltr8.internet.Inet4AddressFormat;
+import io.ltr8.internet.Ipv4AddressFormat;
 import io.ltr8.internet.Inet4AddressValue;
-import io.ltr8.internet.Inet6AddressFormat;
+import io.ltr8.internet.Ipv6AddressFormat;
 import io.ltr8.internet.Inet6AddressValue;
 import io.ltr8.internet.InternetAddressConstraintException;
 import io.ltr8.internet.Iri;
 import io.ltr8.internet.IriConstraintException;
 import io.ltr8.internet.IriFormat;
-import io.ltr8.internet.MacAddressFormat;
+import io.ltr8.internet.EuiFormat;
 import io.ltr8.internet.MacAddressSyntaxException;
 import io.ltr8.internet.MacAddressValue;
 import io.ltr8.internet.Mailbox;
@@ -113,28 +113,28 @@ class TsonTieTest {
 
     // The facets made into one configured format.
 
-    static Inet4AddressFormat configure(Ipv4Type facets) {
-        Inet4AddressFormat.Builder builder = Inet4AddressFormat.builder().excluding(facets.excluding());
+    static Ipv4AddressFormat configure(Ipv4Type facets) {
+        Ipv4AddressFormat.Builder builder = Ipv4AddressFormat.builder().excluding(facets.excluding());
         facets.within().ifPresent(builder::within);
         return builder.build();
     }
 
-    static Inet6AddressFormat configure(Ipv6Type facets) {
-        Inet6AddressFormat.Builder builder = Inet6AddressFormat.builder().excluding(facets.excluding());
+    static Ipv6AddressFormat configure(Ipv6Type facets) {
+        Ipv6AddressFormat.Builder builder = Ipv6AddressFormat.builder().excluding(facets.excluding());
         facets.within().ifPresent(builder::within);
         return builder.build();
     }
 
-    static CidrInet4NetworkFormat configure(Cidr4Type facets) {
-        CidrInet4NetworkFormat.Builder builder = CidrInet4NetworkFormat.builder().excluding(facets.excluding());
+    static Ipv4NetworkFormat configure(Cidr4Type facets) {
+        Ipv4NetworkFormat.Builder builder = Ipv4NetworkFormat.builder().excluding(facets.excluding());
         facets.minPrefix().ifPresent(prefix -> builder.minPrefix(Math.toIntExact(prefix)));
         facets.maxPrefix().ifPresent(prefix -> builder.maxPrefix(Math.toIntExact(prefix)));
         facets.within().ifPresent(builder::within);
         return builder.build();
     }
 
-    static CidrInet6NetworkFormat configure(Cidr6Type facets) {
-        CidrInet6NetworkFormat.Builder builder = CidrInet6NetworkFormat.builder().excluding(facets.excluding());
+    static Ipv6NetworkFormat configure(Cidr6Type facets) {
+        Ipv6NetworkFormat.Builder builder = Ipv6NetworkFormat.builder().excluding(facets.excluding());
         facets.minPrefix().ifPresent(prefix -> builder.minPrefix(Math.toIntExact(prefix)));
         facets.maxPrefix().ifPresent(prefix -> builder.maxPrefix(Math.toIntExact(prefix)));
         facets.within().ifPresent(builder::within);
@@ -142,8 +142,8 @@ class TsonTieTest {
     }
 
     /** TSON's {@code mac} is an EUI-48, which is the format's default width. */
-    static MacAddressFormat configure(MacType facets) {
-        return MacAddressFormat.builder().build();
+    static EuiFormat configure(MacType facets) {
+        return EuiFormat.builder().build();
     }
 
     static HostNameFormat configure(HostnameType facets) {
@@ -351,7 +351,7 @@ class TsonTieTest {
                 CidrInet6Network.class);
         assertEquals("2001:db8::/32", write(cidr6, read(cidr6, "2001:DB8::/32")));
 
-        MacAddressFormat mac = configure(new MacType());
+        EuiFormat mac = configure(new MacType());
         Tie macBytes = tie(mac, byte[].class);
         assertEquals("00-1A-2B-3C-4D-5E", write(macBytes, read(macBytes, "00:1a:2b:3c:4d:5e")));
         Tie macLong = tie(mac, long.class);
@@ -442,8 +442,8 @@ class TsonTieTest {
      */
     @Test
     void noFormatHasTwoMethodsOfOneShape() throws NoSuchMethodException {
-        for (Class<?> of : List.of(MacAddressFormat.class, Inet4AddressFormat.class, Inet6AddressFormat.class,
-                CidrInet4NetworkFormat.class, CidrInet6NetworkFormat.class, HostNameFormat.class, HostFormat.class,
+        for (Class<?> of : List.of(EuiFormat.class, Ipv4AddressFormat.class, Ipv6AddressFormat.class,
+                Ipv4NetworkFormat.class, Ipv6NetworkFormat.class, HostNameFormat.class, HostFormat.class,
                 HostPortFormat.class, MailboxFormat.class, IriFormat.class, UriTemplateFormat.class)) {
             Map<String, Method> shapes = new HashMap<>();
             for (Method method : of.getMethods()) {

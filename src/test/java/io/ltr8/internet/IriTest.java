@@ -237,10 +237,10 @@ class IriTest {
         }
         int[] read = new int[2];
         for (String text : texts) {
-            boolean v6 = Inet6AddressFormat.STANDARD.isValid(text);
+            boolean v6 = Ipv6AddressFormat.STANDARD.isValid(text);
             assertEquals(v6, URI_FORMAT.isValid("//[" + text + "]"), text);
             if (text.indexOf(':') < 0 && text.indexOf('/') < 0) {
-                boolean v4 = Inet4AddressFormat.STANDARD.isValid(text);
+                boolean v4 = Ipv4AddressFormat.STANDARD.isValid(text);
                 assertEquals(v4 ? Kind.IPV4 : Kind.REG_NAME, uri("//" + text).authority().orElseThrow().host().kind(),
                         text);
                 read[0] += v4 ? 1 : 0;

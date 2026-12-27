@@ -6,8 +6,8 @@ A Java library, `io.ltr8.internet`, of native recognizers for the text forms of 
 derived property, RFC 5893's Bidi rule, RFC 3492's Punycode), `Host` (a host name or an address), `HostPort` (RFC 3986
 §3.2.2's host with §3.2.3's port), `UriTemplate` (RFC 6570) and `Mailbox` (RFC 5321's mailbox, which
 `MailboxFormat`'s options widen to RFC 5322's `dot-atom` `addr-spec` and RFC 6531). Each type is read and written by a
-format, which reads a text to a value or refuses it and writes a value or refuses it: `MacAddressFormat`,
-`Inet4AddressFormat`, `Inet6AddressFormat`, `CidrInet4NetworkFormat`, `CidrInet6NetworkFormat`, `HostNameFormat`,
+format, which reads a text to a value or refuses it and writes a value or refuses it: `EuiFormat`,
+`Ipv4AddressFormat`, `Ipv6AddressFormat`, `Ipv4NetworkFormat`, `Ipv6NetworkFormat`, `HostNameFormat`,
 `HostFormat`, `HostPortFormat`, `MailboxFormat`, `IriFormat` and `UriTemplateFormat`. What narrows a format is an
 option of its builder. Each format reads through an engine of the package's own, not public (`InternetAddressParser`,
 `CidrNetworkParser`, `HostNameParser`, `HostPortParser`, `IriReferenceParser`, `MailboxParser`; a template's is

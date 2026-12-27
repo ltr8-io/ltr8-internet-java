@@ -24,7 +24,7 @@ class FormatSurfaceTest {
 
     /** The formats, each with the reads it names after a type and the writes it takes, beside its accessors. */
     private static final Map<Class<?>, Set<String>> FORMATS = Map.ofEntries(Map.entry(
-            MacAddressFormat.class, Set.of("field STANDARD", "builder()", "width()",
+            EuiFormat.class, Set.of("field STANDARD", "builder()", "width()",
                     "readBytes(CharSequence)", "readBytes(CharSequence,int,int)", "readBytes(byte[],int,int)",
                     "readLong(CharSequence)", "readLong(CharSequence,int,int)", "readLong(byte[],int,int)",
                     "readValue(CharSequence,MacAddressValue)", "readValue(CharSequence,int,int,MacAddressValue)",
@@ -39,18 +39,18 @@ class FormatSurfaceTest {
                     "isValid(byte[],int,int)", "isWritable(CharSequence)", "isWritable(byte[])", "isWritable(long)",
                     "write(StringBuilder,byte[])",
                     "write(StringBuilder,long)", "write(StringBuilder,String)", "write(byte[],int,long)")),
-            Map.entry(Inet4AddressFormat.class, union(reads("Inet4Address", "Inet4AddressValue"), Set.of("within()",
+            Map.entry(Ipv4AddressFormat.class, union(reads("Inet4Address", "Inet4AddressValue"), Set.of("within()",
                     "excluding()", "isWritable(Inet4Address)", "isWritable(int)", "write(StringBuilder,Inet4Address)",
                     "write(StringBuilder,int)", "write(StringBuilder,String)", "write(byte[],int,int)"))),
-            Map.entry(Inet6AddressFormat.class, union(reads("Inet6Address", "Inet6AddressValue"), Set.of("within()",
+            Map.entry(Ipv6AddressFormat.class, union(reads("Inet6Address", "Inet6AddressValue"), Set.of("within()",
                     "excluding()", "isWritable(Inet6Address)", "isWritable(long,long)",
                     "write(StringBuilder,Inet6Address)", "write(StringBuilder,long,long)", "write(StringBuilder,String)",
                     "write(byte[],int,long,long)"))),
-            Map.entry(CidrInet4NetworkFormat.class, union(reads("CidrInet4Network", "CidrInet4NetworkValue"), Set.of(
+            Map.entry(Ipv4NetworkFormat.class, union(reads("CidrInet4Network", "CidrInet4NetworkValue"), Set.of(
                     "minPrefix()", "maxPrefix()", "within()", "excluding()", "isWritable(CidrInet4Network)",
                     "isWritable(int,int)", "write(StringBuilder,CidrInet4Network)", "write(StringBuilder,int,int)",
                     "write(StringBuilder,String)", "write(byte[],int,int,int)"))),
-            Map.entry(CidrInet6NetworkFormat.class, union(reads("CidrInet6Network", "CidrInet6NetworkValue"), Set.of(
+            Map.entry(Ipv6NetworkFormat.class, union(reads("CidrInet6Network", "CidrInet6NetworkValue"), Set.of(
                     "minPrefix()", "maxPrefix()", "within()", "excluding()", "isWritable(CidrInet6Network)",
                     "isWritable(long,long,int)", "write(StringBuilder,CidrInet6Network)",
                     "write(StringBuilder,long,long,int)", "write(StringBuilder,String)",
@@ -79,12 +79,12 @@ class FormatSurfaceTest {
             "build()");
 
     private static final Map<Class<?>, Set<String>> BUILDERS = Map.ofEntries(
-            Map.entry(MacAddressFormat.Builder.class, union(REFUSALS, Set.of("width(Width)"))),
-            Map.entry(Inet4AddressFormat.Builder.class, union(REFUSALS, Set.of("within(List)", "excluding(List)"))),
-            Map.entry(Inet6AddressFormat.Builder.class, union(REFUSALS, Set.of("within(List)", "excluding(List)"))),
-            Map.entry(CidrInet4NetworkFormat.Builder.class, union(REFUSALS, Set.of("minPrefix(long)",
+            Map.entry(EuiFormat.Builder.class, union(REFUSALS, Set.of("width(Width)"))),
+            Map.entry(Ipv4AddressFormat.Builder.class, union(REFUSALS, Set.of("within(List)", "excluding(List)"))),
+            Map.entry(Ipv6AddressFormat.Builder.class, union(REFUSALS, Set.of("within(List)", "excluding(List)"))),
+            Map.entry(Ipv4NetworkFormat.Builder.class, union(REFUSALS, Set.of("minPrefix(long)",
                     "maxPrefix(long)", "within(List)", "excluding(List)"))),
-            Map.entry(CidrInet6NetworkFormat.Builder.class, union(REFUSALS, Set.of("minPrefix(long)",
+            Map.entry(Ipv6NetworkFormat.Builder.class, union(REFUSALS, Set.of("minPrefix(long)",
                     "maxPrefix(long)",
                     "within(List)", "excluding(List)"))),
             Map.entry(HostNameFormat.Builder.class, union(REFUSALS, Set.of("allowIdn(boolean)"))),
@@ -157,7 +157,7 @@ class FormatSurfaceTest {
                 formats.add(type.getName().substring(type.getPackageName().length() + 1));
             }
         }
-        Set<String> expected = new TreeSet<>(Set.of("MacAddressFormat$Width"));
+        Set<String> expected = new TreeSet<>(Set.of("EuiFormat$Width"));
         for (Class<?> format : FORMATS.keySet()) {
             String name = format.getSimpleName();
             expected.addAll(List.of(name, name + "$Builder", name + "$ReadRefusal", name + "$WriteRefusal"));
@@ -305,8 +305,8 @@ class FormatSurfaceTest {
                 }
             }
         }
-        assertEquals(Set.of(MacAddressFormat.class, Inet6AddressFormat.class, CidrInet4NetworkFormat.class,
-                CidrInet6NetworkFormat.class, HostFormat.class, HostPortFormat.class), unwritable);
+        assertEquals(Set.of(EuiFormat.class, Ipv6AddressFormat.class, Ipv4NetworkFormat.class,
+                Ipv6NetworkFormat.class, HostFormat.class, HostPortFormat.class), unwritable);
     }
 
     /** No format holds a value of a type: none is generic, and so a read's type is its name's. */

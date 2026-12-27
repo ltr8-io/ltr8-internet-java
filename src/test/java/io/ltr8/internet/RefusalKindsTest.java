@@ -20,15 +20,15 @@ class RefusalKindsTest {
 
     @Test
     void anAddressRefusalIsOneOfTheTwoKindsOfItsBase() {
-        assertEquals("syntax UNEXPECTED_END 5", address(() -> Inet4AddressFormat.STANDARD.readInet4Address("1.2.3")));
-        assertEquals("constraint WITHIN", address(() -> Inet4AddressFormat.builder()
+        assertEquals("syntax UNEXPECTED_END 5", address(() -> Ipv4AddressFormat.STANDARD.readInet4Address("1.2.3")));
+        assertEquals("constraint WITHIN", address(() -> Ipv4AddressFormat.builder()
                 .within(List.of(CidrInet4Network.parse("10.0.0.0/8"))).build().readInet4Address("192.0.2.1")));
     }
 
     @Test
     void aNetworkRefusalIsOneOfTheTwoKindsOfItsBase() {
         assertEquals("syntax SLASH 8", network(() -> CidrInet4Network.parse("10.0.0.0")));
-        assertEquals("constraint MAX_PREFIX", network(() -> CidrInet4NetworkFormat.builder().maxPrefix(16).build()
+        assertEquals("constraint MAX_PREFIX", network(() -> Ipv4NetworkFormat.builder().maxPrefix(16).build()
                 .readCidrInet4Network("10.0.0.0/24")));
     }
 

@@ -2,8 +2,8 @@ package io.ltr8.internet;
 
 /**
  * Makes the value of an EUI-48 or EUI-64 address a read admits, from its octets as a number: given to
- * {@link MacAddressFormat#readValue(CharSequence, MacAddressValue)} at the read, in place of the array
- * {@link MacAddressFormat#readBytes(CharSequence)} returns, so that the caller decides what is built. A read calls it
+ * {@link EuiFormat#readValue(CharSequence, MacAddressValue)} at the read, in place of the array
+ * {@link EuiFormat#readBytes(CharSequence)} returns, so that the caller decides what is built. A read calls it
  * once for a text it admits and never for one it refuses.
  *
  * @param <T> the value the read returns

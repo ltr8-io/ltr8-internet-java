@@ -135,7 +135,7 @@ final class LegacyIriGrammar {
             }
             return new Iri.Host(Iri.Host.Kind.IP_FUTURE, literal);
         }
-        if (!Inet6AddressFormat.STANDARD.isValid(literal)) {
+        if (!Ipv6AddressFormat.STANDARD.isValid(literal)) {
             throw fail("has an IP literal at index " + from + " that is not an IPv6 address (RFC 3986 \u00A73.2.2)",
                     from);
         }

@@ -12,10 +12,10 @@ import java.util.Objects;
  * separator throughout, the two being alternatives rather than a character class, so a mixed spelling
  * ({@code AA-BB:CC-DD:EE-FF}) is not an address. A text of one width is not an address of the other.
  *
- * <p>{@link MacAddressFormat} reads and writes them, one width a format: {@link MacAddressFormat#STANDARD} is
- * EUI-48's, and {@link MacAddressFormat#builder()} makes EUI-64's. A read answers the octets, the octets as a number,
+ * <p>{@link EuiFormat} reads and writes them, one width a format: {@link EuiFormat#STANDARD} is
+ * EUI-48's, and {@link EuiFormat#builder()} makes EUI-64's. A read answers the octets, the octets as a number,
  * the text as given, or what the caller's {@link MacAddressValue} makes of the number, and a refusal is what the
- * format's {@link MacAddressFormat.ReadRefusal} answers. A write appends RFC 9542 §1.1's notation to a
+ * format's {@link EuiFormat.ReadRefusal} answers. A write appends RFC 9542 §1.1's notation to a
  * {@link StringBuilder}, or writes it into a {@code byte[]}.
  *
  * <p>A format's text is any {@link CharSequence}, read in place: copied only to build a refusal, and taken whole or as

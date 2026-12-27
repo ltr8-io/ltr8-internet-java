@@ -22,7 +22,7 @@ import java.util.Optional;
  * <p>A host's value is its member's: a name compares by name, and an address by its family and octets, so that
  * {@code [::1]}, {@code ::1} and {@code 0:0:0:0:0:0:0:1} are one value, and {@code 127.0.0.1} and
  * {@code ::ffff:127.0.0.1} are two. A write appends {@link Host#text()}, the member's canonical text: a name's
- * U-label form, as {@link HostNameFormat} writes it, a dotted quad, or RFC 5952's text, as {@link Inet6AddressFormat}
+ * U-label form, as {@link HostNameFormat} writes it, a dotted quad, or RFC 5952's text, as {@link Ipv6AddressFormat}
  * writes it, never bracketed. A host or a {@link Host.Address} is written but an IPv6 address with a scope, which the
  * text has no place for, and which the format's {@link WriteRefusal} refuses, though its {@code text()} answers the
  * address without the scope. The writes of an {@code int} and of two
@@ -266,7 +266,7 @@ public final class HostFormat {
 
     /**
      * Appends {@code address}'s canonical text, {@link Host.Address#text()}: an IPv4 address's dotted quad, or an
-     * IPv6 address in RFC 5952's text, never bracketed, as {@link Inet6AddressFormat} writes it. {@link #readHost}
+     * IPv6 address in RFC 5952's text, never bracketed, as {@link Ipv6AddressFormat} writes it. {@link #readHost}
      * reads it back to an equal host.
      *
      * @throws RuntimeException what {@link WriteRefusal#unwritable} answers, where {@code address} is an IPv6 address

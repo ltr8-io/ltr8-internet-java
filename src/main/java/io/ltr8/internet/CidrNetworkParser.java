@@ -7,8 +7,8 @@ import java.util.OptionalInt;
 import java.util.OptionalLong;
 
 /**
- * Reads a network of one family and judges it against the options: the engine of {@link CidrInet4NetworkFormat} and
- * {@link CidrInet6NetworkFormat}, from {@link CidrInet4Network#parser()} or {@link CidrInet6Network#parser()}, and of
+ * Reads a network of one family and judges it against the options: the engine of {@link Ipv4NetworkFormat} and
+ * {@link Ipv6NetworkFormat}, from {@link CidrInet4Network#parser()} or {@link CidrInet6Network#parser()}, and of
  * {@link CidrInet4Network#parse(CharSequence)} and {@link CidrInet6Network#parse(CharSequence)}. Immutable, and safe to
  * share between threads.
  *

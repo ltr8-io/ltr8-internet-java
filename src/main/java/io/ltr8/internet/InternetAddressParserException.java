@@ -1,7 +1,7 @@
 package io.ltr8.internet;
 
 /**
- * A refusal of an IPv4 or IPv6 address by a read or a write of {@link Inet4AddressFormat} or {@link Inet6AddressFormat}
+ * A refusal of an IPv4 or IPv6 address by a read or a write of {@link Ipv4AddressFormat} or {@link Ipv6AddressFormat}
  * with its default refusal: a {@link InternetAddressSyntaxException} where the text is not an address, or a
  * {@link InternetAddressConstraintException} where a format's options do not admit it. A caller catches this one type
  * and switches over it, and the switch needs no {@code default}, as the permitted kinds are all there are:

@@ -31,7 +31,7 @@ class FormatParseAllocationTest {
     private static final int MAC_TO = MAC_IN_BUFFER.indexOf(']');
     private static final byte[] MAC_BYTES = MAC_IN_BUFFER.getBytes(StandardCharsets.US_ASCII);
     private static final String MAC_REFUSED = "00-00-5E-00-53-0G";
-    private static final MacAddressFormat MAC_HELD = MacAddressFormat.builder()
+    private static final EuiFormat MAC_HELD = EuiFormat.builder()
             .readRefusal((text, from, to, format, reason, index) -> HELD)
             .writeRefusal(HeldWriteRefusals.mac(HELD)).build();
     private static final MacAddressValue<Object> MAC_NOTHING = address -> Boolean.TRUE;
@@ -40,42 +40,42 @@ class FormatParseAllocationTest {
     private static final String V4_IN_BUFFER = "host [192.0.2.1] port";
     private static final byte[] V4_BYTES = V4_IN_BUFFER.getBytes(StandardCharsets.US_ASCII);
     private static final String V4_OUTSIDE = "198.51.100.1";
-    private static final Inet4AddressFormat V4_FORMAT = Inet4AddressFormat.builder()
+    private static final Ipv4AddressFormat V4_FORMAT = Ipv4AddressFormat.builder()
             .within(List.of(CidrInet4Network.parse("192.0.2.0/24")))
             .excluding(List.of(CidrInet4Network.parse("192.0.2.128/25"))).build();
-    private static final Inet4AddressFormat V4_HELD = Inet4AddressFormat.builder()
-            .within(List.of(CidrInet4Network.parse("192.0.2.0/24"))).readRefusal(new Inet4AddressFormat.ReadRefusal() {
+    private static final Ipv4AddressFormat V4_HELD = Ipv4AddressFormat.builder()
+            .within(List.of(CidrInet4Network.parse("192.0.2.0/24"))).readRefusal(new Ipv4AddressFormat.ReadRefusal() {
                 @Override
-                public RuntimeException syntax(CharSequence text, int from, int to, Inet4AddressFormat format,
+                public RuntimeException syntax(CharSequence text, int from, int to, Ipv4AddressFormat format,
                         InternetAddressSyntaxException.Reason reason, int index) {
                     return HELD;
                 }
 
                 @Override
-                public RuntimeException constraint(CharSequence text, int from, int to, Inet4AddressFormat format,
+                public RuntimeException constraint(CharSequence text, int from, int to, Ipv4AddressFormat format,
                         InternetAddressConstraintException.Constraint constraint) {
                     return HELD;
                 }
             }).build();
     private static final Inet4AddressValue<Object> V4_NOTHING = address -> Boolean.TRUE;
-    private static final Inet4Address V4_ADDRESS = Inet4AddressFormat.STANDARD.readInet4Address(V4);
+    private static final Inet4Address V4_ADDRESS = Ipv4AddressFormat.STANDARD.readInet4Address(V4);
 
     private static final String V6 = "2001:db8::1";
     private static final String V6_IN_BUFFER = "host [2001:db8::1] port";
     private static final byte[] V6_BYTES = V6_IN_BUFFER.getBytes(StandardCharsets.US_ASCII);
     private static final String V6_OUTSIDE = "2001:db9::1";
-    private static final Inet6AddressFormat V6_FORMAT = Inet6AddressFormat.builder()
+    private static final Ipv6AddressFormat V6_FORMAT = Ipv6AddressFormat.builder()
             .within(List.of(CidrInet6Network.parse("2001:db8::/32")))
             .excluding(List.of(CidrInet6Network.parse("2001:db8:ffff::/48"))).build();
     private static final Inet6AddressValue<Object> V6_NOTHING = (high, low) -> Boolean.TRUE;
-    private static final Inet6Address V6_ADDRESS = Inet6AddressFormat.STANDARD.readInet6Address(V6);
+    private static final Inet6Address V6_ADDRESS = Ipv6AddressFormat.STANDARD.readInet6Address(V6);
 
     private static final String CIDR4 = "10.0.0.0/8";
-    private static final CidrInet4NetworkFormat CIDR4_FORMAT = CidrInet4NetworkFormat.builder().minPrefix(8)
+    private static final Ipv4NetworkFormat CIDR4_FORMAT = Ipv4NetworkFormat.builder().minPrefix(8)
             .within(List.of(CidrInet4Network.parse("10.0.0.0/8"))).build();
     private static final CidrInet4NetworkValue<Object> CIDR4_NOTHING = (address, prefixLength) -> Boolean.TRUE;
     private static final String CIDR6 = "2001:db8::/32";
-    private static final CidrInet6NetworkFormat CIDR6_FORMAT = CidrInet6NetworkFormat.builder().maxPrefix(64)
+    private static final Ipv6NetworkFormat CIDR6_FORMAT = Ipv6NetworkFormat.builder().maxPrefix(64)
             .excluding(List.of(CidrInet6Network.parse("2001:db9::/32"))).build();
     private static final CidrInet6NetworkValue<Object> CIDR6_NOTHING = (high, low, prefixLength) -> Boolean.TRUE;
 
@@ -160,8 +160,8 @@ class FormatParseAllocationTest {
 
     @Test
     void macAddress() {
-        AllocationProbe.Ledger ledger = new AllocationProbe.Ledger("MacAddressFormat");
-        MacAddressFormat format = MacAddressFormat.STANDARD;
+        AllocationProbe.Ledger ledger = new AllocationProbe.Ledger("EuiFormat");
+        EuiFormat format = EuiFormat.STANDARD;
         ledger.noneBeyond("readBytes \"" + MAC + "\"", () -> sink = format.readBytes(MAC), () -> sink = new byte[6]);
         ledger.none("readLong", () -> AllocationProbe.index = (int) format.readLong(MAC));
         ledger.none("readLong ranged", () -> AllocationProbe.index = (int) format.readLong(MAC_IN_BUFFER, MAC_FROM,
@@ -188,7 +188,7 @@ class FormatParseAllocationTest {
 
     @Test
     void ipv4() {
-        AllocationProbe.Ledger ledger = new AllocationProbe.Ledger("Inet4AddressFormat");
+        AllocationProbe.Ledger ledger = new AllocationProbe.Ledger("Ipv4AddressFormat");
         Runnable value = () -> sink = inet(new byte[] {(byte) 192, 0, 2, 1});
         ledger.beyondAtMost("readInet4Address \"" + V4 + "\", within and excluding", () -> sink =
                 V4_FORMAT.readInet4Address(V4), value, 24);
@@ -216,7 +216,7 @@ class FormatParseAllocationTest {
 
     @Test
     void ipv6() {
-        AllocationProbe.Ledger ledger = new AllocationProbe.Ledger("Inet6AddressFormat");
+        AllocationProbe.Ledger ledger = new AllocationProbe.Ledger("Ipv6AddressFormat");
         ledger.none("readValue of a function that builds nothing", () -> sink = V6_FORMAT.readValue(V6, V6_NOTHING));
         ledger.none("the same, of octets", () -> sink = V6_FORMAT.readValue(V6_BYTES, 6, 17, V6_NOTHING));
         ledger.none("readString of a whole String", () -> sink = V6_FORMAT.readString(V6));
@@ -233,7 +233,7 @@ class FormatParseAllocationTest {
 
     @Test
     void networks() {
-        AllocationProbe.Ledger ledger = new AllocationProbe.Ledger("CidrInet4NetworkFormat, CidrInet6NetworkFormat");
+        AllocationProbe.Ledger ledger = new AllocationProbe.Ledger("Ipv4NetworkFormat, Ipv6NetworkFormat");
         ledger.none("IPv4 readValue of a function that builds nothing", () -> sink = CIDR4_FORMAT.readValue(CIDR4,
                 CIDR4_NOTHING));
         ledger.none("IPv4 readString of a whole String", () -> sink = CIDR4_FORMAT.readString(CIDR4));
@@ -402,7 +402,7 @@ class FormatParseAllocationTest {
     @Test
     void aRefusedTryReadOfOctets() {
         AllocationProbe.Ledger ledger = new AllocationProbe.Ledger("tryRead of octets, refused");
-        MacAddressFormat mac = MacAddressFormat.STANDARD;
+        EuiFormat mac = EuiFormat.STANDARD;
         refusedAlike(ledger, "tryReadBytes", MAC_REFUSED, mac::tryReadBytes, mac::tryReadBytes);
         refusedAlike(ledger, "tryReadLong", MAC_REFUSED, mac::tryReadLong, mac::tryReadLong);
         refusedAlike(ledger, "MAC tryReadValue", MAC_REFUSED, (t, f, e) -> mac.tryReadValue(t, f, e, MAC_NOTHING),
@@ -536,27 +536,27 @@ class FormatParseAllocationTest {
         ROOM.append(KEPT);
         Arrays.fill(DESTINATION, UNWRITTEN);
         AllocationProbe.Ledger ledger = new AllocationProbe.Ledger("refused writes");
-        Inet4AddressFormat v4 = Inet4AddressFormat.builder().within(List.of(CidrInet4Network.parse("192.0.2.0/24")))
+        Ipv4AddressFormat v4 = Ipv4AddressFormat.builder().within(List.of(CidrInet4Network.parse("192.0.2.0/24")))
                 .writeRefusal(HeldWriteRefusals.inet4(HELD)).build();
-        Inet4Address outside4 = Inet4AddressFormat.STANDARD.readInet4Address(V4_OUTSIDE);
+        Inet4Address outside4 = Ipv4AddressFormat.STANDARD.readInet4Address(V4_OUTSIDE);
         ledger.atMost("IPv4 address: its octets, which the JDK copies, and its text", refused(() -> v4.write(ROOM,
                 outside4)), 136);
         ledger.atMost("IPv4 bits: their text", refused(() -> v4.write(ROOM, 0xC6336401)), 112);
         ledger.atMost("IPv4 bits to octets: their text", refused(() -> v4.write(DESTINATION, 0, 0xC6336401)), 112);
         ledger.none("IPv4 String", refused(() -> v4.write(ROOM, V4_OUTSIDE)));
         ledger.none("IPv4 String of a syntax refused", refused(() -> v4.write(ROOM, "192.0.2.01")));
-        Inet6AddressFormat v6 = Inet6AddressFormat.builder().within(List.of(CidrInet6Network.parse("2001:db8::/32")))
+        Ipv6AddressFormat v6 = Ipv6AddressFormat.builder().within(List.of(CidrInet6Network.parse("2001:db8::/32")))
                 .writeRefusal(HeldWriteRefusals.inet6(HELD)).build();
-        Inet6Address outside6 = Inet6AddressFormat.STANDARD.readInet6Address(V6_OUTSIDE);
+        Inet6Address outside6 = Ipv6AddressFormat.STANDARD.readInet6Address(V6_OUTSIDE);
         ledger.atMost("IPv6 address: its octets, which the JDK copies, and its text", refused(() -> v6.write(ROOM,
                 outside6)), 168);
         ledger.atMost("IPv6 halves: their text", refused(() -> v6.write(ROOM, 0x20010DB900000000L, 1L)), 136);
         ledger.none("IPv6 String", refused(() -> v6.write(ROOM, V6_OUTSIDE)));
-        Inet6Address scoped = Inet6Address.getByAddress(null, Inet6AddressFormat.STANDARD.readInet6Address("fe80::1")
+        Inet6Address scoped = Inet6Address.getByAddress(null, Ipv6AddressFormat.STANDARD.readInet6Address("fe80::1")
                 .getAddress(), 3);
-        Inet6AddressFormat v6Held = Inet6AddressFormat.builder().writeRefusal(HeldWriteRefusals.inet6(HELD)).build();
+        Ipv6AddressFormat v6Held = Ipv6AddressFormat.builder().writeRefusal(HeldWriteRefusals.inet6(HELD)).build();
         ledger.none("IPv6 address with a scope: unwritable", refused(() -> v6Held.write(ROOM, scoped)));
-        CidrInet4NetworkFormat cidr4 = CidrInet4NetworkFormat.builder().minPrefix(16)
+        Ipv4NetworkFormat cidr4 = Ipv4NetworkFormat.builder().minPrefix(16)
                 .writeRefusal(HeldWriteRefusals.cidr4(HELD)).build();
         CidrInet4Network wide4 = CidrInet4Network.parse(CIDR4);
         ledger.atMost("IPv4 network: its prefix's octets, which it copies, and its text", refused(() -> cidr4.write(
@@ -569,7 +569,7 @@ class FormatParseAllocationTest {
                 ROOM, 0x0A000001, 24)), 120);
         ledger.none("IPv4 network's String of host bits set, at hostBits", refused(() -> cidr4.write(ROOM,
                 "10.0.0.1/24")));
-        CidrInet6NetworkFormat cidr6 = CidrInet6NetworkFormat.builder().maxPrefix(16)
+        Ipv6NetworkFormat cidr6 = Ipv6NetworkFormat.builder().maxPrefix(16)
                 .writeRefusal(HeldWriteRefusals.cidr6(HELD)).build();
         CidrInet6Network long6 = CidrInet6Network.parse(CIDR6);
         ledger.atMost("IPv6 network: its prefix's octets, which it copies, and its text", refused(() -> cidr6.write(
@@ -635,10 +635,10 @@ class FormatParseAllocationTest {
     @Test
     void isWritable() {
         AllocationProbe.Ledger ledger = new AllocationProbe.Ledger("isWritable");
-        ledger.none("MAC address's number", () -> sink = MacAddressFormat.STANDARD.isWritable(0x00005E005301L));
-        ledger.none("MAC address's number, too wide", () -> sink = MacAddressFormat.STANDARD.isWritable(-1L));
+        ledger.none("MAC address's number", () -> sink = EuiFormat.STANDARD.isWritable(0x00005E005301L));
+        ledger.none("MAC address's number, too wide", () -> sink = EuiFormat.STANDARD.isWritable(-1L));
         byte[] six = {0, 0, 0x5E, 0, 0x53, 1};
-        ledger.none("MAC address's octets", () -> sink = MacAddressFormat.STANDARD.isWritable(six));
+        ledger.none("MAC address's octets", () -> sink = EuiFormat.STANDARD.isWritable(six));
         ledger.none("IPv4 bits", () -> sink = V4_FORMAT.isWritable(0xC0000201));
         ledger.none("IPv4 bits refused", () -> sink = V4_FORMAT.isWritable(0xC6336401));
         ledger.atMost("IPv4 address: its octets, which the JDK copies", () -> sink = V4_FORMAT.isWritable(V4_ADDRESS),
@@ -674,7 +674,7 @@ class FormatParseAllocationTest {
         ledger.none("mailbox's String", () -> sink = MAILBOX_FORMAT.isWritable(MAILBOX));
         ledger.none("reference's String", () -> sink = REFERENCE_FORMAT.isWritable(REFERENCE));
         ledger.none("template's String", () -> sink = TEMPLATE_FORMAT.isWritable(TEMPLATE));
-        ledger.none("MAC address's String", () -> sink = MacAddressFormat.STANDARD.isWritable(MAC));
+        ledger.none("MAC address's String", () -> sink = EuiFormat.STANDARD.isWritable(MAC));
         ledger.none("null String", () -> sink = TEMPLATE_FORMAT.isWritable((CharSequence) null));
         // A host name's internationalized label is judged by IDNA2008 for any text that holds one: what a check of a
         // value read again as text, or of a text, allocates beside the ASCII form's nothing.
