@@ -186,12 +186,22 @@ public final class MacAddressFormat {
         return Formats.optional(quiet(text, from, to, bytes));
     }
 
+    /** As {@link #tryReadBytes(CharSequence, int, int)}, of the octets {@code [from, to)} of {@code text}. */
+    public Optional<byte[]> tryReadBytes(byte[] text, int from, int to) {
+        return Formats.optional(quiet(text, from, to, bytes));
+    }
+
     public OptionalLong tryReadLong(CharSequence text) {
         return tryReadLong(text, 0, Formats.length(text));
     }
 
     /** What {@link #readLong(CharSequence, int, int)} would answer, or empty; the refusal is not called. */
     public OptionalLong tryReadLong(CharSequence text, int from, int to) {
+        return isValid(text, from, to) ? OptionalLong.of(number(text, from, to)) : OptionalLong.empty();
+    }
+
+    /** As {@link #tryReadLong(CharSequence, int, int)}, of the octets {@code [from, to)} of {@code text}. */
+    public OptionalLong tryReadLong(byte[] text, int from, int to) {
         return isValid(text, from, to) ? OptionalLong.of(number(text, from, to)) : OptionalLong.empty();
     }
 
@@ -208,12 +218,23 @@ public final class MacAddressFormat {
         return Formats.optional(quiet(text, from, to, Formats.value(value)), "MacAddressValue");
     }
 
+    /** As {@link #tryReadValue(CharSequence, int, int, MacAddressValue)}, of the octets {@code [from, to)}. */
+    public <T> Optional<T> tryReadValue(byte[] text, int from, int to, MacAddressValue<T> value) {
+        return Formats.optional(quiet(text, from, to, Formats.value(value)), "MacAddressValue");
+    }
+
     public Optional<String> tryReadString(CharSequence text) {
         return tryReadString(text, 0, Formats.length(text));
     }
 
     /** What {@link #readString(CharSequence, int, int)} would answer, or empty; the refusal is not called. */
     public Optional<String> tryReadString(CharSequence text, int from, int to) {
+        return quiet(text, from, to, ADMITTED) == Formats.REFUSED ? Optional.empty()
+                : Optional.of(Formats.string(text, from, to));
+    }
+
+    /** As {@link #tryReadString(CharSequence, int, int)}, of the octets {@code [from, to)} of {@code text}. */
+    public Optional<String> tryReadString(byte[] text, int from, int to) {
         return quiet(text, from, to, ADMITTED) == Formats.REFUSED ? Optional.empty()
                 : Optional.of(Formats.string(text, from, to));
     }

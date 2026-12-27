@@ -91,14 +91,14 @@ public record Iri(String text, Optional<String> scheme, Optional<Authority> auth
                 fragmentAt >= 0 ? Optional.of(Octets.string(text, fragmentAt + 1, to)) : Optional.empty());
     }
 
-    /** A builder of a parser of URI-references (RFC 3986), which makes an {@code Iri} with {@link #of}. */
-    static IriReferenceParser.Builder<Iri> uriParser() {
-        return new IriReferenceParser.Builder<>(Grammar.URI, NEW, IriRefusal.throwing(Grammar.URI));
+    /** A builder of the engine of an {@link IriFormat} of URI-references (RFC 3986). */
+    static IriReferenceParser.Builder uriParser() {
+        return new IriReferenceParser.Builder(Grammar.URI);
     }
 
-    /** A builder of a parser of IRI-references (RFC 3987), as {@link #uriParser()} makes one of URI-references. */
-    static IriReferenceParser.Builder<Iri> iriParser() {
-        return new IriReferenceParser.Builder<>(Grammar.IRI, NEW, IriRefusal.throwing(Grammar.IRI));
+    /** A builder of the engine of an {@link IriFormat} of IRI-references (RFC 3987). */
+    static IriReferenceParser.Builder iriParser() {
+        return new IriReferenceParser.Builder(Grammar.IRI);
     }
 
     /** Whether this is a relative reference (RFC 3986 §4.2): one with no scheme. */
@@ -146,7 +146,15 @@ public record Iri(String text, Optional<String> scheme, Optional<Authority> auth
      * The reference {@code uri} holds, as {@code format} reads it: {@code format}'s {@link IriFormat#readIri} of
      * {@code uri}'s {@link URI#toString()}, so that the format's grammar, its options and its refusals apply, as to any
      * text it reads. Where it admits the text, the {@code Iri}'s {@link #toJavaUri()} is a {@code URI} equal to
-     * {@code uri}.
+     * {@code uri}, but in one case.
+     *
+     * <p>That case is a {@code URI} with no scheme whose path's first segment holds a colon, as
+     * {@link URI#relativize} gives ({@code http://h/} relativizing {@code http://h/a:b} is {@code a:b}): its text
+     * read as written is a reference of the scheme {@code a}, another reference. RFC 3986 §4.2 writes a relative-path
+     * reference whose first segment holds a colon with {@code ./} before it, and so it is read: the {@code Iri} is
+     * {@code ./a:b}, the relative reference {@code uri} was, and its {@code toJavaUri()} is the {@code URI}
+     * {@code ./a:b}, which resolves against every base to what {@code uri} resolves to, though {@code URI.equals}
+     * holds the two apart.
      *
      * <p>It is a read of that text, and bounded as one: a text longer than the format's {@link IriFormat#maxLength()}
      * is refused, as {@link IriFormat#readIri} refuses it. So a {@code URI} from the {@code toJavaUri()} of an
@@ -165,7 +173,7 @@ public record Iri(String text, Optional<String> scheme, Optional<Authority> auth
      */
     public static Iri fromJavaUri(URI uri, IriFormat format) {
         Objects.requireNonNull(format, "format");
-        return format.readIri(Objects.requireNonNull(uri, "uri").toString());
+        return format.readIri(referenceText(Objects.requireNonNull(uri, "uri")));
     }
 
     /**
@@ -176,7 +184,27 @@ public record Iri(String text, Optional<String> scheme, Optional<Authority> auth
      */
     public static Optional<Iri> tryFromJavaUri(URI uri, IriFormat format) {
         Objects.requireNonNull(format, "format");
-        return format.tryReadIri(Objects.requireNonNull(uri, "uri").toString());
+        return format.tryReadIri(referenceText(Objects.requireNonNull(uri, "uri")));
+    }
+
+    /**
+     * {@code uri}'s text as a reference: as written, but with {@code ./} before a path with no scheme whose first
+     * segment holds a colon, which {@code URI} holds as a relative path and its text would name as a scheme.
+     */
+    private static String referenceText(URI uri) {
+        String text = uri.toString();
+        if (uri.getScheme() == null) {
+            for (int i = 0; i < text.length(); i++) {
+                char c = text.charAt(i);
+                if (c == ':') {
+                    return "./" + text;
+                }
+                if (c == '/' || c == '?' || c == '#') {
+                    break;
+                }
+            }
+        }
+        return text;
     }
 
     private static String javaUriText(String text) {

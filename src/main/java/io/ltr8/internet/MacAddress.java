@@ -4,7 +4,6 @@ import io.ltr8.internet.MacAddressSyntaxException.Reason;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Objects;
-import java.util.Optional;
 
 /**
  * The EUI-48 and EUI-64 text forms, as pure text-to-octets functions: six or eight pairs of hex digits, the first
@@ -49,21 +48,8 @@ public final class MacAddress {
 
     static final MacAddressValue<byte[]> EUI48 = address -> Networks.octets(0, address, EUI48_OCTETS);
     static final MacAddressValue<byte[]> EUI64 = address -> Networks.octets(0, address, EUI64_OCTETS);
-    private static final MacAddressValue<Optional<byte[]>> PRESENT_EUI48 = address -> Optional.of(EUI48.of(address));
-    private static final MacAddressValue<Optional<byte[]>> PRESENT_EUI64 = address -> Optional.of(EUI64.of(address));
-    static final MacAddressValue<Boolean> ADMITTED = address -> Boolean.TRUE;
 
     private MacAddress() {
-    }
-
-    /** A builder of a parser of EUI-48 addresses, which makes the six octets and throws a refusal. */
-    static MacAddressParser.Builder<byte[]> eui48Parser() {
-        return new MacAddressParser.Builder<>(EUI48_OCTETS, EUI48, MacAddressRefusal.throwing());
-    }
-
-    /** A builder of a parser of EUI-64 addresses, as {@link #eui48Parser()} makes one of EUI-48 addresses. */
-    static MacAddressParser.Builder<byte[]> eui64Parser() {
-        return new MacAddressParser.Builder<>(EUI64_OCTETS, EUI64, MacAddressRefusal.throwing());
     }
 
     /**

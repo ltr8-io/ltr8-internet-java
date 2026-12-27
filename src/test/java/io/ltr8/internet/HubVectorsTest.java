@@ -283,14 +283,21 @@ class HubVectorsTest {
         }
 
         /**
-         * The reads of a format: its read, {@code tryRead} and {@code isValid} of characters, and its read and
-         * {@code isValid} of octets, whole and over a range, where it reads octets.
+         * The reads of a format: its read, {@code tryRead} and {@code isValid} of characters, and its read,
+         * {@code tryRead} and {@code isValid} of octets, whole and over a range, where it reads octets.
          */
         void format(String name, Whole read, Ranged readRange, RangedOctets readOctets, Whole tryRead,
-                Ranged tryRange, Whole isValid, Ranged isValidRange, RangedOctets isValidOctets) {
+                Ranged tryRange, RangedOctets tryOctets, Whole isValid, Ranged isValidRange,
+                RangedOctets isValidOctets) {
             characters(parses, name + " read", read, readRange);
             characters(tries, name + " tryRead", tryRead, tryRange);
             characters(tests, name + " isValid", isValid, isValidRange);
+            if (tryOctets != null && octets != null) {
+                tries.add(new Read(name + " tryRead of octets", () -> tryOctets.read(octets, 0, octets.length),
+                        ofOctet));
+                tries.add(new Read(name + " tryRead of octets, ranged",
+                        () -> tryOctets.read(octetBuffer, octetsFrom, octetsFrom + octets.length), ofOctet));
+            }
             if (readOctets != null && octets != null) {
                 parses.add(new Read(name + " of octets", () -> readOctets.read(octets, 0, octets.length), ofOctet));
                 parses.add(new Read(name + " of octets, ranged",
@@ -310,7 +317,14 @@ class HubVectorsTest {
          * text as a {@code String}, which refuses as the read does and otherwise appends the text as given.
          */
         void string(String name, Whole read, Ranged readRange, RangedOctets readOctets, Whole tryRead,
-                Ranged tryRange, SinkWrite write) {
+                Ranged tryRange, RangedOctets tryOctets, SinkWrite write) {
+            if (tryOctets != null && octets != null) {
+                tries.add(new Read(name + " tryReadString of octets", () -> ((Optional<?>) tryOctets.read(octets, 0,
+                        octets.length)).map(s -> new AsGiven(s.equals(text))), ofOctet));
+                tries.add(new Read(name + " tryReadString of octets, ranged", () -> ((Optional<?>) tryOctets.read(
+                        octetBuffer, octetsFrom, octetsFrom + octets.length)).map(s -> new AsGiven(s.equals(text))),
+                        ofOctet));
+            }
             characters(parses, name + " readString", t -> new AsGiven(read.read(t).equals(text)),
                     readRange == null ? null : (t, f, e) -> new AsGiven(readRange.read(t, f, e).equals(text)));
             characters(tries, name + " tryReadString", t -> ((Optional<?>) tryRead.read(t)).map(
@@ -599,8 +613,8 @@ class HubVectorsTest {
             }
             Inet4AddressFormat format = formats.build();
             reads.format("format", format::readInet4Address, format::readInet4Address, format::readInet4Address,
-                    format::tryReadInet4Address, format::tryReadInet4Address, format::isValid, format::isValid,
-                    format::isValid);
+                    format::tryReadInet4Address, format::tryReadInet4Address, format::tryReadInet4Address,
+                    format::isValid, format::isValid, format::isValid);
             Inet4AddressFormat own = formats.readRefusal(new Inet4AddressFormat.ReadRefusal() {
                 @Override
                 public RuntimeException syntax(CharSequence text, int from, int to, Inet4AddressFormat format,
@@ -617,8 +631,9 @@ class HubVectorsTest {
             Inet4AddressValue<Object> seen = address -> new Seen(hex(address, 4));
             reads.format("format own", t -> own.readValue(t, seen), (t, f, e) -> own.readValue(t, f, e, seen),
                     (t, f, e) -> own.readValue(t, f, e, seen), t -> own.tryReadValue(t, seen),
-                    (t, f, e) -> own.tryReadValue(t, f, e, seen), own::isValid, own::isValid, own::isValid);
-            reads.string("format", format::readString, format::readString, format::readString,
+                    (t, f, e) -> own.tryReadValue(t, f, e, seen), (t, f, e) -> own.tryReadValue(t, f, e, seen),
+                    own::isValid, own::isValid, own::isValid);
+            reads.string("format", format::readString, format::readString, format::readString, format::tryReadString,
                     format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
             return new Reader(reads, v -> hex(((InetAddress) v).getAddress()), HubVectorsTest::addressText,
                     written((sink, v) -> format.write(sink, (Inet4Address) v)),
@@ -634,8 +649,8 @@ class HubVectorsTest {
         }
         Inet6AddressFormat format = formats.build();
         reads.format("format", format::readInet6Address, format::readInet6Address, format::readInet6Address,
-                format::tryReadInet6Address, format::tryReadInet6Address, format::isValid, format::isValid,
-                format::isValid);
+                format::tryReadInet6Address, format::tryReadInet6Address, format::tryReadInet6Address, format::isValid,
+                format::isValid, format::isValid);
         Inet6AddressFormat own = formats.readRefusal(new Inet6AddressFormat.ReadRefusal() {
             @Override
             public RuntimeException syntax(CharSequence text, int from, int to, Inet6AddressFormat format,
@@ -652,8 +667,9 @@ class HubVectorsTest {
         Inet6AddressValue<Object> seen = (high, low) -> new Seen(hex(high, 8) + hex(low, 8));
         reads.format("format own", t -> own.readValue(t, seen), (t, f, e) -> own.readValue(t, f, e, seen),
                 (t, f, e) -> own.readValue(t, f, e, seen), t -> own.tryReadValue(t, seen),
-                (t, f, e) -> own.tryReadValue(t, f, e, seen), own::isValid, own::isValid, own::isValid);
-        reads.string("format", format::readString, format::readString, format::readString,
+                (t, f, e) -> own.tryReadValue(t, f, e, seen), (t, f, e) -> own.tryReadValue(t, f, e, seen),
+                own::isValid, own::isValid, own::isValid);
+        reads.string("format", format::readString, format::readString, format::readString, format::tryReadString,
                 format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
         return new Reader(reads, v -> hex(((InetAddress) v).getAddress()), HubVectorsTest::addressText,
                 written((sink, v) -> format.write(sink, (Inet6Address) v)), v -> format.isWritable((Inet6Address) v)
@@ -702,7 +718,7 @@ class HubVectorsTest {
             CidrInet4NetworkFormat format = formats.build();
             reads.format("format", format::readCidrInet4Network, format::readCidrInet4Network,
                     format::readCidrInet4Network, format::tryReadCidrInet4Network, format::tryReadCidrInet4Network,
-                    format::isValid, format::isValid, format::isValid);
+                    format::tryReadCidrInet4Network, format::isValid, format::isValid, format::isValid);
             CidrInet4NetworkFormat own = formats.readRefusal(new CidrInet4NetworkFormat.ReadRefusal() {
                 @Override
                 public RuntimeException syntax(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
@@ -732,8 +748,9 @@ class HubVectorsTest {
                     new Seen(networkValue(hex(address, 4), prefixLength));
             reads.format("format own", t -> own.readValue(t, seen), (t, f, e) -> own.readValue(t, f, e, seen),
                     (t, f, e) -> own.readValue(t, f, e, seen), t -> own.tryReadValue(t, seen),
-                    (t, f, e) -> own.tryReadValue(t, f, e, seen), own::isValid, own::isValid, own::isValid);
-            reads.string("format", format::readString, format::readString, format::readString,
+                    (t, f, e) -> own.tryReadValue(t, f, e, seen), (t, f, e) -> own.tryReadValue(t, f, e, seen),
+                    own::isValid, own::isValid, own::isValid);
+            reads.string("format", format::readString, format::readString, format::readString, format::tryReadString,
                     format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
             return new Reader(reads, HubVectorsTest::networkValue, v -> ((CidrNetwork) v).text(),
                     written((sink, v) -> format.write(sink, (CidrInet4Network) v)),
@@ -745,8 +762,8 @@ class HubVectorsTest {
         networkOptions(c, formats::minPrefix, formats::maxPrefix, n -> formats.within((List) n),
                 n -> formats.excluding((List) n));
         CidrInet6NetworkFormat format = formats.build();
-        reads.format("format", format::readCidrInet6Network, format::readCidrInet6Network,
-                format::readCidrInet6Network, format::tryReadCidrInet6Network, format::tryReadCidrInet6Network,
+        reads.format("format", format::readCidrInet6Network, format::readCidrInet6Network, format::readCidrInet6Network,
+                format::tryReadCidrInet6Network, format::tryReadCidrInet6Network, format::tryReadCidrInet6Network,
                 format::isValid, format::isValid, format::isValid);
         CidrInet6NetworkFormat own = formats.readRefusal(new CidrInet6NetworkFormat.ReadRefusal() {
             @Override
@@ -777,8 +794,9 @@ class HubVectorsTest {
                 new Seen(networkValue(hex(high, 8) + hex(low, 8), prefixLength));
         reads.format("format own", t -> own.readValue(t, seen), (t, f, e) -> own.readValue(t, f, e, seen),
                 (t, f, e) -> own.readValue(t, f, e, seen), t -> own.tryReadValue(t, seen),
-                (t, f, e) -> own.tryReadValue(t, f, e, seen), own::isValid, own::isValid, own::isValid);
-        reads.string("format", format::readString, format::readString, format::readString,
+                (t, f, e) -> own.tryReadValue(t, f, e, seen), (t, f, e) -> own.tryReadValue(t, f, e, seen),
+                own::isValid, own::isValid, own::isValid);
+        reads.string("format", format::readString, format::readString, format::readString, format::tryReadString,
                 format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
         return new Reader(reads, HubVectorsTest::networkValue, v -> ((CidrNetwork) v).text(),
                 written((sink, v) -> format.write(sink, (CidrInet6Network) v)),
@@ -859,21 +877,22 @@ class HubVectorsTest {
                 .width(eui48 ? MacAddressFormat.Width.EUI_48 : MacAddressFormat.Width.EUI_64);
         MacAddressFormat format = formats.build();
         reads.format("format", format::readBytes, format::readBytes, format::readBytes, format::tryReadBytes,
-                format::tryReadBytes, format::isValid, format::isValid, format::isValid);
+                format::tryReadBytes, format::tryReadBytes, format::isValid, format::isValid, format::isValid);
         reads.format("format readLong", t -> new Seen(hex(format.readLong(t), octets)),
                 (t, f, e) -> new Seen(hex(format.readLong(t, f, e), octets)),
                 (t, f, e) -> new Seen(hex(format.readLong(t, f, e), octets)),
                 t -> mapped(format.tryReadLong(t), octets), (t, f, e) -> mapped(format.tryReadLong(t, f, e), octets),
-                format::isValid, format::isValid, format::isValid);
+                (t, f, e) -> mapped(format.tryReadLong(t, f, e), octets), format::isValid, format::isValid,
+                format::isValid);
         MacAddressFormat ownFormat = formats.readRefusal((text, from, to, refusing, reason, index) ->
                 new Answered(new Refused(reason.name(), index))).build();
         MacAddressValue<Object> seen = address -> new Seen(hex(address, octets));
         reads.format("format own", t -> ownFormat.readValue(t, seen), (t, f, e) -> ownFormat.readValue(t, f, e, seen),
                 (t, f, e) -> ownFormat.readValue(t, f, e, seen), t -> ownFormat.tryReadValue(t, seen),
-                (t, f, e) -> ownFormat.tryReadValue(t, f, e, seen), ownFormat::isValid, ownFormat::isValid,
-                ownFormat::isValid);
+                (t, f, e) -> ownFormat.tryReadValue(t, f, e, seen), (t, f, e) -> ownFormat.tryReadValue(t, f, e, seen),
+                ownFormat::isValid, ownFormat::isValid, ownFormat::isValid);
         reads.string("format", format::readString, format::readString, format::readString, format::tryReadString,
-                format::tryReadString, (sink, text) -> format.write(sink, (String) text));
+                format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
         return new Reader(reads, v -> hex((byte[]) v), null, written((sink, v) -> format.write(sink, (byte[]) v)),
                 v -> format.isWritable((byte[]) v) && format.isWritable(low((byte[]) v)),
                 written((sink, v) -> format.write(sink, (byte[]) v)), format::readBytes);
@@ -932,7 +951,8 @@ class HubVectorsTest {
         }
         HostNameFormat format = formats.build();
         reads.format("format", format::readHostName, format::readHostName, format::readHostName,
-                format::tryReadHostName, format::tryReadHostName, format::isValid, format::isValid, format::isValid);
+                format::tryReadHostName, format::tryReadHostName, format::tryReadHostName, format::isValid,
+                format::isValid, format::isValid);
         HostNameFormat own = formats.readRefusal(new HostNameFormat.ReadRefusal() {
             @Override
             public RuntimeException syntax(CharSequence text, int from, int to, HostNameFormat format,
@@ -950,8 +970,9 @@ class HubVectorsTest {
                 new Seen(nameValue(HostName.value().of(text, from, to, idn), false));
         reads.format("format own", t -> own.readValue(t, seen), (t, f, e) -> own.readValue(t, f, e, seen),
                 (t, f, e) -> own.readValue(t, f, e, seen), t -> own.tryReadValue(t, seen),
-                (t, f, e) -> own.tryReadValue(t, f, e, seen), own::isValid, own::isValid, own::isValid);
-        reads.string("format", format::readString, format::readString, format::readString,
+                (t, f, e) -> own.tryReadValue(t, f, e, seen), (t, f, e) -> own.tryReadValue(t, f, e, seen),
+                own::isValid, own::isValid, own::isValid);
+        reads.string("format", format::readString, format::readString, format::readString, format::tryReadString,
                 format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
         return new Reader(reads, v -> nameValue((HostName) v, false), v -> ((HostName) v).text(),
                 written((sink, v) -> format.write(sink, (HostName) v)), v -> format.isWritable((HostName) v),
@@ -961,7 +982,7 @@ class HubVectorsTest {
     private static Reader host(Reads reads) {
         HostFormat format = HostFormat.STANDARD;
         reads.format("format", format::readHost, format::readHost, format::readHost, format::tryReadHost,
-                format::tryReadHost, format::isValid, format::isValid, format::isValid);
+                format::tryReadHost, format::tryReadHost, format::isValid, format::isValid, format::isValid);
         HostFormat own = HostFormat.builder().readRefusal((text, from, to, refusing, reason, index) ->
                 new Answered(new Refused(reason.name(), index))).build();
         HostValue<Object> seen = HostValue.of(
@@ -970,8 +991,9 @@ class HubVectorsTest {
                 (high, low) -> new Seen(addressValue("ipv6", hex(high, 8) + hex(low, 8))));
         reads.format("format own", t -> own.readValue(t, seen), (t, f, e) -> own.readValue(t, f, e, seen),
                 (t, f, e) -> own.readValue(t, f, e, seen), t -> own.tryReadValue(t, seen),
-                (t, f, e) -> own.tryReadValue(t, f, e, seen), own::isValid, own::isValid, own::isValid);
-        reads.string("format", format::readString, format::readString, format::readString,
+                (t, f, e) -> own.tryReadValue(t, f, e, seen), (t, f, e) -> own.tryReadValue(t, f, e, seen),
+                own::isValid, own::isValid, own::isValid);
+        reads.string("format", format::readString, format::readString, format::readString, format::tryReadString,
                 format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
         return new Reader(reads, HubVectorsTest::hostValue, v -> ((Host) v).text(),
                 written((sink, v) -> format.write(sink, (Host) v)), v -> format.isWritable((Host) v),
@@ -989,7 +1011,7 @@ class HubVectorsTest {
             formats.maxLength(bound(c.option("max_length")));
         }
         MailboxFormat format = formats.build();
-        reads.format("format", format::readMailbox, format::readMailbox, format::readMailbox,
+        reads.format("format", format::readMailbox, format::readMailbox, format::readMailbox, format::tryReadMailbox,
                 format::tryReadMailbox, format::tryReadMailbox, format::isValid, format::isValid, format::isValid);
         MailboxFormat own = formats.readRefusal(new MailboxFormat.ReadRefusal() {
             @Override
@@ -1008,8 +1030,9 @@ class HubVectorsTest {
                 at)));
         reads.format("format own", t -> own.readValue(t, seen), (t, f, e) -> own.readValue(t, f, e, seen),
                 (t, f, e) -> own.readValue(t, f, e, seen), t -> own.tryReadValue(t, seen),
-                (t, f, e) -> own.tryReadValue(t, f, e, seen), own::isValid, own::isValid, own::isValid);
-        reads.string("format", format::readString, format::readString, format::readString,
+                (t, f, e) -> own.tryReadValue(t, f, e, seen), (t, f, e) -> own.tryReadValue(t, f, e, seen),
+                own::isValid, own::isValid, own::isValid);
+        reads.string("format", format::readString, format::readString, format::readString, format::tryReadString,
                 format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
         // The suite states no written text of a mailbox, which is its text: the write rule holds it to its read.
         return new Reader(reads, v -> mailboxValue((Mailbox) v), null, null, v -> format.isWritable((Mailbox) v),
@@ -1034,7 +1057,7 @@ class HubVectorsTest {
         }
         UriTemplateFormat format = formats.build();
         reads.format("format", format::readUriTemplate, format::readUriTemplate, null, format::tryReadUriTemplate,
-                format::tryReadUriTemplate, format::isValid, format::isValid, null);
+                format::tryReadUriTemplate, null, format::isValid, format::isValid, null);
         UriTemplateFormat own = formats.readRefusal(new UriTemplateFormat.ReadRefusal() {
             @Override
             public RuntimeException syntax(CharSequence text, int from, int to, UriTemplateFormat format,
@@ -1057,10 +1080,10 @@ class HubVectorsTest {
         UriTemplateValue<Object> seen = (text, from, to, level) -> new Seen(Map.of("level", BigInteger.valueOf(level),
                 "variables", UriTemplate.NEW.of(text, from, to, level).variables()));
         reads.format("format own", t -> own.readValue(t, seen), (t, f, e) -> own.readValue(t, f, e, seen), null,
-                t -> own.tryReadValue(t, seen), (t, f, e) -> own.tryReadValue(t, f, e, seen), own::isValid,
+                t -> own.tryReadValue(t, seen), (t, f, e) -> own.tryReadValue(t, f, e, seen), null, own::isValid,
                 own::isValid, null);
         reads.string("format", format::readString, format::readString, null, format::tryReadString,
-                format::tryReadString, (sink, text) -> format.write(sink, (String) text));
+                format::tryReadString, null, (sink, text) -> format.write(sink, (String) text));
         // The suite states no written text of a template, which is its text: the write rule holds it to its read.
         return new Reader(reads, v -> Map.of("level", BigInteger.valueOf(((UriTemplate) v).level()), "variables",
                 ((UriTemplate) v).variables()), null, null, v -> format.isWritable((UriTemplate) v),
@@ -1151,7 +1174,8 @@ class HubVectorsTest {
         }
         HostPortFormat format = formats.build();
         reads.format("format", format::readHostPort, format::readHostPort, format::readHostPort,
-                format::tryReadHostPort, format::tryReadHostPort, format::isValid, format::isValid, format::isValid);
+                format::tryReadHostPort, format::tryReadHostPort, format::tryReadHostPort, format::isValid,
+                format::isValid, format::isValid);
         HostPortFormat own = formats.readRefusal(new HostPortFormat.ReadRefusal() {
             @Override
             public RuntimeException syntax(CharSequence text, int from, int to, HostPortFormat format,
@@ -1174,9 +1198,9 @@ class HubVectorsTest {
         reads.format("format own", t -> own.readValue(t, OWN_HOST_PORT_VALUE),
                 (t, f, e) -> own.readValue(t, f, e, OWN_HOST_PORT_VALUE),
                 (t, f, e) -> own.readValue(t, f, e, OWN_HOST_PORT_VALUE), t -> own.tryReadValue(t, OWN_HOST_PORT_VALUE),
-                (t, f, e) -> own.tryReadValue(t, f, e, OWN_HOST_PORT_VALUE), own::isValid, own::isValid,
-                own::isValid);
-        reads.string("format", format::readString, format::readString, format::readString,
+                (t, f, e) -> own.tryReadValue(t, f, e, OWN_HOST_PORT_VALUE),
+                (t, f, e) -> own.tryReadValue(t, f, e, OWN_HOST_PORT_VALUE), own::isValid, own::isValid, own::isValid);
+        reads.string("format", format::readString, format::readString, format::readString, format::tryReadString,
                 format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
         return new Reader(reads, v -> hostPortValue(hostValue(((HostPort) v).host()), ((HostPort) v).port().orElse(-1)),
                 v -> ((HostPort) v).text(), written((sink, v) -> format.write(sink, (HostPort) v)),
@@ -1237,7 +1261,7 @@ class HubVectorsTest {
         }
         IriFormat format = formats.build();
         reads.format("format", format::readIri, format::readIri, format::readIri, format::tryReadIri,
-                format::tryReadIri, format::isValid, format::isValid, format::isValid);
+                format::tryReadIri, format::tryReadIri, format::isValid, format::isValid, format::isValid);
         IriFormat own = formats.readRefusal(new IriFormat.ReadRefusal() {
             @Override
             public RuntimeException syntax(CharSequence text, int from, int to, IriFormat format,
@@ -1262,8 +1286,9 @@ class HubVectorsTest {
                 hostFrom, hostTo, kind, portAt, pathFrom, queryAt, fragmentAt)));
         reads.format("format own", t -> own.readValue(t, seen), (t, f, e) -> own.readValue(t, f, e, seen),
                 (t, f, e) -> own.readValue(t, f, e, seen), t -> own.tryReadValue(t, seen),
-                (t, f, e) -> own.tryReadValue(t, f, e, seen), own::isValid, own::isValid, own::isValid);
-        reads.string("format", format::readString, format::readString, format::readString,
+                (t, f, e) -> own.tryReadValue(t, f, e, seen), (t, f, e) -> own.tryReadValue(t, f, e, seen),
+                own::isValid, own::isValid, own::isValid);
+        reads.string("format", format::readString, format::readString, format::readString, format::tryReadString,
                 format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
         // The suite states no written text of a reference, which is its text: the write rule holds it to its read.
         return new Reader(reads, v -> referenceValue((Iri) v), null, null, v -> format.isWritable((Iri) v),

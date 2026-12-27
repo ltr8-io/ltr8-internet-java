@@ -68,16 +68,14 @@ public final class InternetAddress {
         return ipv6Text(address.getAddress());
     }
 
-    /** A builder of a parser of IPv4 addresses, which makes the JDK's address and throws a refusal. */
-    static InternetAddressParser.Builder<Inet4Address, CidrInet4Network, Inet4Address> ipv4Parser() {
-        return new InternetAddressParser.Builder<>(AddressFamily.IPV4, InternetAddressParser.NEW_INET4,
-                Inet4AddressRefusal.throwing());
+    /** A builder of the engine of {@link Inet4AddressFormat}. */
+    static InternetAddressParser.Builder<CidrInet4Network> ipv4Parser() {
+        return new InternetAddressParser.Builder<>(AddressFamily.IPV4);
     }
 
-    /** A builder of a parser of IPv6 addresses, as {@link #ipv4Parser()} makes one of IPv4 addresses. */
-    static InternetAddressParser.Builder<Inet6Address, CidrInet6Network, Inet6Address> ipv6Parser() {
-        return new InternetAddressParser.Builder<>(AddressFamily.IPV6, InternetAddressParser.NEW_INET6,
-                Inet6AddressRefusal.throwing());
+    /** A builder of the engine of {@link Inet6AddressFormat}. */
+    static InternetAddressParser.Builder<CidrInet6Network> ipv6Parser() {
+        return new InternetAddressParser.Builder<>(AddressFamily.IPV6);
     }
 
     /**

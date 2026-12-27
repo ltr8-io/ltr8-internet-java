@@ -103,6 +103,9 @@ final class HostGrammar {
             return refusal == HostJudgement.WORDS ? null : ((HostValue<T>) value).ipv4((int) ipv4);
         }
         if (isDottedDigits(text, from, to)) {
+            if (refusal instanceof Answer<?> answer) {
+                return (T) answer.answer();
+            }
             return refuse(text, from, to, Reason.NOT_IPV4, AddressGrammar.index(AddressGrammar.ipv4(Octets.of(text),
                     from, to, null, 0)), refusal, "is not an IPv4 address, and a host name's last label begins with a "
                     + "letter");
@@ -155,7 +158,11 @@ final class HostGrammar {
         }
 
         @Override
+        @SuppressWarnings("unchecked")
         public <T> T refuse(Object text, int from, int to, int bracketed, Object value, Object refusal) {
+            if (refusal instanceof Answer<?> answer) {
+                return (T) answer.answer();
+            }
             return HostGrammar.refuse(text, from - bracketed, to, Reason.NOT_IPV6, notIpv6(text, from, to, bracketed),
                     refusal, "is not an IPv6 address, and a host holding ':' or '[' must be one");
         }

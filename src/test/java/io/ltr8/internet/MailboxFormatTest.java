@@ -53,6 +53,53 @@ class MailboxFormatTest {
         assertThrows(MailboxSyntaxException.class, () -> MailboxFormat.STANDARD.write(new StringBuilder(), past));
     }
 
+    /**
+     * The sides' bounds are of octets, a local part's 64 and a host name's 253 in its ASCII form, so a character beyond
+     * US-ASCII only shortens the text in code points: an internationalized mailbox the read admits is within 318 code
+     * points too, though its octets may be many more.
+     */
+    @Test
+    void theSidesBoundsHoldAnInternationalizedMailboxWithin318CodePoints() {
+        MailboxFormat wide = MailboxFormat.builder().allowInternationalized(true).build();
+        String domain = "b".repeat(63) + "." + "c".repeat(63) + "." + "d".repeat(63) + "." + "e".repeat(61);
+        String longest = "a".repeat(64) + "@" + domain;
+        assertEquals(318, longest.codePointCount(0, longest.length()));
+        assertEquals(longest, wide.readMailbox(longest).toString());
+        MailboxSyntaxException rootDot = assertThrows(MailboxSyntaxException.class,
+                () -> wide.readMailbox(longest + "."));
+        assertEquals(MailboxSyntaxException.Reason.DOMAIN, rootDot.reason());
+        assertEquals(318, rootDot.index());
+        MailboxSyntaxException tooLong = assertThrows(MailboxSyntaxException.class,
+                () -> wide.readMailbox(longest + "e"));
+        assertEquals(MailboxSyntaxException.Reason.DOMAIN_TOO_LONG, tooLong.reason());
+        assertEquals(-1, tooLong.index());
+
+        String local = "\u00FC".repeat(32);
+        assertEquals(64, local.getBytes(StandardCharsets.UTF_8).length);
+        assertEquals(local + "@" + domain, wide.readMailbox(local + "@" + domain).toString());
+        assertEquals(MailboxSyntaxException.Reason.LOCAL_PART_TOO_LONG, assertThrows(MailboxSyntaxException.class,
+                () -> wide.readMailbox(local + "\u00FC@" + domain)).reason());
+
+        String label = "\u00FC".repeat(57);
+        assertEquals(63, HostNameFormat.STANDARD.readHostName(label).ascii().length());
+        assertTrue(wide.isValid("a@" + label + ".example"));
+        MailboxSyntaxException wideLabel = assertThrows(MailboxSyntaxException.class,
+                () -> wide.readMailbox("a@" + label + "\u00FC.example"));
+        assertEquals(MailboxSyntaxException.Reason.DOMAIN, wideLabel.reason());
+        assertEquals(2, wideLabel.index());
+
+        String uDomain = label + "." + label + "." + label + "." + "e".repeat(61);
+        assertEquals(253, HostNameFormat.STANDARD.readHostName(uDomain).ascii().length());
+        for (String admitted : List.of("a".repeat(64) + "@" + uDomain, local + "@" + uDomain)) {
+            assertTrue(wide.isValid(admitted), admitted);
+            int codePoints = admitted.codePointCount(0, admitted.length());
+            assertTrue(codePoints < 318, codePoints + " code points");
+            assertTrue(admitted.getBytes(StandardCharsets.UTF_8).length > 318, "its octets are past 318");
+        }
+        assertEquals(MailboxSyntaxException.Reason.DOMAIN_TOO_LONG, assertThrows(MailboxSyntaxException.class,
+                () -> wide.readMailbox("a@" + uDomain + "e")).reason());
+    }
+
     @Test
     void aWriteReadsBackToTheSameMailbox() {
         SplittableRandom random = new SplittableRandom(5321);

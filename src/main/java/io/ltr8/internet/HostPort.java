@@ -82,9 +82,9 @@ public record HostPort(Host host, OptionalInt port) {
         return new HostPort(host, OptionalInt.empty());
     }
 
-    /** A builder of a parser of a host and port, which makes a {@code HostPort} with {@link #value()}. */
-    static HostPortParser.Builder<HostPort> parser() {
-        return new HostPortParser.Builder<>(NEW, HostPortRefusal.throwing());
+    /** A builder of the engine of {@link HostPortFormat}. */
+    static HostPortParser.Builder parser() {
+        return new HostPortParser.Builder();
     }
 
     /**
@@ -101,7 +101,11 @@ public record HostPort(Host host, OptionalInt port) {
         return new HostPort(host, port == -1 ? OptionalInt.empty() : OptionalInt.of(port));
     }
 
-    /** The canonical text: the host's, an IPv6 address in brackets, then {@code :port} where there is one. */
+    /**
+     * The canonical text: the host's, an IPv6 address in brackets, then {@code :port} where there is one. A host that is
+     * an IPv6 address with a scope is written without it, as {@link Host.Address#text()} writes it, so
+     * {@code [fe80::1]:80}: no format writes such a value, since a read of the text gives an address with no scope.
+     */
     public String text() {
         String written = host instanceof Host.Address address && address.address() instanceof Inet6Address
                 ? "[" + host.text() + "]" : host.text();

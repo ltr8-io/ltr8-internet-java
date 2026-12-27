@@ -22,7 +22,7 @@ import org.junit.jupiter.api.function.Executable;
  * {@code String} hands the caller's own {@code String}, the same reference. A write of a value hands the text the write
  * would have appended had it not been refused: the format's own spelling of the value, the same text a write that
  * succeeds appends, with the format's bounds set aside. A value the form has no text for, as an IPv6 address with a
- * scope or a prefix length past the width, is handed by nothing of it: its refusal's {@code unwritable} is handed the
+ * scope or a prefix length past the width, is handed nothing of it: its refusal's {@code unwritable} is handed the
  * format and the reason alone. Each method is then handed the format that refused, the very instance written through,
  * and why. The sink is left as it was, and a write that succeeds calls no refusal.
  */

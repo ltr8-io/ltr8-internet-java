@@ -61,9 +61,9 @@ public final class HostName implements Host {
         this.idn = idn;
     }
 
-    /** A builder of a parser of host names, which makes a {@code HostName} with {@link #value()}. */
-    static HostNameParser.Builder<HostName> parser() {
-        return new HostNameParser.Builder<>(NEW, HostNameRefusal.throwing());
+    /** A builder of the engine of {@link HostNameFormat}. */
+    static HostNameParser.Builder parser() {
+        return new HostNameParser.Builder();
     }
 
     /**

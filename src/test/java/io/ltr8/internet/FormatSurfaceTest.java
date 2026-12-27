@@ -30,10 +30,12 @@ class FormatSurfaceTest {
                     "readValue(CharSequence,MacAddressValue)", "readValue(CharSequence,int,int,MacAddressValue)",
                     "readValue(byte[],int,int,MacAddressValue)", "readString(CharSequence)",
                     "readString(CharSequence,int,int)", "readString(byte[],int,int)", "tryReadBytes(CharSequence)",
-                    "tryReadBytes(CharSequence,int,int)", "tryReadLong(CharSequence)",
-                    "tryReadLong(CharSequence,int,int)", "tryReadValue(CharSequence,MacAddressValue)",
-                    "tryReadValue(CharSequence,int,int,MacAddressValue)", "tryReadString(CharSequence)",
-                    "tryReadString(CharSequence,int,int)", "isValid(CharSequence)", "isValid(CharSequence,int,int)",
+                    "tryReadBytes(CharSequence,int,int)", "tryReadBytes(byte[],int,int)", "tryReadLong(CharSequence)",
+                    "tryReadLong(CharSequence,int,int)", "tryReadLong(byte[],int,int)",
+                    "tryReadValue(CharSequence,MacAddressValue)", "tryReadValue(CharSequence,int,int,MacAddressValue)",
+                    "tryReadValue(byte[],int,int,MacAddressValue)", "tryReadString(CharSequence)",
+                    "tryReadString(CharSequence,int,int)", "tryReadString(byte[],int,int)", "isValid(CharSequence)",
+                    "isValid(CharSequence,int,int)",
                     "isValid(byte[],int,int)", "isWritable(CharSequence)", "isWritable(byte[])", "isWritable(long)",
                     "write(StringBuilder,byte[])",
                     "write(StringBuilder,long)", "write(StringBuilder,String)", "write(byte[],int,long)")),
@@ -98,8 +100,8 @@ class FormatSurfaceTest {
 
     /**
      * The reads every format of a value read from octets has: of its type, by its value function and as a
-     * {@code String}, each whole, ranged and of octets, with a {@code tryRead} of the first two, and the checks of a
-     * text: whether it reads, and whether it writes.
+     * {@code String}, each whole, ranged and of octets, with a {@code tryRead} of each, and the checks of a text:
+     * whether it reads, and whether it writes.
      */
     private static Set<String> reads(String type, String value) {
         Set<String> reads = new TreeSet<>(Set.of("field STANDARD", "builder()", "isValid(CharSequence)",
@@ -112,6 +114,7 @@ class FormatSurfaceTest {
             reads.add("read" + name + "(byte[],int,int" + each[1] + ")");
             reads.add("tryRead" + name + "(CharSequence" + each[1] + ")");
             reads.add("tryRead" + name + "(CharSequence,int,int" + each[1] + ")");
+            reads.add("tryRead" + name + "(byte[],int,int" + each[1] + ")");
         }
         return reads;
     }

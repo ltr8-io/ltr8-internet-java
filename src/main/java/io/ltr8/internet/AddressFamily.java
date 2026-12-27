@@ -1,6 +1,5 @@
 package io.ltr8.internet;
 
-import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
@@ -8,19 +7,16 @@ import java.net.UnknownHostException;
 /** What the two families differ in, so that one parser class serves both. */
 enum AddressFamily {
 
-    IPV4("IPv4", 4, Inet4Address.class, CidrInet4Network.class),
-    IPV6("IPv6", 16, Inet6Address.class, CidrInet6Network.class);
+    IPV4("IPv4", 4, CidrInet4Network.class),
+    IPV6("IPv6", 16, CidrInet6Network.class);
 
     final String label;
     final int octets;
-    final Class<? extends InetAddress> addressClass;
     final Class<? extends CidrNetwork> networkClass;
 
-    AddressFamily(String label, int octets, Class<? extends InetAddress> addressClass,
-            Class<? extends CidrNetwork> networkClass) {
+    AddressFamily(String label, int octets, Class<? extends CidrNetwork> networkClass) {
         this.label = label;
         this.octets = octets;
-        this.addressClass = addressClass;
         this.networkClass = networkClass;
     }
 

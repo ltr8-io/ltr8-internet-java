@@ -169,12 +169,92 @@ class IriFromJavaUriTest {
         assertEquals("https://example.com/", Iri.fromJavaUri(URI.create("https://example.com/"), web).text());
     }
 
+    /**
+     * A {@code URI} with no scheme whose first path segment holds a colon, as {@code relativize} makes, is read with
+     * {@code ./} before it, as RFC 3986 §4.2 writes that relative reference: read as written its text would be a
+     * reference of another scheme. Its {@code toJavaUri} is {@code ./} and the text, which {@code URI.equals} holds
+     * apart from it, and which resolves against a base as it does.
+     */
+    @Test
+    void aRelativePathWhoseFirstSegmentHoldsAColonIsReadWithADotSegment() {
+        URI base = URI.create("http://h/x/");
+        for (String target : List.of("a:b", "a:b/c?x:y#z:w", "a%3Ab:c", "%C3%A9:x")) {
+            URI uri = URI.create("http://h/").relativize(URI.create("http://h/" + target));
+            assertEquals(null, uri.getScheme(), target);
+            assertEquals(target, uri.toString(), target);
+            for (Iri.Grammar grammar : Iri.Grammar.values()) {
+                String context = grammar + " " + target;
+                Iri value = Iri.fromJavaUri(uri, format(grammar));
+                assertEquals("./" + target, value.text(), context);
+                assertTrue(value.isRelative(), context);
+                assertEquals(Optional.empty(), value.scheme(), context);
+                assertEquals(Optional.of(value), Iri.tryFromJavaUri(uri, format(grammar)), context);
+                URI back = value.toJavaUri();
+                assertEquals(URI.create("./" + target), back, context);
+                assertNotEquals(uri, back, context);
+                assertEquals(base.resolve(uri), base.resolve(back), context);
+            }
+        }
+        assertEquals("a", IriFormat.STANDARD.readIri("a:b").scheme().orElseThrow(), "the text as written");
+    }
+
+    /**
+     * Every other {@code URI} is read as its text is written, whatever colon it holds: one with a scheme, opaque or
+     * not; one with an authority; and one with an empty path whose query or fragment holds a colon.
+     */
+    @Test
+    void aColonOutsideTheFirstSegmentOfASchemelessPathAddsNothing() throws URISyntaxException {
+        URI query = URI.create("http://h/a").relativize(URI.create("http://h/a?b:c"));
+        URI fragment = URI.create("http://h/a/").relativize(URI.create("http://h/a/#b:c"));
+        assertEquals("?b:c", query.toString());
+        assertEquals("#b:c", fragment.toString());
+        for (URI uri : List.of(URI.create("mailto:a:b@c"), URI.create("urn:a:b"), URI.create("a:b"),
+                URI.create("http://h/a:b"), new URI(null, "h:1", "/a:b", "q:r", "f:g"), URI.create("//h/a:b"),
+                URI.create("/a:b"), URI.create("a/b:c"), query, fragment, URI.create(""))) {
+            for (Iri.Grammar grammar : Iri.Grammar.values()) {
+                Iri value = Iri.fromJavaUri(uri, format(grammar));
+                assertEquals(uri.toString(), value.text(), grammar + " " + uri);
+                assertEquals(uri, value.toJavaUri(), grammar + " " + uri);
+            }
+        }
+        assertTrue(URI.create("mailto:a:b@c").isOpaque());
+    }
+
+    /**
+     * The relative reference read with {@code ./} is judged by the format's options as one: a format that refuses a
+     * relative reference refuses it, and so does one that bounds the schemes, though its text as written named one.
+     */
+    @Test
+    void theRelativeReferenceIsJudgedAsOne() {
+        URI uri = URI.create("http://h/").relativize(URI.create("http://h/a:b"));
+        IriFormat absolute = IriFormat.builder().allowRelative(false).build();
+        assertEquals(IriConstraintException.Constraint.ALLOW_RELATIVE, assertThrows(IriConstraintException.class,
+                () -> Iri.fromJavaUri(uri, absolute)).constraint());
+        assertEquals(Optional.empty(), Iri.tryFromJavaUri(uri, absolute));
+        IriFormat schemeA = IriFormat.builder().schemes(List.of("a")).build();
+        assertEquals(IriConstraintException.Constraint.SCHEMES, assertThrows(IriConstraintException.class,
+                () -> Iri.fromJavaUri(uri, schemeA)).constraint());
+        assertEquals(Optional.empty(), Iri.tryFromJavaUri(uri, schemeA));
+        assertEquals("a:b", Iri.fromJavaUri(URI.create("a:b"), schemeA).text());
+        IriFormat web = IriFormat.builder().grammar(Iri.Grammar.URI).allowRelative(false).schemes(List.of("https"))
+                .build();
+        assertEquals(IriConstraintException.Constraint.ALLOW_RELATIVE, assertThrows(IriConstraintException.class,
+                () -> Iri.fromJavaUri(uri, web)).constraint());
+    }
+
     @Test
     void nullIsRefusedAtEntry() {
         assertThrows(NullPointerException.class, () -> Iri.fromJavaUri(null, URI_FORMAT));
         assertThrows(NullPointerException.class, () -> Iri.tryFromJavaUri(null, IriFormat.STANDARD));
         assertThrows(NullPointerException.class, () -> Iri.fromJavaUri(URI.create("a:b"), null));
         assertThrows(NullPointerException.class, () -> Iri.tryFromJavaUri(URI.create("a:b"), null));
+    }
+
+    private static final URI BASE = URI.create("http://h/x/y");
+
+    /** Whether {@code uri} has no scheme and its path's first segment holds a colon. */
+    private static boolean dotted(URI uri) {
+        return uri.getScheme() == null && uri.getRawPath() != null && uri.getRawPath().split("/", -1)[0].contains(":");
     }
 
     private static final String[] SCHEMES = {null, "http", "urn", "Mailto"};
@@ -200,7 +280,11 @@ class IriFromJavaUriTest {
         String query = random.nextBoolean() ? null : pieces(random, 3);
         String fragment = random.nextBoolean() ? null : pieces(random, 3);
         try {
-            return switch (random.nextInt(4)) {
+            return switch (random.nextInt(5)) {
+                case 4 -> {
+                    URI base = new URI("http", null, "h", -1, "/", null, null);
+                    yield base.relativize(new URI("http", null, "h", -1, "/" + path, query, fragment));
+                }
                 case 0 -> new URI(scheme, random.nextBoolean() ? null : pieces(random, 2), host, -1,
                         host == null || path.startsWith("/") ? path : "/" + path, query, fragment);
                 case 1 -> new URI(scheme, host == null ? null : host + (random.nextBoolean() ? "" : ":8"),
@@ -215,16 +299,18 @@ class IriFromJavaUriTest {
     }
 
     /**
-     * Over {@code URI}s built from components, each grammar either gives the reference whose {@code toJavaUri} is equal
-     * to the {@code URI}, or refuses it, both forms agreeing; the URI grammar admits only what the IRI grammar admits
-     * as the same text; and what the URI grammar refuses for a character beyond US-ASCII, its percent-encoding does
-     * not read back to.
+     * Over {@code URI}s built from components and by {@code relativize}, each grammar either gives the reference whose
+     * {@code toJavaUri} is equal to the {@code URI}, or the {@code ./} of a schemeless path whose first segment holds a
+     * colon, which resolves alike, or refuses it, both forms agreeing; the URI grammar admits only what the IRI grammar
+     * admits as the same text; and what the URI grammar refuses for a character beyond US-ASCII, its percent-encoding
+     * does not read back to.
      */
     @Test
     void theRoundTripIsEqualWhereverTheConversionSucceeds() {
         Random random = new Random(1280);
         int converted = 0;
         int refused = 0;
+        int dotted = 0;
         for (int n = 0; n < 50_000; n++) {
             URI uri = fuzzed(random);
             if (uri == null) {
@@ -238,8 +324,14 @@ class IriFromJavaUriTest {
                     converted++;
                     Iri value = Iri.fromJavaUri(uri, format(grammar));
                     assertEquals(tried.get(), value, context);
-                    assertEquals(uri, value.toJavaUri(), context);
-                    assertEquals(uri.toString(), value.text(), context);
+                    if (value.text().equals(uri.toString())) {
+                        assertEquals(uri, value.toJavaUri(), context);
+                    } else {
+                        dotted++;
+                        assertEquals("./" + uri, value.text(), context);
+                        assertTrue(dotted(uri), context);
+                        assertEquals(BASE.resolve(uri), BASE.resolve(value.toJavaUri()), context);
+                    }
                     assertEquals(format(grammar).readIri(value.text()), value, context);
                 } else {
                     refused++;
@@ -248,7 +340,7 @@ class IriFromJavaUriTest {
                     assertFalse(format(grammar).isValid(uri.toString()), context);
                     if (grammar == Iri.Grammar.URI
                             && thrown.reason() == IriSyntaxException.Reason.NON_ASCII) {
-                        assertNotEquals(uri, URI.create(uri.toASCIIString()), context);
+                        assertNotEquals(uri, URI.create((dotted(uri) ? "./" : "") + uri.toASCIIString()), context);
                     }
                 }
                 if (grammar == Iri.Grammar.URI) {
@@ -258,6 +350,7 @@ class IriFromJavaUriTest {
                 }
             }
         }
-        assertTrue(converted > 10_000 && refused > 10_000, converted + " converted, " + refused + " refused");
+        assertTrue(converted > 10_000 && refused > 10_000 && dotted > 100,
+                converted + " converted, " + refused + " refused, " + dotted + " given ./");
     }
 }

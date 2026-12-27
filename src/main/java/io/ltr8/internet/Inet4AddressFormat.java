@@ -34,7 +34,7 @@ public final class Inet4AddressFormat {
     /** The format of every IPv4 address: no option set, and the library's refusals. */
     public static final Inet4AddressFormat STANDARD = builder().build();
 
-    private final InternetAddressParser<Inet4Address, CidrInet4Network, Inet4Address> parser;
+    private final InternetAddressParser<CidrInet4Network> parser;
     private final Networks within;
     private final Networks excluding;
     private final Optional<List<CidrInet4Network>> withinGiven;
@@ -47,7 +47,7 @@ public final class Inet4AddressFormat {
     private final Inet4AddressRefusal<Object> writing;
 
     private Inet4AddressFormat(Builder builder) {
-        InternetAddressParser.Builder<Inet4Address, CidrInet4Network, Inet4Address> options =
+        InternetAddressParser.Builder<CidrInet4Network> options =
                 InternetAddress.ipv4Parser().excluding(builder.excluding != null ? builder.excluding : List.of());
         if (builder.within != null) {
             options.within(builder.within);
@@ -187,6 +187,11 @@ public final class Inet4AddressFormat {
         return Formats.optional(parser.read(text, from, to, InternetAddressParser.NEW_INET4, Formats.QUIET));
     }
 
+    /** As {@link #tryReadInet4Address(CharSequence, int, int)}, of the octets {@code [from, to)} of {@code text}. */
+    public Optional<Inet4Address> tryReadInet4Address(byte[] text, int from, int to) {
+        return Formats.optional(parser.read(text, from, to, InternetAddressParser.NEW_INET4, Formats.QUIET));
+    }
+
     public <T> Optional<T> tryReadValue(CharSequence text, Inet4AddressValue<T> value) {
         return tryReadValue(text, 0, Formats.length(text), value);
     }
@@ -200,12 +205,22 @@ public final class Inet4AddressFormat {
         return Formats.optional(parser.read(text, from, to, Formats.value(value), Formats.QUIET), "Inet4AddressValue");
     }
 
+    /** As {@link #tryReadValue(CharSequence, int, int, Inet4AddressValue)}, of the octets {@code [from, to)}. */
+    public <T> Optional<T> tryReadValue(byte[] text, int from, int to, Inet4AddressValue<T> value) {
+        return Formats.optional(parser.read(text, from, to, Formats.value(value), Formats.QUIET), "Inet4AddressValue");
+    }
+
     public Optional<String> tryReadString(CharSequence text) {
         return tryReadString(text, 0, Formats.length(text));
     }
 
     /** What {@link #readString(CharSequence, int, int)} would answer, or empty; the refusal is not called. */
     public Optional<String> tryReadString(CharSequence text, int from, int to) {
+        return isValid(text, from, to) ? Optional.of(Formats.string(text, from, to)) : Optional.empty();
+    }
+
+    /** As {@link #tryReadString(CharSequence, int, int)}, of the octets {@code [from, to)} of {@code text}. */
+    public Optional<String> tryReadString(byte[] text, int from, int to) {
         return isValid(text, from, to) ? Optional.of(Formats.string(text, from, to)) : Optional.empty();
     }
 

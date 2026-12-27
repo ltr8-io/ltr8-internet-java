@@ -224,6 +224,11 @@ public final class CidrInet6NetworkFormat {
         return Formats.optional(parser.read(text, from, to, CidrNetworkParser.NEW_CIDR6, Formats.QUIET));
     }
 
+    /** As {@link #tryReadCidrInet6Network(CharSequence, int, int)}, of the octets {@code [from, to)} of {@code text}. */
+    public Optional<CidrInet6Network> tryReadCidrInet6Network(byte[] text, int from, int to) {
+        return Formats.optional(parser.read(text, from, to, CidrNetworkParser.NEW_CIDR6, Formats.QUIET));
+    }
+
     public <T> Optional<T> tryReadValue(CharSequence text, CidrInet6NetworkValue<T> value) {
         return tryReadValue(text, 0, Formats.length(text), value);
     }
@@ -238,12 +243,23 @@ public final class CidrInet6NetworkFormat {
                 "CidrInet6NetworkValue");
     }
 
+    /** As {@link #tryReadValue(CharSequence, int, int, CidrInet6NetworkValue)}, of the octets {@code [from, to)}. */
+    public <T> Optional<T> tryReadValue(byte[] text, int from, int to, CidrInet6NetworkValue<T> value) {
+        return Formats.optional(parser.read(text, from, to, Formats.value(value), Formats.QUIET),
+                "CidrInet6NetworkValue");
+    }
+
     public Optional<String> tryReadString(CharSequence text) {
         return tryReadString(text, 0, Formats.length(text));
     }
 
     /** What {@link #readString(CharSequence, int, int)} would answer, or empty; the refusal is not called. */
     public Optional<String> tryReadString(CharSequence text, int from, int to) {
+        return isValid(text, from, to) ? Optional.of(Formats.string(text, from, to)) : Optional.empty();
+    }
+
+    /** As {@link #tryReadString(CharSequence, int, int)}, of the octets {@code [from, to)} of {@code text}. */
+    public Optional<String> tryReadString(byte[] text, int from, int to) {
         return isValid(text, from, to) ? Optional.of(Formats.string(text, from, to)) : Optional.empty();
     }
 

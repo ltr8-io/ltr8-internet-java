@@ -50,7 +50,7 @@ public final class IriFormat {
     /** The format of every IRI-reference of up to 8,192 code points: no option set, and the library's refusals. */
     public static final IriFormat STANDARD = builder().build();
 
-    private final IriReferenceParser<Iri> parser;
+    private final IriReferenceParser parser;
     private final long minLength;
     private final Optional<List<String>> schemes;
     private final ReadRefusal readRefusal;
@@ -64,7 +64,7 @@ public final class IriFormat {
         long min = builder.minLength != null ? builder.minLength : 0;
         long max = builder.maxLength != null ? builder.maxLength : LengthBound.REFERENCE;
         LengthBound.check(min, max, 0, LengthBound.REFERENCE);
-        IriReferenceParser.Builder<Iri> options = (builder.grammar == Iri.Grammar.IRI ? Iri.iriParser()
+        IriReferenceParser.Builder options = (builder.grammar == Iri.Grammar.IRI ? Iri.iriParser()
                 : Iri.uriParser()).minLength(LengthBound.narrow(min)).maxLength(LengthBound.narrow(max))
                 .allowRelative(builder.allowRelative).allowFragment(builder.allowFragment);
         if (builder.schemes != null) {
@@ -233,6 +233,11 @@ public final class IriFormat {
         return Formats.optional(parser.read(text, from, to, Iri.NEW, Formats.QUIET));
     }
 
+    /** As {@link #tryReadIri(CharSequence, int, int)}, of the octets {@code [from, to)} of {@code text}. */
+    public Optional<Iri> tryReadIri(byte[] text, int from, int to) {
+        return Formats.optional(parser.read(text, from, to, Iri.NEW, Formats.QUIET));
+    }
+
     public <T> Optional<T> tryReadValue(CharSequence text, IriValue<T> value) {
         return tryReadValue(text, 0, Formats.length(text), value);
     }
@@ -246,12 +251,22 @@ public final class IriFormat {
         return Formats.optional(parser.read(text, from, to, Formats.value(value), Formats.QUIET), "IriValue");
     }
 
+    /** As {@link #tryReadValue(CharSequence, int, int, IriValue)}, of the octets {@code [from, to)} of {@code text}. */
+    public <T> Optional<T> tryReadValue(byte[] text, int from, int to, IriValue<T> value) {
+        return Formats.optional(parser.read(text, from, to, Formats.value(value), Formats.QUIET), "IriValue");
+    }
+
     public Optional<String> tryReadString(CharSequence text) {
         return tryReadString(text, 0, Formats.length(text));
     }
 
     /** What {@link #readString(CharSequence, int, int)} would answer, or empty; the refusal is not called. */
     public Optional<String> tryReadString(CharSequence text, int from, int to) {
+        return isValid(text, from, to) ? Optional.of(Formats.string(text, from, to)) : Optional.empty();
+    }
+
+    /** As {@link #tryReadString(CharSequence, int, int)}, of the octets {@code [from, to)} of {@code text}. */
+    public Optional<String> tryReadString(byte[] text, int from, int to) {
         return isValid(text, from, to) ? Optional.of(Formats.string(text, from, to)) : Optional.empty();
     }
 
@@ -442,8 +457,20 @@ public final class IriFormat {
             return this;
         }
 
-        /** The schemes a reference must have one of, compared case-insensitively; unset, every scheme is admitted. */
+        /**
+         * The schemes a reference must have one of, compared with ASCII's letters folded; unset, every scheme is
+         * admitted. A member that is no RFC 3986 scheme is held as given, and no reference has it.
+         *
+         * @throws NullPointerException if {@code schemes} is null or holds null
+         */
         public Builder schemes(Collection<String> schemes) {
+            int index = 0;
+            for (String scheme : Objects.requireNonNull(schemes, "schemes")) {
+                if (scheme == null) {
+                    throw new NullPointerException("schemes holds null, at index " + index);
+                }
+                index++;
+            }
             this.schemes = List.copyOf(schemes);
             return this;
         }

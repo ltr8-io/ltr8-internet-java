@@ -39,6 +39,11 @@ public sealed interface Host permits HostName, Host.Address {
             }
         }
 
+        /**
+         * The canonical text: a dotted quad, or RFC 5952's text. An IPv6 address with a scope is written without it,
+         * as the text has no place for one: {@code fe80::1} of {@code fe80::1%3}, which no format writes, since a
+         * read of the text gives an address with no scope, another value.
+         */
         @Override
         public String text() {
             return address instanceof Inet4Address v4 ? InternetAddress.text(v4)

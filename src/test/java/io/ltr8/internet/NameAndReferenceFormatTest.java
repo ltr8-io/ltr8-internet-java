@@ -148,7 +148,23 @@ class NameAndReferenceFormatTest {
         assertEquals(Optional.empty(), IriFormat.builder().build().schemes());
         assertEquals("schemes is empty, so the format would admit nothing", assertThrows(
                 IllegalArgumentException.class, () -> IriFormat.builder().schemes(List.of()).build()).getMessage());
-        assertThrows(NullPointerException.class, () -> IriFormat.builder().schemes(Arrays.asList("http", null)));
+        assertEquals("schemes holds null, at index 1", assertThrows(NullPointerException.class,
+                () -> IriFormat.builder().schemes(Arrays.asList("http", null))).getMessage());
+        assertEquals("schemes", assertThrows(NullPointerException.class,
+                () -> IriFormat.builder().schemes(null)).getMessage());
+    }
+
+    /** A member of {@code schemes} that is no RFC 3986 scheme would admit nothing, and builds no format. */
+    @Test
+    void aSchemesMemberThatIsNoSchemeBuildsAFormatThatAdmitsNoReferenceOfIt() {
+        // The hub's suite builds a format of such a member, U+017F and U+212A among them, and refuses each reference.
+        for (String bad : List.of("", "1http", "+a", "ht tp", "http:", "h_t", "\u00E9", "\u017F", "\u212A", "-")) {
+            IriFormat format = IriFormat.builder().schemes(List.of(bad)).build();
+            assertEquals(Optional.of(List.of(bad)), format.schemes(), bad);
+            assertFalse(format.isValid(bad + ":a"), bad);
+        }
+        assertFalse(IriFormat.builder().schemes(List.of("\u017F")).build().isValid("s:a"));
+        assertTrue(IriFormat.builder().schemes(List.of("SVN+SSH")).build().isValid("svn+ssh://h/"));
     }
 
     /** Each throwing read beside its two forms that do not throw, over every text. */

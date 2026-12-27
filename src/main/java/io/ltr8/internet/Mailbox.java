@@ -39,9 +39,9 @@ public final class Mailbox {
         this.at = at;
     }
 
-    /** A builder of a parser of mailboxes, which makes a {@code Mailbox} with {@link #value()}. */
-    static MailboxParser.Builder<Mailbox> parser() {
-        return new MailboxParser.Builder<>(NEW, MailboxRefusal.throwing());
+    /** A builder of the engine of {@link MailboxFormat}. */
+    static MailboxParser.Builder parser() {
+        return new MailboxParser.Builder();
     }
 
     /**

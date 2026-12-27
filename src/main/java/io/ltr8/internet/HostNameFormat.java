@@ -35,7 +35,7 @@ public final class HostNameFormat {
     /** The format of every host name: no option set, and the library's refusals. */
     public static final HostNameFormat STANDARD = builder().build();
 
-    private final HostNameParser<HostName> parser;
+    private final HostNameParser parser;
     private final ReadRefusal readRefusal;
     private final WriteRefusal writeRefusal;
     /** {@link #readRefusal} as the read behind every form calls it, made once so that a read captures nothing. */
@@ -170,6 +170,11 @@ public final class HostNameFormat {
         return Formats.optional(parser.read(text, from, to, HostName.NEW, Formats.QUIET));
     }
 
+    /** As {@link #tryReadHostName(CharSequence, int, int)}, of the octets {@code [from, to)} of {@code text}. */
+    public Optional<HostName> tryReadHostName(byte[] text, int from, int to) {
+        return Formats.optional(parser.read(text, from, to, HostName.NEW, Formats.QUIET));
+    }
+
     public <T> Optional<T> tryReadValue(CharSequence text, HostNameValue<T> value) {
         return tryReadValue(text, 0, Formats.length(text), value);
     }
@@ -183,12 +188,22 @@ public final class HostNameFormat {
         return Formats.optional(parser.read(text, from, to, Formats.value(value), Formats.QUIET), "HostNameValue");
     }
 
+    /** As {@link #tryReadValue(CharSequence, int, int, HostNameValue)}, of the octets {@code [from, to)} of {@code text}. */
+    public <T> Optional<T> tryReadValue(byte[] text, int from, int to, HostNameValue<T> value) {
+        return Formats.optional(parser.read(text, from, to, Formats.value(value), Formats.QUIET), "HostNameValue");
+    }
+
     public Optional<String> tryReadString(CharSequence text) {
         return tryReadString(text, 0, Formats.length(text));
     }
 
     /** What {@link #readString(CharSequence, int, int)} would answer, or empty; the refusal is not called. */
     public Optional<String> tryReadString(CharSequence text, int from, int to) {
+        return isValid(text, from, to) ? Optional.of(Formats.string(text, from, to)) : Optional.empty();
+    }
+
+    /** As {@link #tryReadString(CharSequence, int, int)}, of the octets {@code [from, to)} of {@code text}. */
+    public Optional<String> tryReadString(byte[] text, int from, int to) {
         return isValid(text, from, to) ? Optional.of(Formats.string(text, from, to)) : Optional.empty();
     }
 

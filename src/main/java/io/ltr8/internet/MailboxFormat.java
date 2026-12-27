@@ -41,7 +41,7 @@ public final class MailboxFormat {
     /** The format of RFC 5321's mailbox: no option set, and the library's refusals. */
     public static final MailboxFormat STANDARD = builder().build();
 
-    private final MailboxParser<Mailbox> parser;
+    private final MailboxParser parser;
     private final long minLength;
     private final long maxLength;
     private final ReadRefusal readRefusal;
@@ -52,7 +52,7 @@ public final class MailboxFormat {
     private final MailboxRefusal<Object> writing;
 
     private MailboxFormat(Builder builder) {
-        MailboxParser.Builder<Mailbox> options = Mailbox.parser().allowDotAtomDomain(builder.allowDotAtomDomain)
+        MailboxParser.Builder options = Mailbox.parser().allowDotAtomDomain(builder.allowDotAtomDomain)
                 .allowInternationalized(builder.allowInternationalized);
         if (builder.allowDotAtomDomain) {
             LengthBound.check(builder.minLength != null ? builder.minLength : 0,
@@ -211,6 +211,11 @@ public final class MailboxFormat {
         return Formats.optional(parser.read(text, from, to, Mailbox.NEW, Formats.QUIET));
     }
 
+    /** As {@link #tryReadMailbox(CharSequence, int, int)}, of the octets {@code [from, to)} of {@code text}. */
+    public Optional<Mailbox> tryReadMailbox(byte[] text, int from, int to) {
+        return Formats.optional(parser.read(text, from, to, Mailbox.NEW, Formats.QUIET));
+    }
+
     public <T> Optional<T> tryReadValue(CharSequence text, MailboxValue<T> value) {
         return tryReadValue(text, 0, Formats.length(text), value);
     }
@@ -224,12 +229,22 @@ public final class MailboxFormat {
         return Formats.optional(parser.read(text, from, to, Formats.value(value), Formats.QUIET), "MailboxValue");
     }
 
+    /** As {@link #tryReadValue(CharSequence, int, int, MailboxValue)}, of the octets {@code [from, to)} of {@code text}. */
+    public <T> Optional<T> tryReadValue(byte[] text, int from, int to, MailboxValue<T> value) {
+        return Formats.optional(parser.read(text, from, to, Formats.value(value), Formats.QUIET), "MailboxValue");
+    }
+
     public Optional<String> tryReadString(CharSequence text) {
         return tryReadString(text, 0, Formats.length(text));
     }
 
     /** What {@link #readString(CharSequence, int, int)} would answer, or empty; the refusal is not called. */
     public Optional<String> tryReadString(CharSequence text, int from, int to) {
+        return isValid(text, from, to) ? Optional.of(Formats.string(text, from, to)) : Optional.empty();
+    }
+
+    /** As {@link #tryReadString(CharSequence, int, int)}, of the octets {@code [from, to)} of {@code text}. */
+    public Optional<String> tryReadString(byte[] text, int from, int to) {
         return isValid(text, from, to) ? Optional.of(Formats.string(text, from, to)) : Optional.empty();
     }
 
@@ -250,7 +265,8 @@ public final class MailboxFormat {
     /**
      * Whether {@link #write(StringBuilder, Mailbox)} would write {@code mailbox}: true exactly where this format's read
      * admits its text, as a mailbox read under wider options may not be. It never throws, and answers false for null;
-     * it calls neither refusal, and allocates nothing.
+     * it calls neither refusal. It allocates nothing but where the domain holds a label beyond ASCII or an A-label,
+     * which IDNA2008 judges again as the read does: the README's What a read allocates gives the figures.
      */
     public boolean isWritable(Mailbox mailbox) {
         return mailbox != null && isValid(mailbox.toString());

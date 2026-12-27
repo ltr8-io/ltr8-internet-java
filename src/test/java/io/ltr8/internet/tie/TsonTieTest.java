@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.ltr8.internet.CidrConstraintException;
 import io.ltr8.internet.CidrInet4Network;
@@ -42,11 +43,15 @@ import java.lang.reflect.Modifier;
 import java.lang.reflect.RecordComponent;
 import java.net.Inet4Address;
 import java.net.Inet6Address;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -225,16 +230,18 @@ class TsonTieTest {
         return found;
     }
 
+    /** What a check or a {@code tryRead} answers, and no read of a value: no format reads a text as one of them. */
+    private static final Set<Class<?>> NO_VALUE = Set.of(boolean.class, Optional.class, OptionalInt.class,
+            OptionalLong.class);
+
     /**
-     * Whether a tie binds {@code method}: an instance method that is no check and no {@code tryRead}. The checks,
-     * {@code isValid} and {@code isWritable}, answer a {@code boolean} of a text, and a {@code tryRead} an
-     * {@code Optional}; a tie reads and writes a value, and calls neither, so they are left out of the shapes it binds,
-     * by their names.
+     * Whether a tie binds {@code method}: an instance method that answers a value. The checks, {@code isValid} and
+     * {@code isWritable}, answer a {@code boolean} of a text, and a {@code tryRead} an {@code Optional} or an
+     * {@code OptionalLong}; a tie reads and writes a value, and calls neither, so they are left out of the shapes it
+     * binds by what they answer, never by their names, so that no read is hidden from it by its name.
      */
     private static boolean bound(Method method) {
-        String name = method.getName();
-        return !Modifier.isStatic(method.getModifiers()) && !name.equals("isValid") && !name.equals("isWritable")
-                && !name.startsWith("tryRead");
+        return !Modifier.isStatic(method.getModifiers()) && !NO_VALUE.contains(method.getReturnType());
     }
 
     /** The reads and the write of {@code type} on {@code format}, each found by its shape. */
@@ -430,10 +437,11 @@ class TsonTieTest {
      * No format has two reads of one shape or two writes of one shape for one type, which a tie by signature could not
      * choose between: an address of either family is two formats, and a {@code String} has one read, the text as given.
      * The shapes are those a tie binds: the checks and the {@code tryRead} forms are left out of them (see
-     * {@link #bound}).
+     * {@link #bound}). Each type a format reads whole has exactly one read of each shape and one write:
+     * {@code (CharSequence)T}, {@code (CharSequence, int, int)T} and {@code (StringBuilder, T)void}.
      */
     @Test
-    void noFormatHasTwoMethodsOfOneShape() {
+    void noFormatHasTwoMethodsOfOneShape() throws NoSuchMethodException {
         for (Class<?> of : List.of(MacAddressFormat.class, Inet4AddressFormat.class, Inet6AddressFormat.class,
                 CidrInet4NetworkFormat.class, CidrInet6NetworkFormat.class, HostNameFormat.class, HostFormat.class,
                 HostPortFormat.class, MailboxFormat.class, IriFormat.class, UriTemplateFormat.class)) {
@@ -449,6 +457,20 @@ class TsonTieTest {
                 String shape = method.getGenericReturnType().getTypeName() + Arrays.toString(parameters);
                 Method other = shapes.put(shape, method);
                 assertNull(other, () -> of.getSimpleName() + ": " + other + " and " + method);
+            }
+            List<Class<?>> types = new ArrayList<>();
+            for (Method method : of.getMethods()) {
+                if (bound(method) && Arrays.equals(method.getParameterTypes(), new Class<?>[] {CharSequence.class})
+                        && method.getReturnType() != Object.class) {
+                    types.add(method.getReturnType());
+                }
+            }
+            assertTrue(types.contains(String.class), of::getSimpleName);
+            assertTrue(types.size() >= 2, of::getSimpleName);
+            for (Class<?> type : types) {
+                shaped(of, type, CharSequence.class);
+                shaped(of, type, CharSequence.class, int.class, int.class);
+                shaped(of, void.class, StringBuilder.class, type);
             }
         }
     }

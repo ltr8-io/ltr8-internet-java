@@ -27,8 +27,9 @@ import java.util.OptionalInt;
  * and {@code XN--BCHER-KVA.example:80} are one value, and {@code example.com:} is {@code example.com}. A write appends
  * {@link HostPort#text()}, the canonical text: the host's, as {@link HostFormat} writes it but with an IPv6 address
  * bracketed, then {@code :} and the port in its fewest digits where there is one. It refuses a value the options refuse
- * through the format's {@link WriteRefusal}, and the sink is then as it was. A write of a {@code String} appends it as
- * given, where a read of it would succeed.
+ * through the format's {@link WriteRefusal}, and the sink is then as it was; and a host that is an IPv6 address with a
+ * scope, whose {@code text()} drops the scope, through {@link WriteRefusal#unwritable}. A write of a {@code String}
+ * appends it as given, where a read of it would succeed.
  *
  * <p>Text must not change during a call, and nothing retains it after the call returns but a host name built from it.
  */
@@ -37,7 +38,7 @@ public final class HostPortFormat {
     /** The format of every host and port: no option set, and the library's refusals. */
     public static final HostPortFormat STANDARD = builder().build();
 
-    private final HostPortParser<HostPort> parser;
+    private final HostPortParser parser;
     private final boolean allowIdn;
     private final boolean allowNoPort;
     /** -1 where unset. */
@@ -52,7 +53,7 @@ public final class HostPortFormat {
     private final HostPortRefusal<Object> writing;
 
     private HostPortFormat(Builder builder) {
-        HostPortParser.Builder<HostPort> options = HostPort.parser().allowIdn(builder.allowIdn)
+        HostPortParser.Builder options = HostPort.parser().allowIdn(builder.allowIdn)
                 .allowNoPort(builder.allowNoPort);
         builder.minPort.ifPresent(options::minPort);
         builder.maxPort.ifPresent(options::maxPort);
@@ -206,6 +207,11 @@ public final class HostPortFormat {
         return Formats.optional(parser.read(text, from, to, HostPort.NEW, Formats.QUIET));
     }
 
+    /** As {@link #tryReadHostPort(CharSequence, int, int)}, of the octets {@code [from, to)} of {@code text}. */
+    public Optional<HostPort> tryReadHostPort(byte[] text, int from, int to) {
+        return Formats.optional(parser.read(text, from, to, HostPort.NEW, Formats.QUIET));
+    }
+
     public <T> Optional<T> tryReadValue(CharSequence text, HostPortValue<T> value) {
         return tryReadValue(text, 0, Formats.length(text), value);
     }
@@ -219,12 +225,22 @@ public final class HostPortFormat {
         return Formats.optional(parser.read(text, from, to, Formats.value(value), Formats.QUIET), "HostPortValue");
     }
 
+    /** As {@link #tryReadValue(CharSequence, int, int, HostPortValue)}, of the octets {@code [from, to)} of {@code text}. */
+    public <T> Optional<T> tryReadValue(byte[] text, int from, int to, HostPortValue<T> value) {
+        return Formats.optional(parser.read(text, from, to, Formats.value(value), Formats.QUIET), "HostPortValue");
+    }
+
     public Optional<String> tryReadString(CharSequence text) {
         return tryReadString(text, 0, Formats.length(text));
     }
 
     /** What {@link #readString(CharSequence, int, int)} would answer, or empty; the refusal is not called. */
     public Optional<String> tryReadString(CharSequence text, int from, int to) {
+        return isValid(text, from, to) ? Optional.of(Formats.string(text, from, to)) : Optional.empty();
+    }
+
+    /** As {@link #tryReadString(CharSequence, int, int)}, of the octets {@code [from, to)} of {@code text}. */
+    public Optional<String> tryReadString(byte[] text, int from, int to) {
         return isValid(text, from, to) ? Optional.of(Formats.string(text, from, to)) : Optional.empty();
     }
 
@@ -283,7 +299,8 @@ public final class HostPortFormat {
 
     /**
      * Appends {@code hostPort}'s canonical text, {@link HostPort#text()}, which {@link #readHostPort} reads back to an
-     * equal value.
+     * equal value. A host that is an IPv6 address with a scope is refused, though its {@code text()} answers the
+     * address without the scope, which reads back to another value.
      *
      * @throws RuntimeException what the format's {@link WriteRefusal} answers, by default a
      *         {@link HostPortConstraintException}, for a value the options refuse; or what

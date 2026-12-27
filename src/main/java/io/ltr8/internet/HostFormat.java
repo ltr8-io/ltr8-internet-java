@@ -24,7 +24,8 @@ import java.util.Optional;
  * {@code ::ffff:127.0.0.1} are two. A write appends {@link Host#text()}, the member's canonical text: a name's
  * U-label form, as {@link HostNameFormat} writes it, a dotted quad, or RFC 5952's text, as {@link Inet6AddressFormat}
  * writes it, never bracketed. A host or a {@link Host.Address} is written but an IPv6 address with a scope, which the
- * text has no place for, and which the format's {@link WriteRefusal} refuses. The writes of an {@code int} and of two
+ * text has no place for, and which the format's {@link WriteRefusal} refuses, though its {@code text()} answers the
+ * address without the scope. The writes of an {@code int} and of two
  * {@code long}s write an address by its parts, as {@link #readValue(CharSequence, HostValue)} hands them. A write of a
  * {@code String} appends it as given, where a read of it would succeed, and refuses it through the format's
  * {@link WriteRefusal} where the read would refuse it; the sink is then as it was.
@@ -146,6 +147,11 @@ public final class HostFormat {
         return Formats.optional(HostGrammar.read(text, from, to, HostValues.HOST, Formats.QUIET));
     }
 
+    /** As {@link #tryReadHost(CharSequence, int, int)}, of the octets {@code [from, to)} of {@code text}. */
+    public Optional<Host> tryReadHost(byte[] text, int from, int to) {
+        return Formats.optional(HostGrammar.read(text, from, to, HostValues.HOST, Formats.QUIET));
+    }
+
     public <T> Optional<T> tryReadValue(CharSequence text, HostValue<T> value) {
         return tryReadValue(text, 0, Formats.length(text), value);
     }
@@ -159,12 +165,22 @@ public final class HostFormat {
         return Formats.optional(HostGrammar.read(text, from, to, Formats.value(value), Formats.QUIET), "HostValue");
     }
 
+    /** As {@link #tryReadValue(CharSequence, int, int, HostValue)}, of the octets {@code [from, to)} of {@code text}. */
+    public <T> Optional<T> tryReadValue(byte[] text, int from, int to, HostValue<T> value) {
+        return Formats.optional(HostGrammar.read(text, from, to, Formats.value(value), Formats.QUIET), "HostValue");
+    }
+
     public Optional<String> tryReadString(CharSequence text) {
         return tryReadString(text, 0, Formats.length(text));
     }
 
     /** What {@link #readString(CharSequence, int, int)} would answer, or empty; the refusal is not called. */
     public Optional<String> tryReadString(CharSequence text, int from, int to) {
+        return isValid(text, from, to) ? Optional.of(Formats.string(text, from, to)) : Optional.empty();
+    }
+
+    /** As {@link #tryReadString(CharSequence, int, int)}, of the octets {@code [from, to)} of {@code text}. */
+    public Optional<String> tryReadString(byte[] text, int from, int to) {
         return isValid(text, from, to) ? Optional.of(Formats.string(text, from, to)) : Optional.empty();
     }
 
@@ -232,7 +248,8 @@ public final class HostFormat {
     /**
      * Appends {@code host}'s canonical text, {@link Host#text()}, which {@link #readHost} reads back to an equal host:
      * a name as {@link HostName#unicode()}, and an address as {@link #write(StringBuilder, Host.Address)} writes it.
-     * The format has no option, so every host is written but an IPv6 address with a scope.
+     * The format has no option, so every host is written but an IPv6 address with a scope, whose {@code text()} drops
+     * the scope and reads back to another host.
      *
      * @throws RuntimeException what {@link WriteRefusal#unwritable} answers, by default an
      *         {@link InternetTextException} for {@link InternetTextException.Reason#SCOPED_ADDRESS}, where {@code host}

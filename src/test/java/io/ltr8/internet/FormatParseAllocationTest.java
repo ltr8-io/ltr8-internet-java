@@ -8,7 +8,10 @@ import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
+import java.util.OptionalLong;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -126,6 +129,19 @@ class FormatParseAllocationTest {
             .build();
     private static final UriTemplateValue<Object> TEMPLATE_NOTHING = (text, from, to, level) -> Boolean.TRUE;
     private static final UriTemplate A_TEMPLATE = UriTemplateFormat.STANDARD.readUriTemplate(TEMPLATE);
+
+    private static final String IDN_NAME = "b\u00FCcher.example";
+    private static final String A_LABEL_NAME = "xn--bcher-kva.example";
+    private static final HostName IDN_HOST = HostNameFormat.STANDARD.readHostName(IDN_NAME);
+    private static final String IDN_PORT_TEXT = IDN_NAME + ":80";
+    private static final HostPort IDN_PORT = HostPortFormat.STANDARD.readHostPort(IDN_PORT_TEXT);
+    private static final MailboxFormat INTERNATIONAL = MailboxFormat.builder().allowInternationalized(true).build();
+    private static final String IDN_MAILBOX_TEXT = "\u00FC@" + IDN_NAME;
+    private static final Mailbox IDN_MAILBOX = INTERNATIONAL.readMailbox(IDN_MAILBOX_TEXT);
+    private static final Mailbox IDN_DOMAIN_MAILBOX = INTERNATIONAL.readMailbox("a@" + IDN_NAME);
+    private static final Mailbox A_LABEL_MAILBOX = MailboxFormat.STANDARD.readMailbox("a@" + A_LABEL_NAME);
+    private static final Iri IDN_REFERENCE = IriFormat.STANDARD.readIri("http://" + IDN_NAME + "/");
+    private static final Iri A_LABEL_REFERENCE = IriFormat.STANDARD.readIri("http://" + A_LABEL_NAME + "/");
 
     private static final StringBuilder ROOM = new StringBuilder(256);
     private static final byte[] DESTINATION = new byte[64];
@@ -327,14 +343,139 @@ class FormatParseAllocationTest {
         ledger.none("write of a String", written(() -> UriTemplateFormat.STANDARD.write(ROOM, TEMPLATE)));
     }
 
-    /** Runs a write that its format refuses, keeping the exception its held refusal answers. */
+    /** A {@code tryRead} of characters over a range. */
+    private interface OfText {
+        Object read(CharSequence text, int from, int to);
+    }
+
+    /** A {@code tryRead} of octets over a range. */
+    private interface OfOctets {
+        Object read(byte[] text, int from, int to);
+    }
+
+    /**
+     * A {@code tryRead} of the octets of {@code text}, which the read refuses, allocates no more than the
+     * {@code tryRead} of its characters, and each answers empty.
+     */
+    private static void refusedAlike(AllocationProbe.Ledger ledger, String entry, String text, OfText characters,
+            OfOctets octets) {
+        byte[] encoded = text.getBytes(StandardCharsets.UTF_8);
+        int length = text.length();
+        if (!isEmpty(characters.read(text, 0, length)) || !isEmpty(octets.read(encoded, 0, encoded.length))) {
+            throw new AssertionError(entry + " was not refused");
+        }
+        ledger.noMoreThan(entry + " of octets", () -> sink = octets.read(encoded, 0, encoded.length), entry,
+                () -> sink = characters.read(text, 0, length));
+    }
+
+    private static boolean isEmpty(Object answer) {
+        return answer instanceof OptionalLong number ? number.isEmpty() : ((Optional<?>) answer).isEmpty();
+    }
+
+    /**
+     * Each {@code tryRead} of octets refused allocates no more than the {@code tryRead} of the same text's characters:
+     * nothing, but where IDNA2008 judges a label beyond ASCII before an option refuses it, where it allocates what
+     * {@code isValid} of the same octets does.
+     */
+    @Test
+    void aRefusedTryReadOfOctets() {
+        AllocationProbe.Ledger ledger = new AllocationProbe.Ledger("tryRead of octets, refused");
+        MacAddressFormat mac = MacAddressFormat.STANDARD;
+        refusedAlike(ledger, "tryReadBytes", MAC_REFUSED, mac::tryReadBytes, mac::tryReadBytes);
+        refusedAlike(ledger, "tryReadLong", MAC_REFUSED, mac::tryReadLong, mac::tryReadLong);
+        refusedAlike(ledger, "MAC tryReadValue", MAC_REFUSED, (t, f, e) -> mac.tryReadValue(t, f, e, MAC_NOTHING),
+                (t, f, e) -> mac.tryReadValue(t, f, e, MAC_NOTHING));
+        refusedAlike(ledger, "MAC tryReadString", MAC_REFUSED, mac::tryReadString, mac::tryReadString);
+        refusedAlike(ledger, "tryReadInet4Address", V4_OUTSIDE, V4_FORMAT::tryReadInet4Address,
+                V4_FORMAT::tryReadInet4Address);
+        refusedAlike(ledger, "tryReadInet4Address of a leading zero", "192.0.2.01", V4_FORMAT::tryReadInet4Address,
+                V4_FORMAT::tryReadInet4Address);
+        refusedAlike(ledger, "IPv4 tryReadValue", V4_OUTSIDE, (t, f, e) -> V4_FORMAT.tryReadValue(t, f, e,
+                V4_NOTHING), (t, f, e) -> V4_FORMAT.tryReadValue(t, f, e, V4_NOTHING));
+        refusedAlike(ledger, "IPv4 tryReadString", V4_OUTSIDE, V4_FORMAT::tryReadString, V4_FORMAT::tryReadString);
+        refusedAlike(ledger, "tryReadInet6Address", V6_OUTSIDE, V6_FORMAT::tryReadInet6Address,
+                V6_FORMAT::tryReadInet6Address);
+        refusedAlike(ledger, "IPv6 tryReadValue", V6_OUTSIDE, (t, f, e) -> V6_FORMAT.tryReadValue(t, f, e,
+                V6_NOTHING), (t, f, e) -> V6_FORMAT.tryReadValue(t, f, e, V6_NOTHING));
+        refusedAlike(ledger, "IPv6 tryReadString", V6_OUTSIDE, V6_FORMAT::tryReadString, V6_FORMAT::tryReadString);
+        refusedAlike(ledger, "tryReadCidrInet4Network of host bits", "10.0.0.1/8",
+                CIDR4_FORMAT::tryReadCidrInet4Network, CIDR4_FORMAT::tryReadCidrInet4Network);
+        refusedAlike(ledger, "IPv4 network tryReadValue outside", "9.0.0.0/8", (t, f, e) -> CIDR4_FORMAT.tryReadValue(
+                t, f, e, CIDR4_NOTHING), (t, f, e) -> CIDR4_FORMAT.tryReadValue(t, f, e, CIDR4_NOTHING));
+        refusedAlike(ledger, "IPv4 network tryReadString", "10.0.0.0/7", CIDR4_FORMAT::tryReadString,
+                CIDR4_FORMAT::tryReadString);
+        refusedAlike(ledger, "tryReadCidrInet6Network excluded", "2001:db9::/32",
+                CIDR6_FORMAT::tryReadCidrInet6Network, CIDR6_FORMAT::tryReadCidrInet6Network);
+        refusedAlike(ledger, "IPv6 network tryReadValue", "2001:db8::/96", (t, f, e) -> CIDR6_FORMAT.tryReadValue(t,
+                f, e, CIDR6_NOTHING), (t, f, e) -> CIDR6_FORMAT.tryReadValue(t, f, e, CIDR6_NOTHING));
+        refusedAlike(ledger, "IPv6 network tryReadString", "2001:db8::1/32", CIDR6_FORMAT::tryReadString,
+                CIDR6_FORMAT::tryReadString);
+        refusedAlike(ledger, "tryReadHostName", "a..b", NAME_FORMAT::tryReadHostName, NAME_FORMAT::tryReadHostName);
+        // IDNA2008 judges a label beyond ASCII before allowIdn refuses it, of octets as of characters, and its
+        // judgement of octets allocates more than of characters: isValid of the octets allocates as much.
+        byte[] idn = IDN_NAME.getBytes(StandardCharsets.UTF_8);
+        ledger.atMost("tryReadHostName of an internationalized name, allowIdn false", () -> sink =
+                NAME_FORMAT.tryReadHostName(IDN_NAME, 0, IDN_NAME.length()), 2368);
+        ledger.atMost("the same, of octets", () -> sink = NAME_FORMAT.tryReadHostName(idn, 0, idn.length), 2480);
+        ledger.atMost("isValid of those octets", () -> sink = NAME_FORMAT.isValid(idn, 0, idn.length), 2480);
+        refusedAlike(ledger, "host name tryReadValue", "a..b", (t, f, e) -> NAME_FORMAT.tryReadValue(t, f, e,
+                NAME_NOTHING), (t, f, e) -> NAME_FORMAT.tryReadValue(t, f, e, NAME_NOTHING));
+        refusedAlike(ledger, "host name tryReadString", "a..b", NAME_FORMAT::tryReadString,
+                NAME_FORMAT::tryReadString);
+        HostFormat hosts = HostFormat.STANDARD;
+        refusedAlike(ledger, "tryReadHost", "[::1", hosts::tryReadHost, hosts::tryReadHost);
+        refusedAlike(ledger, "host tryReadValue", "[::1", (t, f, e) -> hosts.tryReadValue(t, f, e, HOST_NOTHING),
+                (t, f, e) -> hosts.tryReadValue(t, f, e, HOST_NOTHING));
+        refusedAlike(ledger, "host tryReadString", "[::1", hosts::tryReadString, hosts::tryReadString);
+        String highPort = "www.example.com:9001";
+        refusedAlike(ledger, "tryReadHostPort", highPort, HOST_PORT_FORMAT::tryReadHostPort,
+                HOST_PORT_FORMAT::tryReadHostPort);
+        refusedAlike(ledger, "host and port tryReadValue", highPort, (t, f, e) -> HOST_PORT_FORMAT.tryReadValue(t, f,
+                e, HOST_PORT_NOTHING), (t, f, e) -> HOST_PORT_FORMAT.tryReadValue(t, f, e, HOST_PORT_NOTHING));
+        refusedAlike(ledger, "host and port tryReadString", highPort, HOST_PORT_FORMAT::tryReadString,
+                HOST_PORT_FORMAT::tryReadString);
+        refusedAlike(ledger, "tryReadMailbox", MAILBOX_LONG, MAILBOX_FORMAT::tryReadMailbox,
+                MAILBOX_FORMAT::tryReadMailbox);
+        refusedAlike(ledger, "mailbox tryReadValue", "a.b", (t, f, e) -> MAILBOX_FORMAT.tryReadValue(t, f, e,
+                MAILBOX_NOTHING), (t, f, e) -> MAILBOX_FORMAT.tryReadValue(t, f, e, MAILBOX_NOTHING));
+        refusedAlike(ledger, "mailbox tryReadString", MAILBOX_LONG, MAILBOX_FORMAT::tryReadString,
+                MAILBOX_FORMAT::tryReadString);
+        refusedAlike(ledger, "tryReadIri", "ftp://x/", REFERENCE_FORMAT::tryReadIri, REFERENCE_FORMAT::tryReadIri);
+        refusedAlike(ledger, "reference tryReadValue", "a b", (t, f, e) -> REFERENCE_FORMAT.tryReadValue(t, f, e,
+                REFERENCE_NOTHING), (t, f, e) -> REFERENCE_FORMAT.tryReadValue(t, f, e, REFERENCE_NOTHING));
+        refusedAlike(ledger, "reference tryReadString", "ftp://x/", REFERENCE_FORMAT::tryReadString,
+                REFERENCE_FORMAT::tryReadString);
+    }
+
+    /** What {@link #ROOM} holds through the refused writes, which append nothing. */
+    private static final String KEPT = "kept";
+    /** What every octet of {@link #DESTINATION} holds through the refused writes, which write nothing. */
+    private static final byte UNWRITTEN = 0x7F;
+
+    /**
+     * Runs a write that its format refuses: it must throw {@link #HELD}, the exception its held refusal answers, and
+     * leave {@link #ROOM} and {@link #DESTINATION} as they were. Each check allocates nothing where it holds.
+     */
     private static Runnable refused(Runnable write) {
         return () -> {
             try {
                 write.run();
             } catch (RuntimeException e) {
+                if (e != HELD) {
+                    throw new AssertionError("the write threw what its refusal did not answer", e);
+                }
+                if (!KEPT.contentEquals(ROOM)) {
+                    throw new AssertionError("the refused write changed the sink: " + ROOM);
+                }
+                for (byte octet : DESTINATION) {
+                    if (octet != UNWRITTEN) {
+                        throw new AssertionError("the refused write changed the destination");
+                    }
+                }
                 sink = e;
+                return;
             }
+            throw new AssertionError("the write was not refused");
         };
     }
 
@@ -347,6 +488,9 @@ class FormatParseAllocationTest {
      */
     @Test
     void aRefusedWriteThroughAHeldRefusal() throws Exception {
+        ROOM.setLength(0);
+        ROOM.append(KEPT);
+        Arrays.fill(DESTINATION, UNWRITTEN);
         AllocationProbe.Ledger ledger = new AllocationProbe.Ledger("refused writes");
         Inet4AddressFormat v4 = Inet4AddressFormat.builder().within(List.of(CidrInet4Network.parse("192.0.2.0/24")))
                 .writeRefusal(HeldWriteRefusals.inet4(HELD)).build();
@@ -418,6 +562,13 @@ class FormatParseAllocationTest {
                 .writeRefusal(HeldWriteRefusals.mailbox(HELD)).build();
         ledger.none("mailbox", refused(() -> short9.write(ROOM, A_MAILBOX)));
         ledger.none("mailbox's String", refused(() -> short9.write(ROOM, MAILBOX)));
+        MailboxFormat asciiMailbox = MailboxFormat.builder().writeRefusal(HeldWriteRefusals.mailbox(HELD)).build();
+        // RFC 5321's mailbox refuses a U-label domain before IDNA2008 judges it.
+        ledger.none("mailbox of a U-label domain", refused(() -> asciiMailbox.write(ROOM, IDN_DOMAIN_MAILBOX)));
+        ledger.none("mailbox's String of a U-label domain", refused(() -> asciiMailbox.write(ROOM,
+                IDN_DOMAIN_MAILBOX.toString())));
+        // A String's internationalized label is judged by IDNA2008 before allowIdn refuses it.
+        ledger.atMost("host name's String of a U-label", refused(() -> ascii.write(ROOM, IDN_NAME)), 2368);
         IriFormat absolute = IriFormat.builder().schemes(List.of("ftp")).writeRefusal(HeldWriteRefusals.iri(HELD))
                 .build();
         ledger.none("reference", refused(() -> absolute.write(ROOM, A_REFERENCE)));
@@ -428,6 +579,8 @@ class FormatParseAllocationTest {
         byte[] seven = new byte[7];
         ledger.none("MAC address of 7 octets: unwritable", refused(() -> MAC_HELD.write(ROOM, seven)));
         ledger.none("MAC address's number past 48 bits: unwritable", refused(() -> MAC_HELD.write(ROOM, 1L << 48)));
+        ledger.none("MAC address's number past 48 bits to octets: unwritable", refused(() -> MAC_HELD.write(
+                DESTINATION, 0, -1L)));
     }
 
     /**
@@ -479,6 +632,24 @@ class FormatParseAllocationTest {
         ledger.none("template's String", () -> sink = TEMPLATE_FORMAT.isWritable(TEMPLATE));
         ledger.none("MAC address's String", () -> sink = MacAddressFormat.STANDARD.isWritable(MAC));
         ledger.none("null String", () -> sink = TEMPLATE_FORMAT.isWritable((CharSequence) null));
+        // A host name's internationalized label is judged by IDNA2008 for any text that holds one: what a check of a
+        // value read again as text, or of a text, allocates beside the ASCII form's nothing.
+        ledger.atMost("host name's String, a U-label", () -> sink = HostNameFormat.STANDARD.isWritable(IDN_NAME), 2368);
+        ledger.atMost("host name's String, an A-label", () -> sink = HostNameFormat.STANDARD.isWritable(A_LABEL_NAME),
+                2616);
+        ledger.atMost("host's String, a U-label", () -> sink = HostFormat.STANDARD.isWritable(IDN_NAME), 2368);
+        ledger.atMost("host and port's String, a U-label", () -> sink = HostPortFormat.STANDARD.isWritable(
+                IDN_PORT_TEXT), 2368);
+        ledger.none("host and port of a U-label", () -> sink = HostPortFormat.STANDARD.isWritable(IDN_PORT));
+        ledger.none("host name of a U-label", () -> sink = HostNameFormat.STANDARD.isWritable(IDN_HOST));
+        ledger.atMost("mailbox of a U-label domain", () -> sink = INTERNATIONAL.isWritable(IDN_MAILBOX), 2368);
+        ledger.atMost("mailbox of an A-label domain", () -> sink = MailboxFormat.STANDARD.isWritable(
+                A_LABEL_MAILBOX), 2616);
+        ledger.atMost("mailbox's String, a U-label domain", () -> sink = INTERNATIONAL.isWritable(IDN_MAILBOX_TEXT),
+                2368);
+        // An IRI's host is RFC 3987's ireg-name, which IDNA2008 does not judge.
+        ledger.none("reference of a U-label host", () -> sink = IriFormat.STANDARD.isWritable(IDN_REFERENCE));
+        ledger.none("reference of an A-label host", () -> sink = IriFormat.STANDARD.isWritable(A_LABEL_REFERENCE));
     }
 
     private static InetAddress inet(byte[] octets) {
