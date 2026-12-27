@@ -259,15 +259,15 @@ public final class MacAddressFormat {
     /**
      * Appends the address whose octets are {@code octets}, the first the first pair of digits.
      *
-     * @throws RuntimeException what {@link WriteRefusal#unwritable} answers, by default a
-     *         {@link MacAddressSyntaxException} for {@link Reason#LENGTH} and no index, where {@code octets} is not of
-     *         the format's width, which the format has no text for
+     * @throws RuntimeException what {@link WriteRefusal#unwritable} answers, by default an
+     *         {@link InternetTextException} for {@link InternetTextException.Reason#EUI_WIDTH}, where {@code octets} is
+     *         not of the format's width, which the format has no text for
      * @throws NullPointerException if an argument is null
      */
     public void write(StringBuilder sink, byte[] octets) {
         Formats.sink(sink);
         if (Objects.requireNonNull(octets, "octets").length != width.octets) {
-            throw writeRefusal.unwritable(this, Reason.LENGTH);
+            throw writeRefusal.unwritable(this, InternetTextException.Reason.EUI_WIDTH);
         }
         long address = 0;
         for (byte octet : octets) {
@@ -327,7 +327,7 @@ public final class MacAddressFormat {
 
     private void checkWidth(long address) {
         if (width == Width.EUI_48 && address >>> 48 != 0) {
-            throw writeRefusal.unwritable(this, Reason.LENGTH);
+            throw writeRefusal.unwritable(this, InternetTextException.Reason.EUI_WIDTH);
         }
     }
 
@@ -425,14 +425,14 @@ public final class MacAddressFormat {
 
         /**
          * The exception for octets or a number written that are no address of the width of {@code format}, which it
-         * has no text for: {@code reason} is {@link Reason#LENGTH}. Nothing of the value is handed, since the format
-         * cannot spell it.
+         * has no text for: {@code reason} is {@link InternetTextException.Reason#EUI_WIDTH}. Nothing of the value is
+         * handed, since the format cannot spell it.
          */
-        RuntimeException unwritable(MacAddressFormat format, Reason reason);
+        RuntimeException unwritable(MacAddressFormat format, InternetTextException.Reason reason);
 
         /**
-         * The refusal a format writes with where it is given none: a {@link MacAddressSyntaxException}, of index -1
-         * from {@link #unwritable}.
+         * The refusal a format writes with where it is given none: a {@link MacAddressSyntaxException}, or an
+         * {@link InternetTextException} from {@link #unwritable}.
          */
         static WriteRefusal throwing() {
             return ThrowingFormatRefusals.MAC_WRITE;

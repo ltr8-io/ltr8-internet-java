@@ -37,6 +37,13 @@ is this port's own.
   `unwritable(format, reason)`, handed the format and a reason of the format's syntax exception and nothing of the
   value. The library's own exception is that syntax exception, with the index -1. `isWritable` answers false for each.
   `MacAddressFormat.WriteRefusal` and `HostFormat.WriteRefusal` are no longer functional interfaces.
+- **An unwritable value's reason is the library's own, a change a caller sees.** Every `unwritable` is
+  `unwritable(format, InternetTextException.Reason reason)`, in place of the syntax `Reason` above, and the default
+  refusal throws the new `InternetTextException` of that reason, with no index and no cause, in place of the syntax
+  exception of index -1: `SCOPED_ADDRESS` in `Inet6AddressFormat`, `HostFormat` and `HostPortFormat` alike, where it
+  was `UNEXPECTED_CHARACTER`, `ZONE_IDENTIFIER` and `HOST`; `EUI_WIDTH` for `LENGTH`; `PREFIX_LENGTH` for
+  `PREFIX_LENGTH` and `PREFIX_ABOVE_WIDTH`; and `PORT` for `PORT_RANGE`. The syntax reasons stay, each one a read
+  gives.
 - **`isWritable(CharSequence)` on every format** answers whether `write` of the text as a `String` would succeed.
 - **`HostFormat` writes a `Host.Address`**: `write(StringBuilder, Host.Address)` and `isWritable(Host.Address)`.
 - **`Iri.fromJavaUri` and `Iri.tryFromJavaUri` take an `IriFormat`**, in place of an `Iri.Grammar`, and read the

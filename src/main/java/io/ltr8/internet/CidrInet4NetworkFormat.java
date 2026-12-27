@@ -307,8 +307,9 @@ public final class CidrInet4NetworkFormat {
      *
      * @throws RuntimeException what the format's {@link WriteRefusal} answers, as
      *         {@link #write(StringBuilder, CidrInet4Network)} refuses; or what {@link WriteRefusal#unwritable}
-     *         answers, by default a {@link CidrSyntaxException} of no index, where {@code prefixLength} is outside 0
-     *         to 32, which no read hands a value function
+     *         answers, by default an {@link InternetTextException} for
+     *         {@link InternetTextException.Reason#PREFIX_LENGTH}, where {@code prefixLength} is outside 0 to 32,
+     *         which no read hands a value function
      * @throws NullPointerException if {@code sink} is null
      */
     public void write(StringBuilder sink, int address, int prefixLength) {
@@ -355,7 +356,7 @@ public final class CidrInet4NetworkFormat {
      */
     private void refuse(int address, int prefixLength) {
         if (prefixLength < 0 || prefixLength > CidrInet4Network.FAMILY_BITS) {
-            throw writeRefusal.unwritable(this, prefixLength < 0 ? Reason.PREFIX_LENGTH : Reason.PREFIX_ABOVE_WIDTH);
+            throw writeRefusal.unwritable(this, InternetTextException.Reason.PREFIX_LENGTH);
         }
         if (judge(address, prefixLength) != null) {
             StringBuilder spelling = new StringBuilder(18);
@@ -473,15 +474,15 @@ public final class CidrInet4NetworkFormat {
                 long prefixLength, long bound);
 
         /**
-         * The exception for a write by parts of a prefix length outside 0 to 32, which has no text: {@code reason} is
-         * {@link Reason#PREFIX_ABOVE_WIDTH} for one above 32 and {@link Reason#PREFIX_LENGTH} for a negative one.
-         * Nothing of the value is handed, since the format cannot spell it.
+         * The exception for a write by parts of a prefix length outside 0 to 32, which has no text:
+         * {@code reason} is {@link InternetTextException.Reason#PREFIX_LENGTH}. Nothing of the value is handed, since
+         * the format cannot spell it.
          */
-        RuntimeException unwritable(CidrInet4NetworkFormat format, Reason reason);
+        RuntimeException unwritable(CidrInet4NetworkFormat format, InternetTextException.Reason reason);
 
         /**
-         * The refusal a format writes with where it is given none: a {@link CidrSyntaxException} or a
-         * {@link CidrConstraintException}, holding nothing of the value.
+         * The refusal a format writes with where it is given none: a {@link CidrSyntaxException}, a
+         * {@link CidrConstraintException} or an {@link InternetTextException}, holding nothing of the value.
          */
         static WriteRefusal throwing() {
             return ThrowingFormatRefusals.CIDR4_WRITE;

@@ -19,7 +19,7 @@ final class HeldWriteRefusals {
             }
 
             @Override
-            public RuntimeException unwritable(MacAddressFormat format, MacAddressSyntaxException.Reason reason) {
+            public RuntimeException unwritable(MacAddressFormat format, InternetTextException.Reason reason) {
                 return held;
             }
         };
@@ -56,8 +56,7 @@ final class HeldWriteRefusals {
             }
 
             @Override
-            public RuntimeException unwritable(Inet6AddressFormat format,
-                    InternetAddressSyntaxException.Reason reason) {
+            public RuntimeException unwritable(Inet6AddressFormat format, InternetTextException.Reason reason) {
                 return held;
             }
         };
@@ -84,7 +83,7 @@ final class HeldWriteRefusals {
             }
 
             @Override
-            public RuntimeException unwritable(CidrInet4NetworkFormat format, CidrSyntaxException.Reason reason) {
+            public RuntimeException unwritable(CidrInet4NetworkFormat format, InternetTextException.Reason reason) {
                 return held;
             }
         };
@@ -111,7 +110,7 @@ final class HeldWriteRefusals {
             }
 
             @Override
-            public RuntimeException unwritable(CidrInet6NetworkFormat format, CidrSyntaxException.Reason reason) {
+            public RuntimeException unwritable(CidrInet6NetworkFormat format, InternetTextException.Reason reason) {
                 return held;
             }
         };
@@ -142,7 +141,7 @@ final class HeldWriteRefusals {
             }
 
             @Override
-            public RuntimeException unwritable(HostFormat format, HostSyntaxException.Reason reason) {
+            public RuntimeException unwritable(HostFormat format, InternetTextException.Reason reason) {
                 return held;
             }
         };
@@ -169,7 +168,7 @@ final class HeldWriteRefusals {
             }
 
             @Override
-            public RuntimeException unwritable(HostPortFormat format, HostPortSyntaxException.Reason reason) {
+            public RuntimeException unwritable(HostPortFormat format, InternetTextException.Reason reason) {
                 return held;
             }
         };

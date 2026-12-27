@@ -31,8 +31,7 @@ public final class MacAddressSyntaxException extends IllegalArgumentException {
 
         /**
          * Every character up to the form's length is as the form requires, and there are fewer or more; the index is
-         * the text's end where it is shorter, and the character after the form's length where it is longer. A write
-         * refuses octets or a number of another width for it too, with the index -1.
+         * the text's end where it is shorter, and the character after the form's length where it is longer.
          */
         LENGTH
     }
@@ -50,22 +49,6 @@ public final class MacAddressSyntaxException extends IllegalArgumentException {
         this.index = index;
     }
 
-    /** For a write's {@code unwritable}: no text was written, so the index is -1. */
-    private MacAddressSyntaxException(Reason reason, int octets, String detail) {
-        super("not an EUI-" + octets * 8 + " address: " + detail);
-        this.reason = reason;
-        this.index = -1;
-    }
-
-    /**
-     * What a write throws by default for octets or a number of another width than {@code octets}, which the format
-     * has no text for: {@code reason} and the index -1, since no text was written.
-     */
-    static MacAddressSyntaxException unwritable(Reason reason, int octets) {
-        return new MacAddressSyntaxException(reason, octets, "the address written is of another width, and has no "
-                + "text in this one");
-    }
-
     static int length(int octets) {
         return octets * 3 - 1;
     }
@@ -80,9 +63,6 @@ public final class MacAddressSyntaxException extends IllegalArgumentException {
      * the sequence given, so a ranged read's index is into the caller's own buffer and the text's end is the range's.
      * Every character of the text before the index is ASCII, so its offset into the text is the same counted in
      * UTF-16 units, code points or UTF-8 octets.
-     *
-     * <p>It is -1 where a write refused a value that its form has no text for, through the write refusal's
-     * {@code unwritable}: no text was written, so there is nothing to index.
      */
     public int index() {
         return index;

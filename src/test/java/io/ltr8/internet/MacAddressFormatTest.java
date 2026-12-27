@@ -116,12 +116,14 @@ class MacAddressFormatTest {
                 () -> MacAddressFormat.STANDARD.write(sink, "00-00-5E-00-53:01"));
         assertEquals(MacAddressSyntaxException.Reason.SEPARATOR, refused.reason());
         assertEquals(14, refused.index());
-        assertThrows(IllegalArgumentException.class, () -> MacAddressFormat.STANDARD.write(sink, new byte[8]),
-                "an array of another width is no EUI-48 address");
-        assertThrows(IllegalArgumentException.class, () -> MacAddressFormat.STANDARD.write(sink, 1L << 48),
-                "a bit above the 48th is no EUI-48 address");
-        assertThrows(IllegalArgumentException.class,
-                () -> MacAddressFormat.STANDARD.write(new byte[17], 0, -1L));
+        assertEquals(InternetTextException.Reason.EUI_WIDTH, assertThrows(InternetTextException.class,
+                () -> MacAddressFormat.STANDARD.write(sink, new byte[8]),
+                "an array of another width is no EUI-48 address").reason());
+        assertEquals(InternetTextException.Reason.EUI_WIDTH, assertThrows(InternetTextException.class,
+                () -> MacAddressFormat.STANDARD.write(sink, 1L << 48),
+                "a bit above the 48th is no EUI-48 address").reason());
+        assertEquals(InternetTextException.Reason.EUI_WIDTH, assertThrows(InternetTextException.class,
+                () -> MacAddressFormat.STANDARD.write(new byte[17], 0, -1L)).reason());
         assertThrows(IndexOutOfBoundsException.class, () -> EUI64.write(new byte[22], 0, 0L));
         assertEquals("kept", sink.toString());
         StringBuilder full = new StringBuilder();
@@ -154,7 +156,7 @@ class MacAddressFormatTest {
                     }
 
                     @Override
-                    public RuntimeException unwritable(MacAddressFormat refusing, MacAddressSyntaxException.Reason reason) {
+                    public RuntimeException unwritable(MacAddressFormat refusing, InternetTextException.Reason reason) {
                         formats[1] = refusing;
                         return write;
                     }

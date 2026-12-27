@@ -299,9 +299,9 @@ class InternetAddressFormatTest {
     void anAddressWithAScopeIsNotWritten() throws Exception {
         Inet6Address scoped = Inet6Address.getByAddress(null, IPV6.readInet6Address("fe80::1").getAddress(), 3);
         StringBuilder sink = new StringBuilder("kept");
-        InternetAddressSyntaxException refused = assertThrows(InternetAddressSyntaxException.class,
+        InternetTextException refused = assertThrows(InternetTextException.class,
                 () -> Inet6AddressFormat.STANDARD.write(sink, scoped));
-        assertEquals(List.of(Reason.UNEXPECTED_CHARACTER, -1), List.of(refused.reason(), refused.index()));
+        assertEquals(InternetTextException.Reason.SCOPED_ADDRESS, refused.reason());
         assertEquals("kept", sink.toString());
         assertFalse(Inet6AddressFormat.STANDARD.isWritable(scoped));
         assertTrue(Inet6AddressFormat.STANDARD.isWritable(IPV6.readInet6Address("fe80::1")));
@@ -311,8 +311,8 @@ class InternetAddressFormatTest {
                 address -> address instanceof Inet6Address six && six.isLinkLocalAddress())).findFirst().orElse(null);
         if (any != null) {
             Inet6Address onInterface = Inet6Address.getByAddress(null, scoped.getAddress(), any);
-            assertThrows(InternetAddressSyntaxException.class,
-                    () -> Inet6AddressFormat.STANDARD.write(sink, onInterface));
+            assertEquals(InternetTextException.Reason.SCOPED_ADDRESS, assertThrows(InternetTextException.class,
+                    () -> Inet6AddressFormat.STANDARD.write(sink, onInterface)).reason());
             assertFalse(Inet6AddressFormat.STANDARD.isWritable(onInterface));
         }
     }

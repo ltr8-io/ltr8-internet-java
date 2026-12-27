@@ -178,16 +178,13 @@ class CidrNetworkFormatTest {
                 () -> SIX.write(sink, 0x20010DB800010000L, 0, 48)).constraint());
         assertEquals(Constraint.WITHIN, assertThrows(CidrConstraintException.class,
                 () -> SIX.write(new byte[60], 0, 0x20010DB900000000L, 0, 32)).constraint());
-        CidrSyntaxException above = assertThrows(CidrSyntaxException.class,
-                () -> CidrInet4NetworkFormat.STANDARD.write(sink, 0, 33));
-        assertEquals(List.of(CidrSyntaxException.Reason.PREFIX_ABOVE_WIDTH, -1), List.of(above.reason(), above.index()));
-        CidrSyntaxException negative = assertThrows(CidrSyntaxException.class,
-                () -> CidrInet6NetworkFormat.STANDARD.write(sink, 0, 0, -1));
-        assertEquals(List.of(CidrSyntaxException.Reason.PREFIX_LENGTH, -1),
-                List.of(negative.reason(), negative.index()));
-        assertEquals(CidrSyntaxException.Reason.PREFIX_ABOVE_WIDTH, assertThrows(CidrSyntaxException.class,
+        assertEquals(InternetTextException.Reason.PREFIX_LENGTH, assertThrows(InternetTextException.class,
+                () -> CidrInet4NetworkFormat.STANDARD.write(sink, 0, 33)).reason());
+        assertEquals(InternetTextException.Reason.PREFIX_LENGTH, assertThrows(InternetTextException.class,
+                () -> CidrInet6NetworkFormat.STANDARD.write(sink, 0, 0, -1)).reason());
+        assertEquals(InternetTextException.Reason.PREFIX_LENGTH, assertThrows(InternetTextException.class,
                 () -> CidrInet6NetworkFormat.STANDARD.write(new byte[50], 0, 0, 0, 129)).reason());
-        assertEquals(CidrSyntaxException.Reason.PREFIX_LENGTH, assertThrows(CidrSyntaxException.class,
+        assertEquals(InternetTextException.Reason.PREFIX_LENGTH, assertThrows(InternetTextException.class,
                 () -> CidrInet4NetworkFormat.STANDARD.write(new byte[20], 0, 0, -1)).reason());
         assertEquals("kept", sink.toString());
         assertFalse(CidrInet6NetworkFormat.STANDARD.isWritable(0, 0, 129));
@@ -255,7 +252,7 @@ class CidrNetworkFormatTest {
 
                     @Override
                     public RuntimeException unwritable(CidrInet4NetworkFormat format,
-                            CidrSyntaxException.Reason reason) {
+                            InternetTextException.Reason reason) {
                         formats.add(format);
                         return answered;
                     }

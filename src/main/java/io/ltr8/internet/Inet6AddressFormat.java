@@ -261,14 +261,15 @@ public final class Inet6AddressFormat {
      *
      * @throws RuntimeException what the format's {@link WriteRefusal} answers, by default an
      *         {@link InternetAddressConstraintException}, for an address the options refuse; or what
-     *         {@link WriteRefusal#unwritable} answers, by default an {@link InternetAddressSyntaxException} of no
-     *         index, for an address with a scope, which the text has no place for and no read answers
+     *         {@link WriteRefusal#unwritable} answers, by default an {@link InternetTextException} for
+     *         {@link InternetTextException.Reason#SCOPED_ADDRESS}, for an address with a scope, which the text has no
+     *         place for and no read answers
      * @throws NullPointerException if an argument is null
      */
     public void write(StringBuilder sink, Inet6Address address) {
         Formats.sink(sink);
         if (InternetAddress.isScoped(Objects.requireNonNull(address, "address"))) {
-            throw writeRefusal.unwritable(this, Reason.UNEXPECTED_CHARACTER);
+            throw writeRefusal.unwritable(this, InternetTextException.Reason.SCOPED_ADDRESS);
         }
         byte[] octets = address.getAddress();
         long high = Networks.high(octets);
@@ -411,14 +412,14 @@ public final class Inet6AddressFormat {
 
         /**
          * The exception for an {@link Inet6Address} written that has a scope, which the text has no place for:
-         * {@code reason} is {@link Reason#UNEXPECTED_CHARACTER}, as a read refuses the {@code %} of a zone identifier.
-         * Nothing of the address is handed, since the format cannot spell it.
+         * {@code reason} is {@link InternetTextException.Reason#SCOPED_ADDRESS}. Nothing of the address is handed,
+         * since the format cannot spell it.
          */
-        RuntimeException unwritable(Inet6AddressFormat format, Reason reason);
+        RuntimeException unwritable(Inet6AddressFormat format, InternetTextException.Reason reason);
 
         /**
-         * The refusal a format writes with where it is given none: an {@link InternetAddressSyntaxException} or an
-         * {@link InternetAddressConstraintException}, holding nothing of the value.
+         * The refusal a format writes with where it is given none: an {@link InternetAddressSyntaxException}, an
+         * {@link InternetAddressConstraintException} or an {@link InternetTextException}, holding nothing of the value.
          */
         static WriteRefusal throwing() {
             return ThrowingFormatRefusals.INET6_WRITE;

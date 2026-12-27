@@ -105,6 +105,12 @@ format share a sealed base, which permits them and no other, and which extends `
 | `MailboxParserException` | `MailboxSyntaxException`, `MailboxConstraintException` |
 | `UriTemplateParserException` | `UriTemplateSyntaxException`, `UriTemplateConstraintException` |
 
+A value written that no form has text for is no text refused, and is an `InternetTextException`, with a `reason()` and
+no index, the same in every format that can meet it: `SCOPED_ADDRESS`, an IPv6 address with a scope, in
+`Inet6AddressFormat`, `HostFormat` and `HostPortFormat`; `EUI_WIDTH`, an EUI of another width than the format's;
+`PREFIX_LENGTH`, a prefix length outside 0 to the family's width; and `PORT`, a port outside 0 to 65535 that is not -1.
+It extends `IllegalArgumentException`, and no base of a read's refusals permits it.
+
 A caller catches the one base and switches over it with no `default`, or catches `IllegalArgumentException`:
 
 ```java
@@ -374,9 +380,9 @@ not a value, and the figures a bound needs, so that a caller's refusal can word 
   template hand the text they hold, and make none;
 - a value the form has no text for, an IPv6 address with a scope, a prefix length outside 0 to the width, a port
   outside -1 to 65535, or an EUI of another width, is handed by nothing of it: `unwritable(format, reason)` is handed
-  the format and the reason of the format's syntax exception that names what the form cannot hold, and the library's
-  own exception for it has the index -1. `isWritable` is false for such a value, and no write throws an
-  `IllegalArgumentException` for one.
+  the format and an `InternetTextException.Reason`, the library's one enum for what the value holds that no form
+  spells, so that one fault has one reason in every format; the library's own exception for it is an
+  `InternetTextException` of that reason. `isWritable` is false for such a value.
 
 An index a refusal is handed is into the text it is handed, counted from its start and not from `from`. A bound's
 refusal, `bound`, is handed the figure the text has and the bound it broke: a network's prefix length and its
@@ -449,6 +455,7 @@ removed, and each type is read and written by its format alone. Each removed nam
 | `UriTemplateFormat.WriteRefusal.constraint(text, format, constraint, level)` | `bound(text, format, constraint, level, bound)` |
 | `Iri.fromJavaUri(uri, grammar)`, `Iri.tryFromJavaUri(uri, grammar)` | `Iri.fromJavaUri(uri, format)`, `Iri.tryFromJavaUri(uri, format)`, which read the `URI`'s text through the format |
 | `IriConversionException` | the format's refusal of the `URI`'s text, by default an `IriSyntaxException` or an `IriConstraintException` |
+| each `WriteRefusal.unwritable(format, reason)` handed a syntax `Reason`, `MacAddressSyntaxException`'s `LENGTH`, `InternetAddressSyntaxException`'s `UNEXPECTED_CHARACTER`, `CidrSyntaxException`'s `PREFIX_LENGTH` and `PREFIX_ABOVE_WIDTH`, `HostSyntaxException`'s `ZONE_IDENTIFIER`, `HostPortSyntaxException`'s `HOST` and `PORT_RANGE`, and the syntax exception of index -1 it threw | `unwritable(format, InternetTextException.Reason reason)`, `SCOPED_ADDRESS`, `EUI_WIDTH`, `PREFIX_LENGTH` or `PORT`, and an `InternetTextException` of that reason |
 
 Each range form of a removed read, `parse(text, from, to)` and its siblings, is the same of the format's read. The
 `Width` of the EUI-64 row is `MacAddressFormat.Width`. Kept, since no format's call equals them:
@@ -619,14 +626,16 @@ boolean inOctets = uri.readValue(utf8, from, to, secure);                  // re
 ```
 
 A refusal has no default method, so that none is left to throw where the caller meant to answer. Each
-`ReadRefusal.throwing()` and `WriteRefusal.throwing()` throws the format's syntax and constraint exceptions, worded
-from the format it is handed: a reference's syntax exception for its grammar, and a template's constraint exception
+`ReadRefusal.throwing()` and `WriteRefusal.throwing()` throws the format's syntax and constraint exceptions, and a
+write's `unwritable` an `InternetTextException`, worded from the format it is handed: a reference's syntax exception for its grammar, and a template's constraint exception
 for its greatest level.
 Over octets the refusal is handed them as a `CharSequence` whose every character is the octet of its value, made only
 for a refusal and only for the caller's own function.
 
 No form here admits an IPv6 address's zone (`fe80::1%eth0`), so the functions carry none, and a write of an address
-with a scope is refused at `unwritable`.
+with a scope is refused at `unwritable`, as `InternetTextException.Reason.SCOPED_ADDRESS` in each format that writes
+one. A read's refusal is handed a syntax reason alone, and an `unwritable` an `InternetTextException.Reason` alone, so
+a switch over either has no arm that never arrives.
 
 ## Speed
 

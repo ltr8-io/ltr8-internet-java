@@ -139,7 +139,7 @@ class WriteRefusalHandedTest {
         refusal.refuses(() -> format.write(sink, text), sink, "constraint", text, format, within);
         Inet6Address scoped = Inet6Address.getByAddress(null, outside.getAddress(), 3);
         refusal.refuses(() -> format.write(sink, scoped), sink, "unwritable", format,
-                InternetAddressSyntaxException.Reason.UNEXPECTED_CHARACTER);
+                InternetTextException.Reason.SCOPED_ADDRESS);
         refusal.admits(s -> format.write(s, 0x20010DB800000000L, 1L), "2001:db8::1");
     }
 
@@ -164,9 +164,9 @@ class WriteRefusalHandedTest {
         four.refuses(() -> narrow4.write(sink, 0x0A000001, 24), sink, "constraint", new Spelled("10.0.0.1/24"),
                 narrow4, CidrConstraintException.Constraint.ZERO_HOST_BITS);
         four.refuses(() -> narrow4.write(sink, 0x0A000000, 33), sink, "unwritable", narrow4,
-                CidrSyntaxException.Reason.PREFIX_ABOVE_WIDTH);
+                InternetTextException.Reason.PREFIX_LENGTH);
         four.refuses(() -> narrow4.write(sink, 0x0A000000, -1), sink, "unwritable", narrow4,
-                CidrSyntaxException.Reason.PREFIX_LENGTH);
+                InternetTextException.Reason.PREFIX_LENGTH);
         four.admits(s -> narrow4.write(s, 0x0A000000, 16), "10.0.0.0/16");
         Recorded six = new Recorded();
         CidrInet6NetworkFormat narrow6 = CidrInet6NetworkFormat.builder().maxPrefix(48)
@@ -182,7 +182,7 @@ class WriteRefusalHandedTest {
         String text6 = "2001:db8::/64";
         six.refuses(() -> narrow6.write(sink, text6), sink, "bound", text6, narrow6, max, 64L, 48L);
         six.refuses(() -> narrow6.write(sink, 0L, 0L, 129), sink, "unwritable", narrow6,
-                CidrSyntaxException.Reason.PREFIX_ABOVE_WIDTH);
+                InternetTextException.Reason.PREFIX_LENGTH);
     }
 
     @Test
@@ -224,12 +224,12 @@ class WriteRefusalHandedTest {
         refusal.refuses(() -> format.write(sink, idn), sink, "constraint", new Spelled("b\u00FCcher.example:80"),
                 format, HostPortConstraintException.Constraint.ALLOW_IDN);
         refusal.refuses(() -> format.write(sink, 0x0A000001, 65536), sink, "unwritable", format,
-                HostPortSyntaxException.Reason.PORT_RANGE);
+                InternetTextException.Reason.PORT);
         refusal.refuses(() -> format.write(sink, 1L, 2L, -2), sink, "unwritable", format,
-                HostPortSyntaxException.Reason.PORT_RANGE);
+                InternetTextException.Reason.PORT);
         Inet6Address scoped = Inet6Address.getByAddress(null, InetAddress.getByName("fe80::1").getAddress(), 3);
         refusal.refuses(() -> format.write(sink, HostPort.of(new Host.Address(scoped), 80)), sink, "unwritable",
-                format, HostPortSyntaxException.Reason.HOST);
+                format, InternetTextException.Reason.SCOPED_ADDRESS);
         refusal.admits(s -> format.write(s, 0x0A000001, 80), "10.0.0.1:80");
     }
 
@@ -282,10 +282,11 @@ class WriteRefusalHandedTest {
         macs.refuses(() -> mac.write(sink, broken), sink, "syntax", broken, mac,
                 MacAddressSyntaxException.Reason.DIGIT, 16);
         macs.refuses(() -> mac.write(sink, new byte[7]), sink, "unwritable", mac,
-                MacAddressSyntaxException.Reason.LENGTH);
-        macs.refuses(() -> mac.write(sink, 1L << 48), sink, "unwritable", mac, MacAddressSyntaxException.Reason.LENGTH);
+                InternetTextException.Reason.EUI_WIDTH);
+        macs.refuses(() -> mac.write(sink, 1L << 48), sink, "unwritable", mac,
+                InternetTextException.Reason.EUI_WIDTH);
         macs.refuses(() -> mac.write(new byte[32], 0, -1L), sink, "unwritable", mac,
-                MacAddressSyntaxException.Reason.LENGTH);
+                InternetTextException.Reason.EUI_WIDTH);
         macs.admits(s -> mac.write(s, new byte[6]), "00-00-00-00-00-00");
         Recorded hosts = new Recorded();
         HostFormat host = HostFormat.builder().writeRefusal(hosts.as(HostFormat.WriteRefusal.class)).build();
@@ -294,9 +295,9 @@ class WriteRefusalHandedTest {
                 HostSyntaxException.Reason.EMPTY_LABEL, 2);
         Inet6Address scoped = Inet6Address.getByAddress(null, InetAddress.getByName("fe80::1").getAddress(), 3);
         hosts.refuses(() -> host.write(sink, new Host.Address(scoped)), sink, "unwritable", host,
-                HostSyntaxException.Reason.ZONE_IDENTIFIER);
+                InternetTextException.Reason.SCOPED_ADDRESS);
         hosts.refuses(() -> host.write(sink, (Host) new Host.Address(scoped)), sink, "unwritable", host,
-                HostSyntaxException.Reason.ZONE_IDENTIFIER);
+                InternetTextException.Reason.SCOPED_ADDRESS);
         hosts.admits(s -> host.write(s, 1L, 2L), "::1:0:0:0:2");
     }
 }

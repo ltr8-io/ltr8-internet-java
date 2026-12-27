@@ -100,11 +100,10 @@ class HostFormatTest {
         InetAddress any = InetAddress.getByName("fe80::1");
         Inet6Address scoped = Inet6Address.getByAddress(null, any.getAddress(), 3);
         StringBuilder sink = new StringBuilder("kept");
-        HostSyntaxException unwritable = assertThrows(HostSyntaxException.class,
+        InternetTextException unwritable = assertThrows(InternetTextException.class,
                 () -> HostFormat.STANDARD.write(sink, new Host.Address(scoped)));
-        assertEquals(HostSyntaxException.Reason.ZONE_IDENTIFIER, unwritable.reason());
-        assertEquals(-1, unwritable.index(), "a value has no text, so no index into one");
-        assertEquals(HostSyntaxException.Reason.ZONE_IDENTIFIER, assertThrows(HostSyntaxException.class,
+        assertEquals(InternetTextException.Reason.SCOPED_ADDRESS, unwritable.reason());
+        assertEquals(InternetTextException.Reason.SCOPED_ADDRESS, assertThrows(InternetTextException.class,
                 () -> HostFormat.STANDARD.write(sink, (Host) new Host.Address(scoped))).reason());
         assertFalse(HostFormat.STANDARD.isWritable(new Host.Address(scoped)));
         assertFalse(HostFormat.STANDARD.isWritable((Host) new Host.Address(scoped)));
@@ -131,7 +130,7 @@ class HostFormatTest {
             }
 
             @Override
-            public RuntimeException unwritable(HostFormat refusing, HostSyntaxException.Reason reason) {
+            public RuntimeException unwritable(HostFormat refusing, InternetTextException.Reason reason) {
                 return answered;
             }
         }).build();

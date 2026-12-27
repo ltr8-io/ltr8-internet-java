@@ -20,8 +20,8 @@ final class ThrowingFormatRefusals {
         }
 
         @Override
-        public RuntimeException unwritable(MacAddressFormat format, MacAddressSyntaxException.Reason reason) {
-            return MacAddressSyntaxException.unwritable(reason, format.width().octets);
+        public RuntimeException unwritable(MacAddressFormat format, InternetTextException.Reason reason) {
+            return new InternetTextException(reason);
         }
     };
 
@@ -81,8 +81,8 @@ final class ThrowingFormatRefusals {
         }
 
         @Override
-        public RuntimeException unwritable(Inet6AddressFormat format, InternetAddressSyntaxException.Reason reason) {
-            return InternetAddressSyntaxException.unwritable(AddressFamily.IPV6, reason);
+        public RuntimeException unwritable(Inet6AddressFormat format, InternetTextException.Reason reason) {
+            return new InternetTextException(reason);
         }
     };
 
@@ -126,8 +126,8 @@ final class ThrowingFormatRefusals {
         }
 
         @Override
-        public RuntimeException unwritable(CidrInet4NetworkFormat format, CidrSyntaxException.Reason reason) {
-            return CidrSyntaxException.unwritable(AddressFamily.IPV4, reason);
+        public RuntimeException unwritable(CidrInet4NetworkFormat format, InternetTextException.Reason reason) {
+            return new InternetTextException(reason);
         }
     };
 
@@ -171,8 +171,8 @@ final class ThrowingFormatRefusals {
         }
 
         @Override
-        public RuntimeException unwritable(CidrInet6NetworkFormat format, CidrSyntaxException.Reason reason) {
-            return CidrSyntaxException.unwritable(AddressFamily.IPV6, reason);
+        public RuntimeException unwritable(CidrInet6NetworkFormat format, InternetTextException.Reason reason) {
+            return new InternetTextException(reason);
         }
     };
 
@@ -215,8 +215,8 @@ final class ThrowingFormatRefusals {
         }
 
         @Override
-        public RuntimeException unwritable(HostFormat format, HostSyntaxException.Reason reason) {
-            return HostSyntaxException.unwritable(reason);
+        public RuntimeException unwritable(HostFormat format, InternetTextException.Reason reason) {
+            return new InternetTextException(reason);
         }
     };
 
@@ -260,8 +260,8 @@ final class ThrowingFormatRefusals {
         }
 
         @Override
-        public RuntimeException unwritable(HostPortFormat format, HostPortSyntaxException.Reason reason) {
-            return HostPortSyntaxException.unwritable(reason);
+        public RuntimeException unwritable(HostPortFormat format, InternetTextException.Reason reason) {
+            return new InternetTextException(reason);
         }
     };
 

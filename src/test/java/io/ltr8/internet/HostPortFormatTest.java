@@ -2,6 +2,7 @@ package io.ltr8.internet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -145,9 +146,8 @@ class HostPortFormatTest {
         for (Runnable write : List.<Runnable>of(() -> HostPortFormat.STANDARD.write(sink, 0, 65536),
                 () -> HostPortFormat.STANDARD.write(sink, 0, -2), () -> HostPortFormat.STANDARD.write(sink, 0, 0, -2),
                 () -> HostPortFormat.STANDARD.write(sink, 0, 0, Integer.MAX_VALUE))) {
-            HostPortSyntaxException e = assertThrows(HostPortSyntaxException.class, write::run);
-            assertEquals(HostPortSyntaxException.Reason.PORT_RANGE, e.reason());
-            assertEquals(-1, e.index(), "a value has no text, so no index into one");
+            assertEquals(InternetTextException.Reason.PORT, assertThrows(InternetTextException.class, write::run)
+                    .reason());
         }
         assertEquals("kept", sink.toString());
         assertFalse(BOUNDED.isWritable(HostPort.of(ldh, 8080)));
@@ -175,11 +175,10 @@ class HostPortFormatTest {
         HostPort value = HostPort.of(new Host.Address(scoped), 80);
         assertFalse(HostPortFormat.STANDARD.isWritable(value));
         StringBuilder sink = new StringBuilder("kept");
-        HostPortSyntaxException e = assertThrows(HostPortSyntaxException.class,
+        InternetTextException e = assertThrows(InternetTextException.class,
                 () -> HostPortFormat.STANDARD.write(sink, value));
-        assertEquals(HostPortSyntaxException.Reason.HOST, e.reason());
-        assertEquals(-1, e.index());
-        assertEquals(HostSyntaxException.Reason.ZONE_IDENTIFIER, ((HostSyntaxException) e.getCause()).reason());
+        assertEquals(InternetTextException.Reason.SCOPED_ADDRESS, e.reason());
+        assertNull(e.getCause(), "the value's fault is its own, and no host's refusal causes it");
         assertEquals("kept", sink.toString());
         assertTrue(HostPortFormat.STANDARD.isWritable(HostPortFormat.STANDARD.readHostPort("[fe80::1]:80")));
     }
@@ -234,7 +233,7 @@ class HostPortFormatTest {
                     }
 
                     @Override
-                    public RuntimeException unwritable(HostPortFormat format, HostPortSyntaxException.Reason reason) {
+                    public RuntimeException unwritable(HostPortFormat format, InternetTextException.Reason reason) {
                         formats.add(format);
                         return answered;
                     }

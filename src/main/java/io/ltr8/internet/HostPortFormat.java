@@ -287,16 +287,16 @@ public final class HostPortFormat {
      *
      * @throws RuntimeException what the format's {@link WriteRefusal} answers, by default a
      *         {@link HostPortConstraintException}, for a value the options refuse; or what
-     *         {@link WriteRefusal#unwritable} answers, by default a {@link HostPortSyntaxException} for
-     *         {@link Reason#HOST} and no index, where the host is an IPv6 address with a scope, which the text has no
-     *         place for and no read answers
+     *         {@link WriteRefusal#unwritable} answers, by default an {@link InternetTextException} for
+     *         {@link InternetTextException.Reason#SCOPED_ADDRESS}, where the host is an IPv6 address with a scope,
+     *         which the text has no place for and no read answers
      * @throws NullPointerException if an argument is null
      */
     public void write(StringBuilder sink, HostPort hostPort) {
         Formats.sink(sink);
         Host host = Objects.requireNonNull(hostPort, "hostPort").host();
         if (host instanceof Host.Address(Inet6Address address) && InternetAddress.isScoped(address)) {
-            throw writeRefusal.unwritable(this, Reason.HOST);
+            throw writeRefusal.unwritable(this, InternetTextException.Reason.SCOPED_ADDRESS);
         }
         int port = hostPort.port().orElse(-1);
         if (judge(host instanceof HostName name && name.isIdn(), port) != null) {
@@ -324,9 +324,9 @@ public final class HostPortFormat {
      * them, -1 being no port.
      *
      * @throws RuntimeException what the format's {@link WriteRefusal} answers, for a value the options refuse; or what
-     *         {@link WriteRefusal#unwritable} answers, by default a {@link HostPortSyntaxException} for
-     *         {@link Reason#PORT_RANGE} and no index, where {@code port} is outside -1 to 65535, which no read hands a
-     *         value function
+     *         {@link WriteRefusal#unwritable} answers, by default an {@link InternetTextException} for
+     *         {@link InternetTextException.Reason#PORT}, where {@code port} is outside -1 to 65535, which no read hands
+     *         a value function
      * @throws NullPointerException if {@code sink} is null
      */
     public void write(StringBuilder sink, int address, int port) {
@@ -379,7 +379,7 @@ public final class HostPortFormat {
     /** Refuses a port outside -1 to 65535, which has no text, by {@link WriteRefusal#unwritable}. */
     private void checkPort(int port) {
         if (port < -1 || port > HostPortParser.MAX) {
-            throw writeRefusal.unwritable(this, Reason.PORT_RANGE);
+            throw writeRefusal.unwritable(this, InternetTextException.Reason.PORT);
         }
     }
 
@@ -500,15 +500,16 @@ public final class HostPortFormat {
         RuntimeException bound(CharSequence text, HostPortFormat format, Constraint constraint, int port, int bound);
 
         /**
-         * The exception for a value written that the text cannot hold: {@code reason} is {@link Reason#HOST} for a
-         * host that is an IPv6 address with a scope, and {@link Reason#PORT_RANGE} for a port outside -1 to 65535.
-         * Nothing of the value is handed, since the format cannot spell it.
+         * The exception for a value written that the text cannot hold: {@code reason} is
+         * {@link InternetTextException.Reason#SCOPED_ADDRESS} for a host that is an IPv6 address with a scope, and
+         * {@link InternetTextException.Reason#PORT} for a port outside -1 to 65535. Nothing of the value is handed,
+         * since the format cannot spell it.
          */
-        RuntimeException unwritable(HostPortFormat format, Reason reason);
+        RuntimeException unwritable(HostPortFormat format, InternetTextException.Reason reason);
 
         /**
-         * The refusal a format writes with where it is given none: a {@link HostPortSyntaxException} or a
-         * {@link HostPortConstraintException}, holding nothing of the value.
+         * The refusal a format writes with where it is given none: a {@link HostPortSyntaxException}, a
+         * {@link HostPortConstraintException} or an {@link InternetTextException}, holding nothing of the value.
          */
         static WriteRefusal throwing() {
             return ThrowingFormatRefusals.HOST_PORT_WRITE;

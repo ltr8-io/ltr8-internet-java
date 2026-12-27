@@ -234,9 +234,9 @@ public final class HostFormat {
      * a name as {@link HostName#unicode()}, and an address as {@link #write(StringBuilder, Host.Address)} writes it.
      * The format has no option, so every host is written but an IPv6 address with a scope.
      *
-     * @throws RuntimeException what {@link WriteRefusal#unwritable} answers, by default a {@link HostSyntaxException}
-     *         for {@link Reason#ZONE_IDENTIFIER} and no index, where {@code host} is an IPv6 address with a scope,
-     *         which the text has no place for and no read answers
+     * @throws RuntimeException what {@link WriteRefusal#unwritable} answers, by default an
+     *         {@link InternetTextException} for {@link InternetTextException.Reason#SCOPED_ADDRESS}, where {@code host}
+     *         is an IPv6 address with a scope, which the text has no place for and no read answers
      * @throws NullPointerException if an argument is null
      */
     public void write(StringBuilder sink, Host host) {
@@ -262,7 +262,7 @@ public final class HostFormat {
             case Inet4Address v4 -> InternetAddress.writeIpv4((int) Networks.low(v4.getAddress()), (Object) sink, 0);
             case Inet6Address v6 -> {
                 if (InternetAddress.isScoped(v6)) {
-                    throw writeRefusal.unwritable(this, Reason.ZONE_IDENTIFIER);
+                    throw writeRefusal.unwritable(this, InternetTextException.Reason.SCOPED_ADDRESS);
                 }
                 byte[] octets = v6.getAddress();
                 InternetAddress.writeIpv6(Networks.high(octets), Networks.low(octets), (Object) sink, 0);
@@ -357,14 +357,14 @@ public final class HostFormat {
 
         /**
          * The exception for a host written that is an IPv6 address with a scope, which the text has no place for:
-         * {@code reason} is {@link Reason#ZONE_IDENTIFIER}. Nothing of the address is handed, since the format cannot
-         * spell it.
+         * {@code reason} is {@link InternetTextException.Reason#SCOPED_ADDRESS}. Nothing of the address is handed,
+         * since the format cannot spell it.
          */
-        RuntimeException unwritable(HostFormat format, Reason reason);
+        RuntimeException unwritable(HostFormat format, InternetTextException.Reason reason);
 
         /**
-         * The refusal a format writes with where it is given none: a {@link HostSyntaxException}, of index -1 from
-         * {@link #unwritable}.
+         * The refusal a format writes with where it is given none: a {@link HostSyntaxException}, or an
+         * {@link InternetTextException} from {@link #unwritable}.
          */
         static WriteRefusal throwing() {
             return ThrowingFormatRefusals.HOST_WRITE;

@@ -273,6 +273,37 @@ class FormatSurfaceTest {
         }
     }
 
+    /**
+     * A write refusal's {@code unwritable} is handed the format and an {@link InternetTextException.Reason} alone, the
+     * library's one enum for a value no form has text for, and no other refusal method is handed that enum. The formats
+     * with an {@code unwritable} are those whose writes take a value a form cannot spell.
+     */
+    @Test
+    void anUnwritableValueHasTheLibrarysOwnReason() {
+        Set<Class<?>> unwritable = new HashSet<>();
+        for (Class<?> format : FORMATS.keySet()) {
+            for (Class<?> nested : format.getDeclaredClasses()) {
+                if (!nested.getSimpleName().endsWith("Refusal")) {
+                    continue;
+                }
+                for (Method method : nested.getDeclaredMethods()) {
+                    List<Class<?>> parameters = List.of(method.getParameterTypes());
+                    if (method.getName().equals("unwritable")) {
+                        assertEquals("WriteRefusal", nested.getSimpleName(), method::toString);
+                        assertEquals(List.of(format, InternetTextException.Reason.class), parameters,
+                                method::toString);
+                        assertEquals(RuntimeException.class, method.getReturnType(), method::toString);
+                        unwritable.add(format);
+                    } else {
+                        assertFalse(parameters.contains(InternetTextException.Reason.class), method::toString);
+                    }
+                }
+            }
+        }
+        assertEquals(Set.of(MacAddressFormat.class, Inet6AddressFormat.class, CidrInet4NetworkFormat.class,
+                CidrInet6NetworkFormat.class, HostFormat.class, HostPortFormat.class), unwritable);
+    }
+
     /** No format holds a value of a type: none is generic, and so a read's type is its name's. */
     @Test
     void noFormatIsGeneric() {
