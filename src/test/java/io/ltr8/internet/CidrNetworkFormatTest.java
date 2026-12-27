@@ -227,6 +227,12 @@ class CidrNetworkFormatTest {
                     }
 
                     @Override
+                    public RuntimeException hostBits(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+                            long prefixLength) {
+                        throw new AssertionError("refused for host bits, which is no bound");
+                    }
+
+                    @Override
                     public RuntimeException bound(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
                             Constraint constraint, long prefixLength, long bound) {
                         handed[0] = (int) prefixLength;
@@ -260,6 +266,13 @@ class CidrNetworkFormatTest {
                     @Override
                     public RuntimeException constraint(CharSequence text, CidrInet4NetworkFormat format,
                             Constraint constraint) {
+                        formats.add(format);
+                        return answered;
+                    }
+
+                    @Override
+                    public RuntimeException hostBits(CharSequence text, CidrInet4NetworkFormat format,
+                            long prefixLength) {
                         formats.add(format);
                         return answered;
                     }

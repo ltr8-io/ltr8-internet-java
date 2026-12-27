@@ -246,7 +246,8 @@ class FormatSurfaceTest {
      * Every method of a {@code ReadRefusal} and a {@code WriteRefusal} is handed the format that refused, typed as that
      * format, once: after what was read or written and before why, which is the first enum it is handed. A method
      * handed nothing of the text, a write's {@code length} and {@code unwritable}, is handed the format first, and
-     * every other method a text first.
+     * every other method a text first. A network's {@code hostBits} is named for its why, and is handed the prefix
+     * length after the format, and no enum.
      */
     @Test
     void eachRefusalMethodIsHandedItsFormatBeforeWhy() {
@@ -265,7 +266,8 @@ class FormatSurfaceTest {
                     boolean textless = method.getName().equals("unwritable") || nested.getSimpleName()
                             .equals("WriteRefusal") && method.getName().equals("length");
                     assertTrue(textless ? at == 0 : at > 0, method::toString);
-                    assertTrue(parameters.get(at + 1).isEnum(), method::toString);
+                    assertTrue(method.getName().equals("hostBits") ? parameters.subList(at + 1, parameters.size())
+                            .equals(List.of(long.class)) : parameters.get(at + 1).isEnum(), method::toString);
                     assertTrue(textless || parameters.get(0) == CharSequence.class, method::toString);
                     assertTrue(parameters.subList(0, at).stream().noneMatch(Class::isEnum), method::toString);
                 }

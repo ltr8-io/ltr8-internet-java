@@ -553,10 +553,24 @@ class AdmitOracleTest {
         }
 
         @Override
+        public RuntimeException hostBits(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+                long prefixLength) {
+            check(text, from, to);
+            return new Recorded("constraint " + CidrConstraintException.Constraint.ZERO_HOST_BITS);
+        }
+
+        @Override
         public RuntimeException constraint(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
                 CidrConstraintException.Constraint constraint) {
             check(text, from, to);
             return new Recorded("constraint " + constraint);
+        }
+
+        @Override
+        public RuntimeException hostBits(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
+                long prefixLength) {
+            check(text, from, to);
+            return new Recorded("constraint " + CidrConstraintException.Constraint.ZERO_HOST_BITS);
         }
 
         @Override

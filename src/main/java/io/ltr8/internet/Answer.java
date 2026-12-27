@@ -10,7 +10,7 @@ import java.util.Optional;
  */
 record Answer<T>(T answer) implements Inet4AddressRefusal<T>, Inet6AddressRefusal<T>, CidrInet4NetworkRefusal<T>,
         CidrInet6NetworkRefusal<T>, MacAddressRefusal<T>, HostNameRefusal<T>,
-        IriRefusal<T>, MailboxRefusal<T>, HostPortRefusal<T>, UriTemplateRefusal<T> {
+        IriRefusal<T>, MailboxRefusal<T>, HostPortRefusal<T> {
 
     static final Answer<Optional<?>> EMPTY = new Answer<>(Optional.empty());
     static final Answer<Boolean> REFUSED = new Answer<>(Boolean.FALSE);
@@ -102,23 +102,6 @@ record Answer<T>(T answer) implements Inet4AddressRefusal<T>, Inet6AddressRefusa
     @Override
     public T constraint(CharSequence text, int from, int to, HostPortConstraintException.Constraint constraint,
             int port) {
-        return answer;
-    }
-
-    @Override
-    public T syntax(CharSequence text, int from, int to, UriTemplateSyntaxException.Reason reason, int index) {
-        return answer;
-    }
-
-    @Override
-    public T length(CharSequence text, int from, int to, UriTemplateConstraintException.Constraint constraint,
-            int bound) {
-        return answer;
-    }
-
-    @Override
-    public T constraint(CharSequence text, int from, int to, UriTemplateConstraintException.Constraint constraint,
-            int level) {
         return answer;
     }
 }

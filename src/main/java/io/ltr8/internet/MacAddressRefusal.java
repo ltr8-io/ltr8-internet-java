@@ -11,6 +11,8 @@ import io.ltr8.internet.MacAddressSyntaxException.Reason;
  * call and nothing is allocated for a refusal it handles. The sequence must not be retained past the call.
  * {@link #throwing()} is the refusal {@code parse} uses.
  *
+ * <p>An engine's internal type, which no caller sees: a format's {@code ReadRefusal} and {@code WriteRefusal} are.
+ *
  * @param <T> the value the parse returns
  */
 @FunctionalInterface

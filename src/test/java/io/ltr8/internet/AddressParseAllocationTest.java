@@ -168,6 +168,12 @@ class AddressParseAllocationTest {
         }
 
         @Override
+        public RuntimeException hostBits(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+                long prefixLength) {
+            return HELD;
+        }
+
+        @Override
         public RuntimeException bound(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
                 CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
             return HELD;
@@ -183,6 +189,12 @@ class AddressParseAllocationTest {
         @Override
         public RuntimeException constraint(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
                 CidrConstraintException.Constraint constraint) {
+            return HELD;
+        }
+
+        @Override
+        public RuntimeException hostBits(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
+                long prefixLength) {
             return HELD;
         }
 
@@ -213,6 +225,13 @@ class AddressParseAllocationTest {
                 }
 
                 @Override
+                public RuntimeException hostBits(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+                        long prefixLength) {
+                    AllocationProbe.refused(CidrConstraintException.Constraint.ZERO_HOST_BITS, -1);
+                    return HELD;
+                }
+
+                @Override
                 public RuntimeException bound(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
                         CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
                     AllocationProbe.refused(constraint, -1);
@@ -232,6 +251,13 @@ class AddressParseAllocationTest {
                 public RuntimeException constraint(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
                         CidrConstraintException.Constraint constraint) {
                     AllocationProbe.refused(constraint, -1);
+                    return HELD;
+                }
+
+                @Override
+                public RuntimeException hostBits(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
+                        long prefixLength) {
+                    AllocationProbe.refused(CidrConstraintException.Constraint.ZERO_HOST_BITS, -1);
                     return HELD;
                 }
 

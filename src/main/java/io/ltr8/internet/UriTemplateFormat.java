@@ -50,7 +50,7 @@ public final class UriTemplateFormat {
         long max = builder.maxLength != null ? builder.maxLength : LengthBound.TEMPLATE;
         LengthBound.check(min, max, 0, LengthBound.TEMPLATE);
         // The engine's builder judges the level, so that the format refuses what it always has.
-        UriTemplateParser<UriTemplate> options = UriTemplate.parser().minLength(LengthBound.narrow(min))
+        UriTemplateParser options = UriTemplate.parser().minLength(LengthBound.narrow(min))
                 .maxLength(LengthBound.narrow(max)).maxLevel(builder.maxLevel).build();
         this.minLength = options.minLength();
         this.maxLength = options.maxLength();
@@ -231,8 +231,8 @@ public final class UriTemplateFormat {
     }
 
     /**
-     * The read behind every form: as {@link UriTemplateParser}'s, which this format's options were judged by. A quiet
-     * read answers {@link Formats#REFUSED} and calls no refusal.
+     * The read behind every form, under the options {@link UriTemplateParser} judged. A quiet read answers
+     * {@link Formats#REFUSED} and calls no refusal.
      */
     @SuppressWarnings("unchecked")
     private <R> R read(CharSequence text, int from, int to, UriTemplateValue<?> value, boolean throwing) {

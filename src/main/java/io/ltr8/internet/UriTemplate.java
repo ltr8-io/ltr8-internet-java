@@ -70,9 +70,9 @@ public final class UriTemplate {
         return new UriTemplate(text, level);
     }
 
-    /** A builder of a parser of templates, which makes a {@code UriTemplate}. */
-    static UriTemplateParser.Builder<UriTemplate> parser() {
-        return new UriTemplateParser.Builder<>(NEW, UriTemplateRefusal.throwing());
+    /** A builder of the options of a template's read. */
+    static UriTemplateParser.Builder parser() {
+        return new UriTemplateParser.Builder();
     }
 
     /** The template as written. */

@@ -16,6 +16,8 @@ import java.util.Objects;
  * {@link HostPortSyntaxException#detail} words a refusal as the exception would. {@link #of} makes a refusal of a
  * function for each method.
  *
+ * <p>An engine's internal type, which no caller sees: a format's {@code ReadRefusal} and {@code WriteRefusal} are.
+ *
  * @param <T> the value the parse returns
  */
 interface HostPortRefusal<T> {

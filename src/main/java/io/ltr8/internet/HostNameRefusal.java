@@ -7,6 +7,8 @@ import java.util.Objects;
  * A {@link HostRefusal} that also answers a host name a {@link HostNameParser}'s options refuse. {@link #of} makes one
  * of a function for each method.
  *
+ * <p>An engine's internal type, which no caller sees: a format's {@code ReadRefusal} and {@code WriteRefusal} are.
+ *
  * @param <T> the value the parse returns
  */
 interface HostNameRefusal<T> extends HostRefusal<T> {

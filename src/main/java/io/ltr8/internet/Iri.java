@@ -114,6 +114,11 @@ public record Iri(String text, Optional<String> scheme, Optional<Authority> auth
      * {@link URI#toString()} is otherwise this text. A reference read under {@link Grammar#URI} is US-ASCII, so its
      * text is given to {@code URI} unchanged.
      *
+     * <p>It judges nothing of this reference, which a format admitted when it read it, and takes no format: no
+     * {@code maxLength} applies. An {@code Iri} longer than a format's {@code maxLength} exists only where a format of
+     * a larger maximum read it, and its {@code URI} does not come back through the narrower format by
+     * {@link #fromJavaUri(URI, IriFormat)}, which refuses it as that format refuses any text of its length.
+     *
      * @throws JavaUriConversionException if {@code java.net.URI} cannot hold this reference
      */
     public URI toJavaUri() {
@@ -143,6 +148,10 @@ public record Iri(String text, Optional<String> scheme, Optional<Authority> auth
      * text it reads. Where it admits the text, the {@code Iri}'s {@link #toJavaUri()} is a {@code URI} equal to
      * {@code uri}.
      *
+     * <p>It is a read of that text, and bounded as one: a text longer than the format's {@link IriFormat#maxLength()}
+     * is refused, as {@link IriFormat#readIri} refuses it. So a {@code URI} from the {@code toJavaUri()} of an
+     * {@code Iri} that a format of a larger maximum read is refused by a format of a smaller one.
+     *
      * <p>{@code URI.equals} holds a character beyond US-ASCII and its escaped octets apart, so the percent-encoding
      * {@link URI#toASCIIString()} gives reads back to another {@code URI}: one holding such a character has no text
      * under {@link Grammar#URI}, and is refused there. For the same reason an escaped octet stays escaped, and is not
@@ -160,8 +169,8 @@ public record Iri(String text, Optional<String> scheme, Optional<Authority> auth
     }
 
     /**
-     * {@link #fromJavaUri(URI, IriFormat)}, empty where {@code format} refuses the text {@code uri} holds; the refusal
-     * is not called.
+     * {@link #fromJavaUri(URI, IriFormat)}, empty where {@code format} refuses the text {@code uri} holds, one longer
+     * than its {@link IriFormat#maxLength()} among them; the refusal is not called.
      *
      * @throws NullPointerException if {@code uri} or {@code format} is null
      */

@@ -15,6 +15,8 @@ import java.util.Objects;
  * {@link IriSyntaxException#detail} words a refusal as the exception would. A parser given no option refuses no
  * reference, and refuses a text for its length alone. {@link #of} makes a refusal of a function for each method.
  *
+ * <p>An engine's internal type, which no caller sees: a format's {@code ReadRefusal} and {@code WriteRefusal} are.
+ *
  * @param <T> the value the parse returns
  */
 interface IriRefusal<T> {

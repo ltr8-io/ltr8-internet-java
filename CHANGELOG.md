@@ -44,6 +44,11 @@ is this port's own.
   was `UNEXPECTED_CHARACTER`, `ZONE_IDENTIFIER` and `HOST`; `EUI_WIDTH` for `LENGTH`; `PREFIX_LENGTH` for
   `PREFIX_LENGTH` and `PREFIX_ABOVE_WIDTH`; and `PORT` for `PORT_RANGE`. The syntax reasons stay, each one a read
   gives.
+- **A network's host bits are refused at `hostBits`, with its prefix length.** Both network formats' `ReadRefusal`
+  and `WriteRefusal` gain `hostBits(text, from, to, format, prefixLength)` and `hostBits(text, format, prefixLength)`,
+  which every read and write of a network or its parts with host bits set reaches, handed the text as `constraint` is;
+  `ZERO_HOST_BITS` no longer arrives at `constraint`, where `WITHIN` and `EXCLUDING` stay. The default refusal still
+  throws `CidrConstraintException` of `ZERO_HOST_BITS`.
 - **`isWritable(CharSequence)` on every format** answers whether `write` of the text as a `String` would succeed.
 - **`HostFormat` writes a `Host.Address`**: `write(StringBuilder, Host.Address)` and `isWritable(Host.Address)`.
 - **`Iri.fromJavaUri` and `Iri.tryFromJavaUri` take an `IriFormat`**, in place of an `Iri.Grammar`, and read the

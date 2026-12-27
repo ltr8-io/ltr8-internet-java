@@ -161,8 +161,14 @@ class WriteRefusalHandedTest {
         four.refuses(() -> narrow4.write(sink, text4), sink, "bound", text4, narrow4, min, 8L, 16L);
         four.refuses(() -> narrow4.write(sink, 0x0A090000, 16), sink, "constraint", new Spelled("10.9.0.0/16"),
                 narrow4, CidrConstraintException.Constraint.EXCLUDING);
-        four.refuses(() -> narrow4.write(sink, 0x0A000001, 24), sink, "constraint", new Spelled("10.0.0.1/24"),
-                narrow4, CidrConstraintException.Constraint.ZERO_HOST_BITS);
+        Spelled hostBits4 = new Spelled("10.0.0.1/24");
+        four.refuses(() -> narrow4.write(sink, 0x0A000001, 24), sink, "hostBits", hostBits4, narrow4, 24L);
+        four.refuses(() -> narrow4.write(new byte[32], 0, 0x0A000001, 24), sink, "hostBits", hostBits4, narrow4,
+                24L);
+        four.refuses(() -> narrow4.write(sink, CidrInet4Network.parse("10.0.0.1/24")), sink, "hostBits", hostBits4,
+                narrow4, 24L);
+        String hostBitsText4 = "10.0.0.1/24";
+        four.refuses(() -> narrow4.write(sink, hostBitsText4), sink, "hostBits", hostBitsText4, narrow4, 24L);
         four.refuses(() -> narrow4.write(sink, 0x0A000000, 33), sink, "unwritable", narrow4,
                 InternetTextException.Reason.PREFIX_LENGTH);
         four.refuses(() -> narrow4.write(sink, 0x0A000000, -1), sink, "unwritable", narrow4,
@@ -183,6 +189,15 @@ class WriteRefusalHandedTest {
         six.refuses(() -> narrow6.write(sink, text6), sink, "bound", text6, narrow6, max, 64L, 48L);
         six.refuses(() -> narrow6.write(sink, 0L, 0L, 129), sink, "unwritable", narrow6,
                 InternetTextException.Reason.PREFIX_LENGTH);
+        Spelled hostBits6 = new Spelled("2001:db8::1/32");
+        six.refuses(() -> narrow6.write(sink, 0x20010DB800000000L, 1L, 32), sink, "hostBits", hostBits6, narrow6,
+                32L);
+        six.refuses(() -> narrow6.write(new byte[64], 0, 0x20010DB800000000L, 1L, 32), sink, "hostBits", hostBits6,
+                narrow6, 32L);
+        six.refuses(() -> narrow6.write(sink, CidrInet6Network.parse("2001:db8::1/32")), sink, "hostBits",
+                hostBits6, narrow6, 32L);
+        String hostBitsText6 = "2001:db8::1/32";
+        six.refuses(() -> narrow6.write(sink, hostBitsText6), sink, "hostBits", hostBitsText6, narrow6, 32L);
     }
 
     @Test

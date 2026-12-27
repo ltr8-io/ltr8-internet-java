@@ -14,6 +14,8 @@ import java.util.Objects;
  * every call and nothing is allocated for a refusal it handles. The sequence must not be retained past the call.
  * {@link #throwing()} is the refusal {@code parse} uses, and {@link #of} makes one of a function for each method.
  *
+ * <p>An engine's internal type, which no caller sees: a format's {@code ReadRefusal} and {@code WriteRefusal} are.
+ *
  * @param <T> the value the parse returns
  */
 interface Inet4AddressRefusal<T> {

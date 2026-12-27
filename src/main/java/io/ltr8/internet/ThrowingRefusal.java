@@ -4,9 +4,12 @@ import io.ltr8.internet.InternetAddressConstraintException.Constraint;
 import io.ltr8.internet.InternetAddressSyntaxException.Reason;
 
 /**
- * Each format's {@code throwing()}: the one place the library's exceptions are built from a refusal, so that their
+ * Each engine's {@code throwing()}: the one place the library's exceptions are built from a refusal, so that their
  * constructors stay out of the public surface and a caller wanting them passes this refusal. One per family, since a
  * refusal's arguments do not name the family its message does.
+ *
+ * <p>An engine's internal type, which no caller sees: a format's {@code throwing()} answers from
+ * {@link ThrowingFormatRefusals}.
  */
 final class ThrowingRefusal {
 
@@ -127,35 +130,6 @@ final class ThrowingRefusal {
             throw new HostPortConstraintException(constraint);
         }
     };
-
-    static final UriTemplateRefusal<Object> TEMPLATE = template(4);
-
-    /**
-     * The template's refusal of a parser of {@code maxLevel}, which its message names: a {@link UriTemplateParser} given
-     * {@link #TEMPLATE} refuses with this one in its place, since a refusal's arguments name the template's level and
-     * not the parser's.
-     */
-    static UriTemplateRefusal<Object> template(int maxLevel) {
-        return new UriTemplateRefusal<>() {
-            @Override
-            public Object syntax(CharSequence text, int from, int to, UriTemplateSyntaxException.Reason reason,
-                    int index) {
-                throw new UriTemplateSyntaxException(reason, index);
-            }
-
-            @Override
-            public Object length(CharSequence text, int from, int to,
-                    UriTemplateConstraintException.Constraint constraint, int bound) {
-                throw new UriTemplateConstraintException(constraint, bound);
-            }
-
-            @Override
-            public Object constraint(CharSequence text, int from, int to,
-                    UriTemplateConstraintException.Constraint constraint, int level) {
-                throw new UriTemplateConstraintException(maxLevel, level);
-            }
-        };
-    }
 
     private ThrowingRefusal() {
     }

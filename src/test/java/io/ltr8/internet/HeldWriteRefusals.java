@@ -77,6 +77,11 @@ final class HeldWriteRefusals {
             }
 
             @Override
+            public RuntimeException hostBits(CharSequence text, CidrInet4NetworkFormat format, long prefixLength) {
+                return held;
+            }
+
+            @Override
             public RuntimeException bound(CharSequence text, CidrInet4NetworkFormat format,
                     CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
                 return held;
@@ -100,6 +105,11 @@ final class HeldWriteRefusals {
             @Override
             public RuntimeException constraint(CharSequence text, CidrInet6NetworkFormat format,
                     CidrConstraintException.Constraint constraint) {
+                return held;
+            }
+
+            @Override
+            public RuntimeException hostBits(CharSequence text, CidrInet6NetworkFormat format, long prefixLength) {
                 return held;
             }
 

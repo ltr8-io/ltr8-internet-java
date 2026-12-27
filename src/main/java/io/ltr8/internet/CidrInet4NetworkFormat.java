@@ -87,6 +87,7 @@ public final class CidrInet4NetworkFormat {
                             minPrefix.getAsLong());
                     case MAX_PREFIX -> read.bound(text, from, to, format, constraint, prefixLength,
                             maxPrefix.getAsLong());
+                    case ZERO_HOST_BITS -> read.hostBits(text, from, to, format, prefixLength);
                     default -> read.constraint(text, from, to, format, constraint);
                 };
             }
@@ -105,6 +106,7 @@ public final class CidrInet4NetworkFormat {
                 throw switch (constraint) {
                     case MIN_PREFIX -> write.bound(text, format, constraint, prefixLength, minPrefix.getAsLong());
                     case MAX_PREFIX -> write.bound(text, format, constraint, prefixLength, maxPrefix.getAsLong());
+                    case ZERO_HOST_BITS -> write.hostBits(text, format, prefixLength);
                     default -> write.constraint(text, format, constraint);
                 };
             }
@@ -415,12 +417,20 @@ public final class CidrInet4NetworkFormat {
 
         /**
          * The exception for {@code [from, to)} of {@code text}, a network, which breaks {@code constraint}, the first
-         * in judging order it breaks: {@link Constraint#ZERO_HOST_BITS}, {@link Constraint#WITHIN} or
-         * {@link Constraint#EXCLUDING}. {@link Constraint#MIN_PREFIX} and {@link Constraint#MAX_PREFIX}, which have a
-         * figure, arrive by {@link #bound} instead.
+         * in judging order it breaks: {@link Constraint#WITHIN} or {@link Constraint#EXCLUDING}, which have no figure.
+         * {@link Constraint#ZERO_HOST_BITS} no longer arrives here but by {@link #hostBits}, with the prefix length;
+         * {@link Constraint#MIN_PREFIX} and {@link Constraint#MAX_PREFIX}, which have a figure and a bound, arrive by
+         * {@link #bound}.
          */
         RuntimeException constraint(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
                 Constraint constraint);
+
+        /**
+         * The exception for {@code [from, to)} of {@code text}, a network with a bit set past its prefix, which
+         * breaks {@link Constraint#ZERO_HOST_BITS}, the first in judging order it breaks: {@code prefixLength} is the
+         * text's prefix length, past which a bit is set. Host bits break no bound, so no bound is handed.
+         */
+        RuntimeException hostBits(CharSequence text, int from, int to, CidrInet4NetworkFormat format, long prefixLength);
 
         /**
          * The exception for {@code [from, to)} of {@code text}, a network whose prefix length, {@code prefixLength},
@@ -462,9 +472,16 @@ public final class CidrInet4NetworkFormat {
 
         /**
          * The exception for {@code text}, a {@code String} written or the text of a network written, which breaks
-         * {@code constraint}, as {@link ReadRefusal#constraint} is handed it.
+         * {@code constraint}, as {@link ReadRefusal#constraint} is handed it: {@link Constraint#ZERO_HOST_BITS} no
+         * longer arrives here but by {@link #hostBits}.
          */
         RuntimeException constraint(CharSequence text, CidrInet4NetworkFormat format, Constraint constraint);
+
+        /**
+         * The exception for {@code text}, a {@code String} written or the text of a network written, which has a bit
+         * set past its prefix length, {@code prefixLength}, as {@link ReadRefusal#hostBits} is handed it.
+         */
+        RuntimeException hostBits(CharSequence text, CidrInet4NetworkFormat format, long prefixLength);
 
         /**
          * The exception for {@code text}, a network whose prefix length breaks {@code bound}, as

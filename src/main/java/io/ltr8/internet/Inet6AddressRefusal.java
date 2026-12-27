@@ -10,6 +10,8 @@ import java.util.Objects;
  * retained past the call. {@link #throwing()} is the refusal {@code parse} uses, and {@link #of} makes one of a
  * function for each method.
  *
+ * <p>An engine's internal type, which no caller sees: a format's {@code ReadRefusal} and {@code WriteRefusal} are.
+ *
  * @param <T> the value the parse returns
  */
 interface Inet6AddressRefusal<T> {

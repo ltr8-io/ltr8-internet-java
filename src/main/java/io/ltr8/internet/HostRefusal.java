@@ -15,6 +15,8 @@ import io.ltr8.internet.HostSyntaxException.Reason;
  * {@link Host#parse(CharSequence)} uses. A {@link HostNameParser} takes a {@link HostNameRefusal}, which also
  * answers a name its options refuse.
  *
+ * <p>An engine's internal type, which no caller sees: a format's {@code ReadRefusal} and {@code WriteRefusal} are.
+ *
  * @param <T> the value the parse returns
  */
 @FunctionalInterface

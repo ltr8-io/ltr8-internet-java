@@ -100,6 +100,12 @@ final class ThrowingFormatRefusals {
         }
 
         @Override
+        public RuntimeException hostBits(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+                long prefixLength) {
+            return new CidrConstraintException(CidrConstraintException.Constraint.ZERO_HOST_BITS);
+        }
+
+        @Override
         public RuntimeException bound(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
                 CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
             return new CidrConstraintException(constraint);
@@ -117,6 +123,11 @@ final class ThrowingFormatRefusals {
         public RuntimeException constraint(CharSequence text, CidrInet4NetworkFormat format,
                 CidrConstraintException.Constraint constraint) {
             return new CidrConstraintException(constraint);
+        }
+
+        @Override
+        public RuntimeException hostBits(CharSequence text, CidrInet4NetworkFormat format, long prefixLength) {
+            return new CidrConstraintException(CidrConstraintException.Constraint.ZERO_HOST_BITS);
         }
 
         @Override
@@ -145,6 +156,12 @@ final class ThrowingFormatRefusals {
         }
 
         @Override
+        public RuntimeException hostBits(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
+                long prefixLength) {
+            return new CidrConstraintException(CidrConstraintException.Constraint.ZERO_HOST_BITS);
+        }
+
+        @Override
         public RuntimeException bound(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
                 CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
             return new CidrConstraintException(constraint);
@@ -162,6 +179,11 @@ final class ThrowingFormatRefusals {
         public RuntimeException constraint(CharSequence text, CidrInet6NetworkFormat format,
                 CidrConstraintException.Constraint constraint) {
             return new CidrConstraintException(constraint);
+        }
+
+        @Override
+        public RuntimeException hostBits(CharSequence text, CidrInet6NetworkFormat format, long prefixLength) {
+            return new CidrConstraintException(CidrConstraintException.Constraint.ZERO_HOST_BITS);
         }
 
         @Override

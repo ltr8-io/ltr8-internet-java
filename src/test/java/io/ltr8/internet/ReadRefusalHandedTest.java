@@ -33,11 +33,13 @@ class ReadRefusalHandedTest {
         Object text;
         int from;
         int to;
+        Object last;
 
         @Override
         public Object invoke(Object proxy, Method method, Object[] args) {
             this.method = method.getName();
             this.text = args[0];
+            this.last = args[args.length - 1];
             this.from = (Integer) args[1];
             this.to = (Integer) args[2];
             return answer;
@@ -57,11 +59,15 @@ class ReadRefusalHandedTest {
             new Refused("Inet6AddressFormat", () -> Inet6AddressFormat.builder().excluding(List.of(
                     CidrInet6Network.parse("2001:db8::/32"))), "2001:db8::1", "constraint"),
             new Refused("CidrInet4NetworkFormat", CidrInet4NetworkFormat::builder, "10.0.0.0/33", "syntax"),
-            new Refused("CidrInet4NetworkFormat", CidrInet4NetworkFormat::builder, "10.0.0.1/8", "constraint"),
+            new Refused("CidrInet4NetworkFormat", CidrInet4NetworkFormat::builder, "10.0.0.1/8", "hostBits"),
+            new Refused("CidrInet4NetworkFormat", () -> CidrInet4NetworkFormat.builder().within(List.of(
+                    CidrInet4Network.parse("192.0.2.0/24"))), "198.51.100.0/24", "constraint"),
             new Refused("CidrInet4NetworkFormat", () -> CidrInet4NetworkFormat.builder().minPrefix(16), "10.0.0.0/8",
                     "bound"),
             new Refused("CidrInet6NetworkFormat", CidrInet6NetworkFormat::builder, "::/129", "syntax"),
-            new Refused("CidrInet6NetworkFormat", CidrInet6NetworkFormat::builder, "2001:db8::1/32", "constraint"),
+            new Refused("CidrInet6NetworkFormat", CidrInet6NetworkFormat::builder, "2001:db8::1/32", "hostBits"),
+            new Refused("CidrInet6NetworkFormat", () -> CidrInet6NetworkFormat.builder().excluding(List.of(
+                    CidrInet6Network.parse("2001:db8::/32"))), "2001:db8:1::/48", "constraint"),
             new Refused("CidrInet6NetworkFormat", () -> CidrInet6NetworkFormat.builder().maxPrefix(32),
                     "2001:db8::/64", "bound"),
             new Refused("HostNameFormat", HostNameFormat::builder, "a..b", "syntax"),
@@ -116,6 +122,10 @@ class ReadRefusalHandedTest {
             String text = new String(refused.text());
             refuses(recorded, format, what, text);
             assertEquals(refused.method(), recorded.method, what);
+            if (refused.method().equals("hostBits")) {
+                assertEquals(Long.parseLong(text.substring(text.indexOf('/') + 1)), recorded.last,
+                        what + ": the text's prefix length, past which a bit is set");
+            }
             assertSame(text, recorded.text, what + ": the String read");
             assertEquals(List.of(0, text.length()), List.of(recorded.from, recorded.to), what);
 

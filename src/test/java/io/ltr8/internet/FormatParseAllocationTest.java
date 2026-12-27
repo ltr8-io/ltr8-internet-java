@@ -377,6 +377,10 @@ class FormatParseAllocationTest {
         ledger.none("IPv4 network's String", refused(() -> cidr4.write(ROOM, CIDR4)));
         ledger.none("IPv4 network's prefix length past the width: unwritable", refused(() -> cidr4.write(ROOM,
                 0x0A000000, 33)));
+        ledger.atMost("IPv4 network's parts of host bits set: their text, at hostBits", refused(() -> cidr4.write(
+                ROOM, 0x0A000001, 24)), 120);
+        ledger.none("IPv4 network's String of host bits set, at hostBits", refused(() -> cidr4.write(ROOM,
+                "10.0.0.1/24")));
         CidrInet6NetworkFormat cidr6 = CidrInet6NetworkFormat.builder().maxPrefix(16)
                 .writeRefusal(HeldWriteRefusals.cidr6(HELD)).build();
         CidrInet6Network long6 = CidrInet6Network.parse(CIDR6);
@@ -387,6 +391,10 @@ class FormatParseAllocationTest {
         ledger.none("IPv6 network's String", refused(() -> cidr6.write(ROOM, CIDR6)));
         ledger.none("IPv6 network's negative prefix length: unwritable", refused(() -> cidr6.write(ROOM, 0L, 0L,
                 -1)));
+        ledger.atMost("IPv6 network's parts of host bits set: their text, at hostBits", refused(() -> cidr6.write(
+                ROOM, 0x20010DB800000000L, 1L, 32)), 144);
+        ledger.none("IPv6 network's String of host bits set, at hostBits", refused(() -> cidr6.write(ROOM,
+                "2001:db8::1/32")));
         HostNameFormat ascii = HostNameFormat.builder().allowIdn(false).writeRefusal(HeldWriteRefusals.hostName(HELD))
                 .build();
         HostName idn = HostNameFormat.STANDARD.readHostName("b\u00FCcher.example");

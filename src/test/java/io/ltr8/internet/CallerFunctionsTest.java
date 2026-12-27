@@ -374,6 +374,13 @@ class CallerFunctionsTest {
             }
 
             @Override
+            public RuntimeException hostBits(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+                    long prefixLength) {
+                why.add(CidrConstraintException.Constraint.ZERO_HOST_BITS);
+                return new Answered(Boolean.FALSE);
+            }
+
+            @Override
             public RuntimeException bound(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
                     CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
                 why.add(constraint);
@@ -587,6 +594,12 @@ class CallerFunctionsTest {
             }
 
             @Override
+            public RuntimeException hostBits(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+                    long prefixLength) {
+                return new Answered("constraint " + CidrConstraintException.Constraint.ZERO_HOST_BITS);
+            }
+
+            @Override
             public RuntimeException bound(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
                     CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
                 return new Answered("bound " + constraint + " " + prefixLength + " of " + bound);
@@ -604,6 +617,12 @@ class CallerFunctionsTest {
             public RuntimeException constraint(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
                     CidrConstraintException.Constraint constraint) {
                 return new Answered("constraint " + constraint);
+            }
+
+            @Override
+            public RuntimeException hostBits(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
+                    long prefixLength) {
+                return new Answered("constraint " + CidrConstraintException.Constraint.ZERO_HOST_BITS);
             }
 
             @Override
@@ -966,7 +985,8 @@ class CallerFunctionsTest {
             assertEquals(type.getEnclosingClass(), a[3].getClass(), method);
             return new Answered(method.equals("syntax")
                     ? syntax((CharSequence) a[0], (int) a[1], (int) a[2], a[a.length - 2], (int) a[a.length - 1])
-                    : constraint((CharSequence) a[0], (int) a[1], (int) a[2], a[4]));
+                    : constraint((CharSequence) a[0], (int) a[1], (int) a[2], method.equals("hostBits")
+                            ? CidrConstraintException.Constraint.ZERO_HOST_BITS : a[4]));
         });
     }
 

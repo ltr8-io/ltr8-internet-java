@@ -389,8 +389,10 @@ refusal, `bound`, is handed the figure the text has and the bound it broke: a ne
 `minPrefix` or `maxPrefix`, a host and port's port and its `minPort` or `maxPort`, a template's level and its
 `maxLevel`. A length's refusal, `length`, is handed the text's length in code points, counted only once the text is
 refused, and the bound; a write's `length` is handed no text, since the text may be large, but the format, the
-constraint, the count and the bound. Every other constraint is handed to `constraint`, with the text alone, and a
-reference's also with where its scheme ends. The library's own refusal still holds nothing of what it is handed.
+constraint, the count and the bound. A network with a bit set past its prefix is refused at `hostBits`, handed the text
+and its prefix length: host bits break no bound, so no bound is handed. Every other constraint is handed to
+`constraint`, with the text alone, and a reference's also with where its scheme ends. The library's own refusal still
+holds nothing of what it is handed.
 
 What a value is, and so which spellings are one value:
 
@@ -610,12 +612,13 @@ value functions receive where the value lies in the text, not a built object:
 
 Their refusals receive the reason and the index the exception would carry, and a constraint refusal the option and, for
 a reference, where its scheme ends. A bound broken is refused at `bound`, with the figure and the bound: a template's
-level and `maxLevel`, a host and port's port and `minPort` or `maxPort`. `HostSyntaxException.detail(...)`,
-`IriSyntaxException.detail(...)` and `HostPortSyntaxException.detail(...)` word a refusal as the exception's `detail()`
-does, reading the text again. The `ReadRefusal` of an `IriFormat`, a `MailboxFormat` and a `UriTemplateFormat` also
-answers a text of a length the options refuse, at `length`, with the constraint, the text's length in code points and
-the bound, each a `long`. The read counts the text whole only once it has refused it. No option refuses a mailbox that
-was read, so a mailbox's `ReadRefusal` has no other constraint.
+level and `maxLevel`, a host and port's port and `minPort` or `maxPort`. A network of host bits set is refused at
+`hostBits`, with its prefix length. `HostSyntaxException.detail(...)`, `IriSyntaxException.detail(...)` and
+`HostPortSyntaxException.detail(...)` word a refusal as the exception's `detail()` does, reading the text again. The
+`ReadRefusal` of an `IriFormat`, a `MailboxFormat` and a `UriTemplateFormat` also answers a text of a length the options
+refuse, at `length`, with the constraint, the text's length in code points and the bound, each a `long`. The read counts
+the text whole only once it has refused it. No option refuses a mailbox that was read, so a mailbox's `ReadRefusal` has
+no other constraint.
 
 ```java
 // A reference's scheme, compared in place, without building the reference.
@@ -627,8 +630,8 @@ boolean inOctets = uri.readValue(utf8, from, to, secure);                  // re
 
 A refusal has no default method, so that none is left to throw where the caller meant to answer. Each
 `ReadRefusal.throwing()` and `WriteRefusal.throwing()` throws the format's syntax and constraint exceptions, and a
-write's `unwritable` an `InternetTextException`, worded from the format it is handed: a reference's syntax exception for its grammar, and a template's constraint exception
-for its greatest level.
+write's `unwritable` an `InternetTextException`, worded from the format it is handed: a reference's syntax exception for
+its grammar, and a template's constraint exception for its greatest level.
 Over octets the refusal is handed them as a `CharSequence` whose every character is the octet of its value, made only
 for a refusal and only for the caller's own function.
 

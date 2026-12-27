@@ -269,6 +269,13 @@ final class RefusalIndexTest {
             }
 
             @Override
+            public RuntimeException hostBits(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+                    long prefixLength) {
+                return new Refused(format, self[0], "hostBits", CidrConstraintException.Constraint.ZERO_HOST_BITS,
+                        NONE, prefixLength);
+            }
+
+            @Override
             public RuntimeException bound(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
                     CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
                 return new Refused(format, self[0], "bound", constraint, NONE, List.of(prefixLength, bound));
@@ -295,6 +302,12 @@ final class RefusalIndexTest {
             public RuntimeException constraint(CharSequence text, CidrInet4NetworkFormat format,
                     CidrConstraintException.Constraint constraint) {
                 return new Refused(format, self[0], "constraint", constraint, NONE, null);
+            }
+
+            @Override
+            public RuntimeException hostBits(CharSequence text, CidrInet4NetworkFormat format, long prefixLength) {
+                return new Refused(format, self[0], "hostBits", CidrConstraintException.Constraint.ZERO_HOST_BITS,
+                        NONE, prefixLength);
             }
         }).build();
         CidrInet4NetworkFormat f = self[0];
@@ -330,6 +343,13 @@ final class RefusalIndexTest {
             }
 
             @Override
+            public RuntimeException hostBits(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
+                    long prefixLength) {
+                return new Refused(format, self[0], "hostBits", CidrConstraintException.Constraint.ZERO_HOST_BITS,
+                        NONE, prefixLength);
+            }
+
+            @Override
             public RuntimeException bound(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
                     CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
                 return new Refused(format, self[0], "bound", constraint, NONE, List.of(prefixLength, bound));
@@ -356,6 +376,12 @@ final class RefusalIndexTest {
             public RuntimeException constraint(CharSequence text, CidrInet6NetworkFormat format,
                     CidrConstraintException.Constraint constraint) {
                 return new Refused(format, self[0], "constraint", constraint, NONE, null);
+            }
+
+            @Override
+            public RuntimeException hostBits(CharSequence text, CidrInet6NetworkFormat format, long prefixLength) {
+                return new Refused(format, self[0], "hostBits", CidrConstraintException.Constraint.ZERO_HOST_BITS,
+                        NONE, prefixLength);
             }
         }).build();
         CidrInet6NetworkFormat f = self[0];

@@ -717,6 +717,12 @@ class HubVectorsTest {
                 }
 
                 @Override
+                public RuntimeException hostBits(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+                        long prefixLength) {
+                    return new Answered(new Constrained(CidrConstraintException.Constraint.ZERO_HOST_BITS.name()));
+                }
+
+                @Override
                 public RuntimeException bound(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
                         CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
                     return new Answered(new Constrained(constraint.name()));
@@ -753,6 +759,12 @@ class HubVectorsTest {
             public RuntimeException constraint(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
                     CidrConstraintException.Constraint constraint) {
                 return new Answered(new Constrained(constraint.name()));
+            }
+
+            @Override
+            public RuntimeException hostBits(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
+                    long prefixLength) {
+                return new Answered(new Constrained(CidrConstraintException.Constraint.ZERO_HOST_BITS.name()));
             }
 
             @Override
