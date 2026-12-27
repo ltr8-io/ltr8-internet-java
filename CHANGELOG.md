@@ -64,9 +64,13 @@ What a caller of 1.0.1 gains, loses and must change.
 - **A `URI` with no scheme whose first segment holds a `:` is read with `./` before it.** `relativize` makes one:
   `URI.create("http://x/").relativize(URI.create("http://x/a:b"))` is the `URI` `a:b` with no scheme. 1.0.1's
   `Iri.fromJavaUri` answered the absolute reference `a:b`, of the scheme `a`; it answers the relative reference
-  `./a:b`, as RFC 3986 §4.2 writes it, which resolves against every base as the `URI` does. Its `toJavaUri()` is the
-  `URI` `./a:b`, which `URI.equals` holds apart from `a:b`. A format that refuses a relative reference, or that admits
-  only some schemes, refuses it.
+  `./a:b`, as RFC 3986 §4.2 writes it, which by RFC 3986 §5.2 resolves to one target with the relative path `a:b`
+  against every base. Its `toJavaUri()` is the `URI` `./a:b`, which `URI.equals` holds apart from `a:b`; `URI.resolve`
+  resolves the two alike against every hierarchical base with a scheme, and not against an opaque base (`urn:x`) or
+  some relative ones (`a`, the empty `URI`). A format that refuses a relative reference, or that admits only some
+  schemes, refuses it. The `./` is part of the text read: it counts toward `maxLength`, so that such a `URI` of 8,191
+  code points is refused under `IriFormat.STANDARD`, and a refusal's index and the text a caller's `ReadRefusal` is
+  handed are of `./a:b`, not of the `URI`'s own text (`é:x` under the URI grammar is refused as `NON_ASCII` at 2).
 - **`UriTemplate.expand` of an `IriFormat` answers an `Iri`**, in place of `expand` of an `IriReferenceParser<T>`,
   which answered what its parser built.
 - **A value function that answers null is refused.** `readValue` and `tryReadValue` throw a `NullPointerException`

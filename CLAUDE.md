@@ -216,8 +216,9 @@ Each is easy to break silently; the test that holds it is named, or it says that
   that format refuses the text, never percent-encoded, since `URI.equals` holds a character and its escaped octets apart
   and the round trip back through `toJavaUri` is to an equal `URI`. The one exception is a `URI` with no scheme whose
   first path segment holds a `:`, as `relativize` makes, which is read with `./` before it, as RFC 3986 §4.2 writes such
-  a reference, so that it is not read as a scheme; it then converts back to a `URI` that resolves alike and is not
-  equal (`IriFromJavaUriTest`).
+  a reference, so that it is not read as a scheme; it then converts back to a `URI` that is not equal, which RFC 3986
+  §5.2 resolves alike against every base and `URI.resolve` against every hierarchical base with a scheme. The `./`
+  is part of the text read, counted toward `maxLength` and in a refusal's index (`IriFromJavaUriTest`).
 - **A refusal holds nothing of the text**: its message states the reason, the index and a length or a bound, a
   host's, a reference's and a host and port's detail names a label by its number and a character by its index, and no
   accessor answers the text, a value read from it or a character of it (`Idna.Violation` has no code point). A
@@ -241,7 +242,8 @@ Each is easy to break silently; the test that holds it is named, or it says that
   library agrees on, and a value outside a format's options is a `…ConstraintException`, another type. A format's
   two kinds are one sealed base, `InternetAddressParserException` and the rest, which permits exactly them; an EUI's
   one kind has no base, and
-  a refusal that is no parse's (`UriTemplateExpansionException`, the conversions') stands outside every base
+  a refusal that is no parse's (`UriTemplateExpansionException`, the conversions', and `InternetTextException`, a
+  write's refusal of a value its form has no text for) stands outside every base
   (`PublicSurfaceTest.eachBaseIsSealedOverItsKindsAndHasNoMemberOfItsOwn`, `RefusalKindsTest`). A host's and a
   reference's exception also carry `detail()`, the sentence naming what is wrong, which a caller may show and which is
   not the contract. The non-throwing forms (`tryRead…`, `isValid`, `isWritable`) never catch: every

@@ -489,7 +489,7 @@ name.ascii();                                                                   
 IriFormat uri = IriFormat.builder().grammar(Iri.Grammar.URI).build();
 Iri reference = uri.readIri("https://example.com/a?q=1");
 URI legacy = reference.toJavaUri();                                    // for an API that takes a java.net.URI
-Iri back = Iri.fromJavaUri(legacy, uri);                               // and from one: toJavaUri() is equal again
+Iri back = Iri.fromJavaUri(legacy, uri);                               // and from one: here toJavaUri() is equal
 MacAddressFormat eui64 = MacAddressFormat.builder().width(MacAddressFormat.Width.EUI_64).build();
 byte[] octets = eui64.readBytes("02-00-5E-10-00-00-00-01");            // eight octets
 
@@ -510,8 +510,16 @@ a network's host bits as given.
 `toJavaUri()` gives a `java.net.URI` for an API that takes one, percent-encoding the few space-like characters an
 IRI may hold and `URI` refuses, and throws a `JavaUriConversionException` for a reference `URI` cannot hold
 (`https://`, `a:`); `tryToJavaUri()` answers an `Optional` instead. `Iri.fromJavaUri(uri, format)` is the reverse:
-the format's read of the `URI`'s `toString()`, so that `toJavaUri()` gives back an equal `URI`. The format's grammar,
-options and bound apply, and it refuses as the format's `ReadRefusal` answers, `tryFromJavaUri` answering an
+the format's read of the `URI`'s `toString()`, so that `toJavaUri()` gives back an equal `URI`, but in one case. A
+`URI` with no scheme whose first path segment holds a colon, as `relativize` gives (`a:b`), would read as a reference
+of the scheme `a`, and is read with `./` before it, as RFC 3986 §4.2 writes such a reference: the `Iri` is `./a:b`, and
+its `toJavaUri()` is the `URI` `./a:b`, which `URI.equals` holds apart from `a:b`. By RFC 3986 §5.2 the two resolve to
+one target against every base. `URI.resolve` agrees against every hierarchical base with a scheme, but not against an
+opaque base (`urn:x`) or some relative ones (`a`, the empty `URI`). The `./` is part of the text read: it counts
+toward `maxLength`, so that such a `URI` of 8,191 code points is refused under `IriFormat.STANDARD`, and a refusal's
+index and the text a caller's `ReadRefusal` is handed are of `./a:b` and not of the `URI`'s own text (`é:x` under the
+URI grammar is refused as `NON_ASCII` at 2). The format's grammar, options and bound apply, and it refuses as the
+format's `ReadRefusal` answers, `tryFromJavaUri` answering an
 `Optional`: a zone identifier (`http://[fe80::1%eth0]/`), a port that is not digits and a bracket in the query, which
 RFC 2396 admits and RFC 3986 does not, and under the URI grammar a character beyond US-ASCII. That character is not
 percent-encoded, as `URI.toASCIIString()` would: `URI.equals` holds a character and its escaped octets apart, so the
@@ -740,9 +748,14 @@ IDNA2008. Read from a `byte[]`, a function is handed the octets as a `CharSequen
 and so does one refused through a refusal that answers an exception it holds, but for that view of octets. A
 validating read, whose value function answers `TRUE` and whose refusal records the reason and index in fields of the
 caller's and answers an exception it holds, allocates nothing either; so does `tryReadValue` refused, which calls no
-refusal. A `tryRead` of octets refused allocates no more than one of the same text's characters: nothing, but where
-IDNA2008 judges a host-name label beyond ASCII, 2,480 bytes from the octets of `bücher.example` against 2,368 from its
-characters, as `isValid` of the octets does.
+refusal. A `tryRead` or an `isValid` of an ASCII text refused allocates nothing, of its characters and of its octets,
+in every format, but where IDNA2008 judges an A-label. Where IDNA2008 judges a label, one beyond ASCII or an A-label,
+of a host name, a host, a host and port or a mailbox's domain, before the read refuses the text, the read allocates the
+strings the judgement reads, and of octets up to a few hundred bytes more than of the characters, since the octets are
+decoded first: under `-Xint`, 2,480 bytes for the octets of `bücher.example` refused by `allowIdn` against 2,368 for
+its characters on JDK 21, and 2,456 against 2,344 on JDK 27; 280 bytes against none for a U-label too long, on both;
+and for the A-label `xn--bcher-kva.example`, 2,616 bytes for each on JDK 21, and 2,616 against 2,592 on JDK 27. The
+allocation test holds each such case to at most 320 bytes more for its octets.
 
 **A refused write**, through a refusal that answers an exception it holds, allocates nothing where it is of a
 `String`, which the refusal is handed as itself, or of a host name, a mailbox, a reference or a template, which hand

@@ -354,18 +354,40 @@ class FormatParseAllocationTest {
     }
 
     /**
-     * A {@code tryRead} of the octets of {@code text}, which the read refuses, allocates no more than the
-     * {@code tryRead} of its characters, and each answers empty.
+     * A {@code tryRead} of {@code text}, an ASCII text the read refuses, allocates nothing, of its characters and of
+     * its octets, and each answers empty.
      */
     private static void refusedAlike(AllocationProbe.Ledger ledger, String entry, String text, OfText characters,
+            OfOctets octets) {
+        byte[] encoded = text.getBytes(StandardCharsets.US_ASCII);
+        int length = text.length();
+        if (!isEmpty(characters.read(text, 0, length)) || !isEmpty(octets.read(encoded, 0, encoded.length))) {
+            throw new AssertionError(entry + " was not refused");
+        }
+        ledger.none(entry, () -> sink = characters.read(text, 0, length));
+        ledger.none(entry + " of octets", () -> sink = octets.read(encoded, 0, encoded.length));
+    }
+
+    /**
+     * The most a refused {@code tryRead} of octets allocates beyond the same read of the text's characters, where
+     * IDNA2008 judges a label: the octets are judged as characters, through a view and the decoded label.
+     */
+    private static final long OCTETS_BEYOND_TEXT = 320;
+
+    /**
+     * A {@code tryRead} of the UTF-8 octets of {@code text}, which the read refuses after IDNA2008 has judged a label
+     * of it, allocates at most {@link #OCTETS_BEYOND_TEXT} bytes more than the {@code tryRead} of its characters, and
+     * each answers empty.
+     */
+    private static void refusedByIdna(AllocationProbe.Ledger ledger, String entry, String text, OfText characters,
             OfOctets octets) {
         byte[] encoded = text.getBytes(StandardCharsets.UTF_8);
         int length = text.length();
         if (!isEmpty(characters.read(text, 0, length)) || !isEmpty(octets.read(encoded, 0, encoded.length))) {
             throw new AssertionError(entry + " was not refused");
         }
-        ledger.noMoreThan(entry + " of octets", () -> sink = octets.read(encoded, 0, encoded.length), entry,
-                () -> sink = characters.read(text, 0, length));
+        ledger.noMoreThanBeyond(entry + " of octets", () -> sink = octets.read(encoded, 0, encoded.length), entry,
+                () -> sink = characters.read(text, 0, length), OCTETS_BEYOND_TEXT);
     }
 
     private static boolean isEmpty(Object answer) {
@@ -373,9 +395,9 @@ class FormatParseAllocationTest {
     }
 
     /**
-     * Each {@code tryRead} of octets refused allocates no more than the {@code tryRead} of the same text's characters:
-     * nothing, but where IDNA2008 judges a label beyond ASCII before an option refuses it, where it allocates what
-     * {@code isValid} of the same octets does.
+     * Each {@code tryRead} of an ASCII text refused allocates nothing, of its characters and of its octets. Where
+     * IDNA2008 judges a label, beyond ASCII or an A-label, before the read refuses the text, the read allocates, and
+     * of octets up to {@link #OCTETS_BEYOND_TEXT} bytes more than of the characters.
      */
     @Test
     void aRefusedTryReadOfOctets() {
@@ -411,13 +433,35 @@ class FormatParseAllocationTest {
         refusedAlike(ledger, "IPv6 network tryReadString", "2001:db8::1/32", CIDR6_FORMAT::tryReadString,
                 CIDR6_FORMAT::tryReadString);
         refusedAlike(ledger, "tryReadHostName", "a..b", NAME_FORMAT::tryReadHostName, NAME_FORMAT::tryReadHostName);
-        // IDNA2008 judges a label beyond ASCII before allowIdn refuses it, of octets as of characters, and its
-        // judgement of octets allocates more than of characters: isValid of the octets allocates as much.
-        byte[] idn = IDN_NAME.getBytes(StandardCharsets.UTF_8);
-        ledger.atMost("tryReadHostName of an internationalized name, allowIdn false", () -> sink =
-                NAME_FORMAT.tryReadHostName(IDN_NAME, 0, IDN_NAME.length()), 2368);
-        ledger.atMost("the same, of octets", () -> sink = NAME_FORMAT.tryReadHostName(idn, 0, idn.length), 2480);
-        ledger.atMost("isValid of those octets", () -> sink = NAME_FORMAT.isValid(idn, 0, idn.length), 2480);
+        // IDNA2008 judges a label beyond ASCII, or an A-label, before the read refuses the text, of octets as of
+        // characters, and its judgement of octets may allocate more than of characters.
+        refusedByIdna(ledger, "tryReadHostName of an internationalized name, allowIdn false", IDN_NAME,
+                NAME_FORMAT::tryReadHostName, NAME_FORMAT::tryReadHostName);
+        refusedByIdna(ledger, "tryReadHostName of an A-label, allowIdn false", A_LABEL_NAME,
+                NAME_FORMAT::tryReadHostName, NAME_FORMAT::tryReadHostName);
+        HostNameFormat names = HostNameFormat.STANDARD;
+        refusedByIdna(ledger, "tryReadHostName of a Bidi fault", "a\u05D0.example", names::tryReadHostName,
+                names::tryReadHostName);
+        refusedByIdna(ledger, "tryReadHostName of a disallowed character", "b\u00FCcher\u2603.example",
+                names::tryReadHostName, names::tryReadHostName);
+        refusedByIdna(ledger, "tryReadHostName of a label not in NFC", "bu\u0308cher.example",
+                names::tryReadHostName, names::tryReadHostName);
+        refusedByIdna(ledger, "tryReadHostName of a U-label too long", "\u00FC".repeat(60) + ".example",
+                names::tryReadHostName, names::tryReadHostName);
+        refusedByIdna(ledger, "host tryReadValue of a Bidi fault", "a\u05D0.example",
+                (t, f, e) -> HostFormat.STANDARD.tryReadValue(t, f, e, HOST_NOTHING),
+                (t, f, e) -> HostFormat.STANDARD.tryReadValue(t, f, e, HOST_NOTHING));
+        HostPortFormat noIdn = HostPortFormat.builder().allowIdn(false).build();
+        refusedByIdna(ledger, "tryReadHostPort of an internationalized name, allowIdn false", IDN_PORT_TEXT,
+                noIdn::tryReadHostPort, noIdn::tryReadHostPort);
+        refusedByIdna(ledger, "tryReadHostPort of an A-label past maxPort", A_LABEL_NAME + ":9001",
+                HOST_PORT_FORMAT::tryReadHostPort, HOST_PORT_FORMAT::tryReadHostPort);
+        refusedByIdna(ledger, "tryReadHostPort of an internationalized name past maxPort", IDN_NAME + ":9001",
+                HOST_PORT_FORMAT::tryReadHostPort, HOST_PORT_FORMAT::tryReadHostPort);
+        refusedByIdna(ledger, "tryReadMailbox of an internationalized domain's syntax fault",
+                "a@b\u00FCcher_x.example", INTERNATIONAL::tryReadMailbox, INTERNATIONAL::tryReadMailbox);
+        refusedByIdna(ledger, "mailbox tryReadString of a Bidi fault", "a@a\u05D0.example",
+                INTERNATIONAL::tryReadString, INTERNATIONAL::tryReadString);
         refusedAlike(ledger, "host name tryReadValue", "a..b", (t, f, e) -> NAME_FORMAT.tryReadValue(t, f, e,
                 NAME_NOTHING), (t, f, e) -> NAME_FORMAT.tryReadValue(t, f, e, NAME_NOTHING));
         refusedAlike(ledger, "host name tryReadString", "a..b", NAME_FORMAT::tryReadString,

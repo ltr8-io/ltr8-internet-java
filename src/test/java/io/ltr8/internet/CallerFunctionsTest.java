@@ -234,23 +234,35 @@ class CallerFunctionsTest {
     @Test
     void aValueFunctionThatAnswersNullIsANullPointerExceptionNamingIt() {
         nullIsRefused("MacAddressValue", "00-00-5E-00-53-01", "00-00-5E-00-53-0G", MacAddressFormat.STANDARD::readValue,
-                MacAddressFormat.STANDARD::tryReadValue, (MacAddressValue<Object>) address -> null);
+                MacAddressFormat.STANDARD::tryReadValue,
+                MacAddressFormat.STANDARD::readValue, MacAddressFormat.STANDARD::tryReadValue,
+                (MacAddressValue<Object>) address -> null);
         nullIsRefused("Inet4AddressValue", "192.0.2.1", "192.0.2.256", Inet4AddressFormat.STANDARD::readValue,
-                Inet4AddressFormat.STANDARD::tryReadValue, (Inet4AddressValue<Object>) address -> null);
+                Inet4AddressFormat.STANDARD::tryReadValue,
+                Inet4AddressFormat.STANDARD::readValue, Inet4AddressFormat.STANDARD::tryReadValue,
+                (Inet4AddressValue<Object>) address -> null);
         nullIsRefused("Inet6AddressValue", "::1", "1::2::3", Inet6AddressFormat.STANDARD::readValue,
-                Inet6AddressFormat.STANDARD::tryReadValue, (Inet6AddressValue<Object>) (high, low) -> null);
+                Inet6AddressFormat.STANDARD::tryReadValue,
+                Inet6AddressFormat.STANDARD::readValue, Inet6AddressFormat.STANDARD::tryReadValue,
+                (Inet6AddressValue<Object>) (high, low) -> null);
         nullIsRefused("CidrInet4NetworkValue", "10.0.0.0/8", "10.0.0.0", CidrInet4NetworkFormat.STANDARD::readValue,
                 CidrInet4NetworkFormat.STANDARD::tryReadValue,
+                CidrInet4NetworkFormat.STANDARD::readValue, CidrInet4NetworkFormat.STANDARD::tryReadValue,
                 (CidrInet4NetworkValue<Object>) (address, prefixLength) -> null);
         nullIsRefused("CidrInet6NetworkValue", "2001:db8::/32", "::/129", CidrInet6NetworkFormat.STANDARD::readValue,
                 CidrInet6NetworkFormat.STANDARD::tryReadValue,
+                CidrInet6NetworkFormat.STANDARD::readValue, CidrInet6NetworkFormat.STANDARD::tryReadValue,
                 (CidrInet6NetworkValue<Object>) (high, low, prefixLength) -> null);
         nullIsRefused("HostNameValue", "example.com", "a..b", HostNameFormat.STANDARD::readValue,
-                HostNameFormat.STANDARD::tryReadValue, (HostNameValue<Object>) (text, from, to, idn) -> null);
+                HostNameFormat.STANDARD::tryReadValue,
+                HostNameFormat.STANDARD::readValue, HostNameFormat.STANDARD::tryReadValue,
+                (HostNameValue<Object>) (text, from, to, idn) -> null);
         nullIsRefused("HostValue", "[::1]", "[::1", HostFormat.STANDARD::readValue, HostFormat.STANDARD::tryReadValue,
+                HostFormat.STANDARD::readValue, HostFormat.STANDARD::tryReadValue,
                 HostValue.<Object>of((text, from, to, idn) -> null, address -> null, (high, low) -> null));
         nullIsRefused("HostPortValue", "example.com:80", "a:b:c", HostPortFormat.STANDARD::readValue,
-                HostPortFormat.STANDARD::tryReadValue, new HostPortValue<Object>() {
+                HostPortFormat.STANDARD::tryReadValue,
+                HostPortFormat.STANDARD::readValue, HostPortFormat.STANDARD::tryReadValue, new HostPortValue<Object>() {
                     @Override
                     public Object name(CharSequence text, int from, int to, boolean idn, int port) {
                         return null;
@@ -267,21 +279,52 @@ class CallerFunctionsTest {
                     }
                 });
         nullIsRefused("MailboxValue", "ada@example.com", "a@b@c", MailboxFormat.STANDARD::readValue,
-                MailboxFormat.STANDARD::tryReadValue, (MailboxValue<Object>) (text, from, to, at) -> null);
+                MailboxFormat.STANDARD::tryReadValue,
+                MailboxFormat.STANDARD::readValue, MailboxFormat.STANDARD::tryReadValue,
+                (MailboxValue<Object>) (text, from, to, at) -> null);
         nullIsRefused("IriValue", "https://example.com/", "%zz", IriFormat.STANDARD::readValue,
-                IriFormat.STANDARD::tryReadValue, (IriValue<Object>) (text, from, to, schemeEnd, userinfoEnd, hostFrom,
-                        hostTo, kind, portAt, pathFrom, queryAt, fragmentAt) -> null);
+                IriFormat.STANDARD::tryReadValue,
+                IriFormat.STANDARD::readValue, IriFormat.STANDARD::tryReadValue,
+                (IriValue<Object>) (text, from, to, schemeEnd, userinfoEnd, hostFrom, hostTo, kind, portAt, pathFrom,
+                        queryAt, fragmentAt) -> null);
         nullIsRefused("UriTemplateValue", "/{a}", "{a", UriTemplateFormat.STANDARD::readValue,
-                UriTemplateFormat.STANDARD::tryReadValue, (UriTemplateValue<Object>) (text, from, to, level) -> null);
+                UriTemplateFormat.STANDARD::tryReadValue,
+                null, null, (UriTemplateValue<Object>) (text, from, to, level) -> null);
     }
 
+    /** A {@code readValue} of octets over a range. */
+    private interface ReadOfOctets<F> {
+        Object read(byte[] text, int from, int to, F value);
+    }
+
+    /** A {@code tryReadValue} of octets over a range. */
+    private interface TryReadOfOctets<F> {
+        Optional<?> read(byte[] text, int from, int to, F value);
+    }
+
+    /**
+     * {@code read} and {@code tryRead} of characters, and {@code readOctets} and {@code tryReadOctets} of the texts'
+     * UTF-8 octets where the format reads octets, each refuse the function's null with the one message.
+     */
     private static <F> void nullIsRefused(String function, String admitted, String refused,
-            BiFunction<CharSequence, F, Object> read, BiFunction<CharSequence, F, Optional<?>> tryRead, F value) {
+            BiFunction<CharSequence, F, Object> read, BiFunction<CharSequence, F, Optional<?>> tryRead,
+            ReadOfOctets<F> readOctets, TryReadOfOctets<F> tryReadOctets, F value) {
         String message = function + " answered null, which no read answers";
         assertEquals(message, assertThrows(NullPointerException.class, () -> read.apply(admitted, value)).getMessage());
         assertEquals(message, assertThrows(NullPointerException.class, () -> tryRead.apply(admitted, value))
                 .getMessage());
         assertEquals(Optional.empty(), tryRead.apply(refused, value), function);
+        if (readOctets == null) {
+            return;
+        }
+        byte[] octets = admitted.getBytes(StandardCharsets.UTF_8);
+        byte[] refusedOctets = refused.getBytes(StandardCharsets.UTF_8);
+        assertEquals(message, assertThrows(NullPointerException.class,
+                () -> readOctets.read(octets, 0, octets.length, value)).getMessage(), function + " of octets");
+        assertEquals(message, assertThrows(NullPointerException.class,
+                () -> tryReadOctets.read(octets, 0, octets.length, value)).getMessage(), function + " of octets");
+        assertEquals(Optional.empty(), tryReadOctets.read(refusedOctets, 0, refusedOctets.length, value),
+                function + " of octets");
     }
 
     /** Each read refusal is handed the very format that refused, so that it can read the options back from it. */

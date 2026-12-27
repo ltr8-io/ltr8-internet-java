@@ -20,8 +20,9 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * {@link Iri#fromJavaUri} reads the {@code URI}'s text through the format it is given: it gives the reference whose
- * {@link Iri#toJavaUri} is equal to the {@code URI}, and refuses, as the format refuses the text, a {@code URI} that no
- * text the format admits reads back to.
+ * {@link Iri#toJavaUri} is equal to the {@code URI}, or, for a {@code URI} with no scheme whose first path segment
+ * holds a colon, the reference with {@code ./} before it, and refuses, as the format refuses the text, a {@code URI}
+ * that no text the format admits reads back to.
  */
 class IriFromJavaUriTest {
 
@@ -240,6 +241,61 @@ class IriFromJavaUriTest {
                 .build();
         assertEquals(IriConstraintException.Constraint.ALLOW_RELATIVE, assertThrows(IriConstraintException.class,
                 () -> Iri.fromJavaUri(uri, web)).constraint());
+    }
+
+    /**
+     * The {@code ./} is part of the text read: it counts toward the format's {@code maxLength}, and a refusal's index
+     * and the text a caller's refusal is handed are of the text with it, not of the {@code URI}'s own.
+     */
+    @Test
+    void theDotSegmentIsPartOfTheTextRead() {
+        URI longest = URI.create("http://h/").relativize(URI.create("http://h/a:" + "b".repeat(8_189)));
+        assertEquals(8_191, longest.toString().length());
+        assertEquals(null, longest.getScheme());
+        IriConstraintException tooLong = assertThrows(IriConstraintException.class,
+                () -> Iri.fromJavaUri(longest, IriFormat.STANDARD));
+        assertEquals(IriConstraintException.Constraint.MAX_LENGTH, tooLong.constraint());
+        assertEquals(8_192, tooLong.bound());
+        assertEquals(Optional.empty(), Iri.tryFromJavaUri(longest, IriFormat.STANDARD));
+        URI fits = URI.create("http://h/").relativize(URI.create("http://h/a:" + "b".repeat(8_188)));
+        assertEquals(8_192, Iri.fromJavaUri(fits, IriFormat.STANDARD).text().length());
+
+        URI accented = URI.create("http://h/").relativize(URI.create("http://h/\u00E9:x"));
+        assertEquals(null, accented.getScheme());
+        IriSyntaxException refused = assertThrows(IriSyntaxException.class,
+                () -> Iri.fromJavaUri(accented, URI_FORMAT));
+        assertEquals(IriSyntaxException.Reason.NON_ASCII, refused.reason());
+        assertEquals(2, refused.index());
+        String[] handed = new String[2];
+        RuntimeException answered = new RuntimeException();
+        IriFormat own = IriFormat.builder().grammar(Iri.Grammar.URI).maxLength(8).readRefusal(
+                new IriFormat.ReadRefusal() {
+                    @Override
+                    public RuntimeException syntax(CharSequence text, int from, int to, IriFormat format,
+                            IriSyntaxException.Reason reason, int index) {
+                        handed[0] = text.subSequence(from, to) + " " + reason + " " + index;
+                        return answered;
+                    }
+
+                    @Override
+                    public RuntimeException length(CharSequence text, int from, int to, IriFormat format,
+                            IriConstraintException.Constraint constraint, long count, long bound) {
+                        handed[1] = text.subSequence(from, to) + " " + constraint + " " + count + " " + bound;
+                        return answered;
+                    }
+
+                    @Override
+                    public RuntimeException constraint(CharSequence text, int from, int to, IriFormat format,
+                            IriConstraintException.Constraint constraint, int schemeEnd) {
+                        throw new AssertionError(constraint);
+                    }
+                }).build();
+        assertSame(answered, assertThrows(RuntimeException.class, () -> Iri.fromJavaUri(accented, own)));
+        assertEquals("./\u00E9:x NON_ASCII 2", handed[0]);
+        URI seven = URI.create("http://h/").relativize(URI.create("http://h/a:bcdef"));
+        assertEquals(7, seven.toString().length());
+        assertSame(answered, assertThrows(RuntimeException.class, () -> Iri.fromJavaUri(seven, own)));
+        assertEquals("./a:bcdef MAX_LENGTH 9 8", handed[1]);
     }
 
     @Test

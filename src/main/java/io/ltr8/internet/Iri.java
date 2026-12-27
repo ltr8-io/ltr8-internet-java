@@ -153,12 +153,19 @@ public record Iri(String text, Optional<String> scheme, Optional<Authority> auth
      * read as written is a reference of the scheme {@code a}, another reference. RFC 3986 §4.2 writes a relative-path
      * reference whose first segment holds a colon with {@code ./} before it, and so it is read: the {@code Iri} is
      * {@code ./a:b}, the relative reference {@code uri} was, and its {@code toJavaUri()} is the {@code URI}
-     * {@code ./a:b}, which resolves against every base to what {@code uri} resolves to, though {@code URI.equals}
-     * holds the two apart.
+     * {@code ./a:b}, which {@code URI.equals} holds apart from {@code uri}. By RFC 3986 §5.2 the two resolve to one
+     * target against every base, since the {@code ./} is removed there as a dot segment. {@link URI#resolve} agrees
+     * against every hierarchical base with a scheme ({@code http://h/x/}, {@code file:/p}), but not against an opaque
+     * base ({@code urn:x}), against which it answers each reference unchanged, nor against some relative ones
+     * ({@code a}, the empty {@code URI}).
      *
      * <p>It is a read of that text, and bounded as one: a text longer than the format's {@link IriFormat#maxLength()}
-     * is refused, as {@link IriFormat#readIri} refuses it. So a {@code URI} from the {@code toJavaUri()} of an
-     * {@code Iri} that a format of a larger maximum read is refused by a format of a smaller one.
+     * is refused, as {@link IriFormat#readIri} refuses it. The {@code ./} added is part of the text read. It counts
+     * toward {@code maxLength}, so that such a {@code URI} of 8,191 code points is refused under
+     * {@link IriFormat#STANDARD}, whose maximum is 8,192. A refusal's index, and the text a caller's
+     * {@link IriFormat.ReadRefusal} is handed, are of the text with it: {@code é:x} under {@link Grammar#URI} is
+     * refused as {@code NON_ASCII} at 2, the index in {@code ./é:x}. So a {@code URI} from the {@code toJavaUri()} of
+     * an {@code Iri} that a format of a larger maximum read is refused by a format of a smaller one.
      *
      * <p>{@code URI.equals} holds a character beyond US-ASCII and its escaped octets apart, so the percent-encoding
      * {@link URI#toASCIIString()} gives reads back to another {@code URI}: one holding such a character has no text
