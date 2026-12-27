@@ -142,8 +142,13 @@ class HostPortFormatTest {
                 () -> BOUNDED.write(sink, "example.com:")).constraint());
         assertEquals(HostPortSyntaxException.Reason.UNBRACKETED_IPV6, assertThrows(HostPortSyntaxException.class,
                 () -> HostPortFormat.STANDARD.write(sink, "::1")).reason());
-        assertThrows(IllegalArgumentException.class, () -> HostPortFormat.STANDARD.write(sink, 0, 65536));
-        assertThrows(IllegalArgumentException.class, () -> HostPortFormat.STANDARD.write(sink, 0, 0, -2));
+        for (Runnable write : List.<Runnable>of(() -> HostPortFormat.STANDARD.write(sink, 0, 65536),
+                () -> HostPortFormat.STANDARD.write(sink, 0, -2), () -> HostPortFormat.STANDARD.write(sink, 0, 0, -2),
+                () -> HostPortFormat.STANDARD.write(sink, 0, 0, Integer.MAX_VALUE))) {
+            HostPortSyntaxException e = assertThrows(HostPortSyntaxException.class, write::run);
+            assertEquals(HostPortSyntaxException.Reason.PORT_RANGE, e.reason());
+            assertEquals(-1, e.index(), "a value has no text, so no index into one");
+        }
         assertEquals("kept", sink.toString());
         assertFalse(BOUNDED.isWritable(HostPort.of(ldh, 8080)));
         assertTrue(BOUNDED.isWritable(HostPort.of(ldh, 443)));
@@ -158,7 +163,10 @@ class HostPortFormatTest {
         assertFalse(HostPortFormat.STANDARD.isWritable(0, 0, -2));
         assertTrue(HostPortFormat.STANDARD.isWritable(0, -1));
         assertTrue(HostPortFormat.STANDARD.isWritable(0, 0, 65535));
-        assertFalse(HostPortFormat.STANDARD.isWritable(null));
+        assertFalse(HostPortFormat.STANDARD.isWritable((HostPort) null));
+        assertFalse(HostPortFormat.STANDARD.isWritable((CharSequence) null));
+        assertTrue(BOUNDED.isWritable("example.com:443"));
+        assertFalse(BOUNDED.isWritable("example.com:8080"));
     }
 
     @Test
@@ -167,7 +175,11 @@ class HostPortFormatTest {
         HostPort value = HostPort.of(new Host.Address(scoped), 80);
         assertFalse(HostPortFormat.STANDARD.isWritable(value));
         StringBuilder sink = new StringBuilder("kept");
-        assertThrows(IllegalArgumentException.class, () -> HostPortFormat.STANDARD.write(sink, value));
+        HostPortSyntaxException e = assertThrows(HostPortSyntaxException.class,
+                () -> HostPortFormat.STANDARD.write(sink, value));
+        assertEquals(HostPortSyntaxException.Reason.HOST, e.reason());
+        assertEquals(-1, e.index());
+        assertEquals(HostSyntaxException.Reason.ZONE_IDENTIFIER, ((HostSyntaxException) e.getCause()).reason());
         assertEquals("kept", sink.toString());
         assertTrue(HostPortFormat.STANDARD.isWritable(HostPortFormat.STANDARD.readHostPort("[fe80::1]:80")));
     }
@@ -191,6 +203,13 @@ class HostPortFormatTest {
                         formats.add(format);
                         return answered;
                     }
+
+                    @Override
+                    public RuntimeException bound(CharSequence text, int from, int to, HostPortFormat format,
+                            Constraint constraint, int port, int bound) {
+                        formats.add(format);
+                        return answered;
+                    }
                 })
                 .writeRefusal(new HostPortFormat.WriteRefusal() {
                     @Override
@@ -208,22 +227,14 @@ class HostPortFormatTest {
                     }
 
                     @Override
-                    public RuntimeException constraint(HostPort hostPort, HostPortFormat format,
-                            Constraint constraint) {
+                    public RuntimeException bound(CharSequence text, HostPortFormat format, Constraint constraint,
+                            int port, int bound) {
                         formats.add(format);
                         return answered;
                     }
 
                     @Override
-                    public RuntimeException constraint(long address, long port, HostPortFormat format,
-                            Constraint constraint) {
-                        formats.add(format);
-                        return answered;
-                    }
-
-                    @Override
-                    public RuntimeException constraint(long high, long low, long port, HostPortFormat format,
-                            Constraint constraint) {
+                    public RuntimeException unwritable(HostPortFormat format, HostPortSyntaxException.Reason reason) {
                         formats.add(format);
                         return answered;
                     }

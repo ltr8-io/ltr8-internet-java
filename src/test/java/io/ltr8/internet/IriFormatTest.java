@@ -149,7 +149,10 @@ class IriFormatTest {
         assertFalse(URI.isWritable(international), "a reference read under another grammar");
         assertTrue(IriFormat.STANDARD.isWritable(international));
         assertFalse(NARROW.isWritable(URI.readIri("https://x/" + "a".repeat(40))), "a longer text");
-        assertFalse(NARROW.isWritable(null));
+        assertFalse(NARROW.isWritable((Iri) null));
+        assertFalse(NARROW.isWritable((CharSequence) null));
+        assertTrue(NARROW.isWritable("https://x"));
+        assertFalse(NARROW.isWritable("ftp://x"));
     }
 
     @Test
@@ -169,7 +172,8 @@ class IriFormatTest {
 
                     @Override
                     public RuntimeException length(CharSequence text, int from, int to, IriFormat format,
-                            Constraint constraint, long figure) {
+                            Constraint constraint, long count, long figure) {
+                        assertEquals(22L, count, "the count is the text's code points");
                         bound[0] = figure;
                         formats.add(format);
                         return answered;
@@ -192,7 +196,7 @@ class IriFormatTest {
                     }
 
                     @Override
-                    public RuntimeException length(CharSequence text, IriFormat format, Constraint constraint,
+                    public RuntimeException length(IriFormat format, Constraint constraint, long count,
                             long figure) {
                         formats.add(format);
                         return answered;

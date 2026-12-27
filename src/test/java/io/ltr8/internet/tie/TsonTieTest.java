@@ -202,13 +202,14 @@ class TsonTieTest {
 
     /**
      * The one public instance method of {@code of} of the shape {@code returns(parameters)}, found by its signature and
-     * never by its name, as TSON's tie finds it. None is a type the format does not read or write, refused here, at
-     * configuration; two are a fault of the format, since the tie cannot choose between them.
+     * never by its name, as TSON's tie finds it, among the methods a tie binds. None is a type the format does not read
+     * or write, refused here, at configuration; two are a fault of the format, since the tie cannot choose between
+     * them.
      */
     private static Method shaped(Class<?> of, Class<?> returns, Class<?>... parameters) throws NoSuchMethodException {
         Method found = null;
         for (Method method : of.getMethods()) {
-            if (!Modifier.isStatic(method.getModifiers()) && method.getReturnType() == returns
+            if (bound(method) && method.getReturnType() == returns
                     && Arrays.equals(method.getParameterTypes(), parameters)) {
                 if (found != null) {
                     throw new AssertionError(of.getSimpleName() + " has two methods of one shape: " + found + " and "
@@ -222,6 +223,18 @@ class TsonTieTest {
                     + Arrays.toString(parameters) + ")");
         }
         return found;
+    }
+
+    /**
+     * Whether a tie binds {@code method}: an instance method that is no check and no {@code tryRead}. The checks,
+     * {@code isValid} and {@code isWritable}, answer a {@code boolean} of a text, and a {@code tryRead} an
+     * {@code Optional}; a tie reads and writes a value, and calls neither, so they are left out of the shapes it binds,
+     * by their names.
+     */
+    private static boolean bound(Method method) {
+        String name = method.getName();
+        return !Modifier.isStatic(method.getModifiers()) && !name.equals("isValid") && !name.equals("isWritable")
+                && !name.startsWith("tryRead");
     }
 
     /** The reads and the write of {@code type} on {@code format}, each found by its shape. */
@@ -416,8 +429,8 @@ class TsonTieTest {
     /**
      * No format has two reads of one shape or two writes of one shape for one type, which a tie by signature could not
      * choose between: an address of either family is two formats, and a {@code String} has one read, the text as given.
-     * A shape is taken with its generic return type: {@code tryReadString} and the value's {@code tryRead} share the
-     * erased shape {@code (CharSequence)Optional}, and only their type arguments tell them apart.
+     * The shapes are those a tie binds: the checks and the {@code tryRead} forms are left out of them (see
+     * {@link #bound}).
      */
     @Test
     void noFormatHasTwoMethodsOfOneShape() {
@@ -430,7 +443,7 @@ class TsonTieTest {
                 boolean read = parameters.length >= 1 && parameters[0] == CharSequence.class;
                 boolean write = parameters.length >= 2 && parameters[0] == StringBuilder.class
                         && method.getReturnType() == void.class;
-                if (Modifier.isStatic(method.getModifiers()) || !(read || write)) {
+                if (!bound(method) || !(read || write)) {
                     continue;
                 }
                 String shape = method.getGenericReturnType().getTypeName() + Arrays.toString(parameters);
@@ -447,6 +460,6 @@ class TsonTieTest {
         assertThrows(NoSuchMethodException.class, () -> tie(configure(new Ipv4Type(Optional.empty(), List.of())),
                 int.class), "the bits are written, and read only through a value function");
         assertThrows(NoSuchMethodException.class, () -> tie(configure(new MacType()), boolean.class),
-                "isValid has a read's shape, but no write of a boolean is there to tie with it");
+                "the checks answer a boolean of a text, and are left out of the shapes a tie binds");
     }
 }

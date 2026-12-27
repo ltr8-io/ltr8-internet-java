@@ -36,7 +36,7 @@ class LengthParseAllocationTest {
 
         @Override
         public RuntimeException length(CharSequence text, int from, int to, IriFormat format,
-                IriConstraintException.Constraint constraint, long bound) {
+                IriConstraintException.Constraint constraint, long count, long bound) {
             return HELD;
         }
 
@@ -58,7 +58,7 @@ class LengthParseAllocationTest {
 
                 @Override
                 public RuntimeException length(CharSequence text, int from, int to, MailboxFormat format,
-                        MailboxConstraintException.Constraint constraint, long bound) {
+                        MailboxConstraintException.Constraint constraint, long count, long bound) {
                     return HELD;
                 }
             }).build();

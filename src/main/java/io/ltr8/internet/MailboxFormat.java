@@ -14,7 +14,8 @@ import java.util.Optional;
  * a {@code Dot-string} local part of at most 64 octets and a host name for its domain, in ASCII. The options widen it:
  * {@code allowDotAtomDomain} reads the domain as a dot-atom too, and {@code allowInternationalized} admits UTF-8 beyond
  * ASCII on both sides. {@code minLength} and {@code maxLength} bound the whole text in code points, and are set only
- * with {@code allowDotAtomDomain}, since a host name's domain has bounds of its own. Each read is named for what it
+ * with {@code allowDotAtomDomain}, since without it each side has a bound of its own, which keeps a mailbox within the
+ * default {@code maxLength}. Each read is named for what it
  * answers: {@link #readMailbox}, the library's value; {@link #readString}, the text as given; and
  * {@link #readValue(CharSequence, MailboxValue)}, what the caller's value function makes of the mailbox's range and
  * its {@code @}, given at the read. A refused read throws what the format's {@link ReadRefusal} answers.
@@ -77,7 +78,8 @@ public final class MailboxFormat {
 
             @Override
             public Object length(CharSequence text, int from, int to, Constraint constraint, int bound) {
-                throw read.length(text, from, to, MailboxFormat.this, constraint, bound);
+                throw read.length(text, from, to, MailboxFormat.this, constraint, LengthBound.count(text, from, to),
+                        bound);
             }
         };
         WriteRefusal write = writeRefusal;
@@ -89,7 +91,7 @@ public final class MailboxFormat {
 
             @Override
             public Object length(CharSequence text, int from, int to, Constraint constraint, int bound) {
-                throw write.length(text, MailboxFormat.this, constraint, bound);
+                throw write.length(MailboxFormat.this, constraint, LengthBound.count(text, from, to), bound);
             }
         };
     }
@@ -113,8 +115,11 @@ public final class MailboxFormat {
     }
 
     /**
-     * The longest text admitted, in code points: what was given, else 1,024. Without {@code allowDotAtomDomain} no
-     * length is judged, since the sides' own bounds, 64 and 253 octets, keep every mailbox well within it.
+     * The longest text admitted, in code points: what was given, else 1,024, in every mode. With
+     * {@code allowDotAtomDomain} the read judges it before anything else. Without it the bound cannot be broken: the
+     * sides' own bounds, 64 octets and a host name's 253, keep every mailbox the read admits within 318 code points, so
+     * the read refuses a longer text for the side that is too long, as every port of the library does, and never for
+     * its length.
      */
     public long maxLength() {
         return maxLength;
@@ -252,6 +257,14 @@ public final class MailboxFormat {
     }
 
     /**
+     * Whether {@link #write(StringBuilder, String)} would write {@code text}: as {@link #isValid(CharSequence)}
+     * answers, but false for null. It never throws, and calls neither refusal.
+     */
+    public boolean isWritable(CharSequence text) {
+        return text != null && isValid(text);
+    }
+
+    /**
      * Appends {@code mailbox}'s text, which {@link #readMailbox} reads back to an equal mailbox, where this format's
      * read admits it.
      *
@@ -281,9 +294,12 @@ public final class MailboxFormat {
      * What a read of a {@link MailboxFormat} throws in place of a mailbox it refuses: the format is built with one, and
      * throws what it answers, so that the caller owns the refusal's type and its wording. Each method is given what the
      * read was, the sequence and the range, the format that refused, and why it refused, and answers the exception to
-     * throw, which must not be null. It is called only where a read refuses, and never by a {@code tryRead} or
-     * {@link #isValid}. The sequence must not be retained past the call. No method has a default, so that a refusal
-     * answers each kind itself.
+     * throw, which must not be null. It is called only where a read refuses, and never by a {@code tryRead} or {@link
+     * #isValid}. The sequence must not be retained past the call. A read hands it the very sequence the read was given,
+     * the same reference, with the range, so that a caller may know its call by it. A read of a {@code byte[]} hands a
+     * {@link CharSequence} view of the octets, one character for each octet, made only for the refusal: one small
+     * object over the array, which copies none of it. No method has a default, so that a refusal answers each kind
+     * itself.
      */
     public interface ReadRefusal {
 
@@ -291,17 +307,19 @@ public final class MailboxFormat {
          * The exception for {@code [from, to)} of {@code text}, which is not a mailbox the options admit.
          *
          * @param reason what was wrong, as {@link MailboxSyntaxException#reason()} says it
-         * @param index where, as {@link MailboxSyntaxException#index()} says it: into {@code text}, or -1
+         * @param index where, as {@link MailboxSyntaxException#index()} says it: into {@code text}, the text's end for
+         *        {@link Reason#MISSING_AT}, or -1 for {@link Reason#LOCAL_PART_TOO_LONG} and
+         *        {@link Reason#DOMAIN_TOO_LONG}, which name no index
          */
         RuntimeException syntax(CharSequence text, int from, int to, MailboxFormat format, Reason reason, int index);
 
         /**
-         * The exception for {@code [from, to)} of {@code text}, whose length in code points is outside {@code bound},
-         * the {@code minLength} or {@code maxLength} of {@code format} that {@code constraint} names. The read stops
-         * counting at the bound, so it has no count to hand.
+         * The exception for {@code [from, to)} of {@code text}, whose length in code points, {@code count}, is outside
+         * {@code bound}, the {@code minLength} or {@code maxLength} of {@code format} that {@code constraint} names. The
+         * read stops at the bound; the range is counted whole only once it has refused, to hand {@code count}.
          */
         RuntimeException length(CharSequence text, int from, int to, MailboxFormat format, Constraint constraint,
-                long bound);
+                long count, long bound);
 
         /**
          * The refusal a format reads with where it is given none: a {@link MailboxSyntaxException} or a
@@ -315,10 +333,13 @@ public final class MailboxFormat {
     /**
      * What a write of a {@link MailboxFormat} throws in place of a value it refuses: the format is built with one, and
      * throws what it answers, which must not be null. A write refuses where the format's read would refuse the text it
-     * would write. Each method is handed what the write was asked to write, the text, then the format that refused,
-     * then why it refused. A mailbox is its text, so a write of one hands the text the mailbox holds, and nothing is
-     * copied to hand it over. It is called only where a write refuses, and the sink is then as it was. No method has a
-     * default, so that a refusal answers each kind itself.
+     * would write. It is called only where a write refuses, and the sink is then as it was. No method has a default,
+     * so that a refusal answers each kind itself.
+     *
+     * <p>{@link #syntax} is handed the text of what the write was asked to write: the caller's own {@code String}, or
+     * the text a {@link Mailbox} holds, which is what the write would have appended, so nothing is made to hand it
+     * over. {@link #length} is handed no text, since a mailbox may be long: the format, which bound, the text's count
+     * in code points and the bound.
      */
     public interface WriteRefusal {
 
@@ -329,10 +350,10 @@ public final class MailboxFormat {
         RuntimeException syntax(CharSequence text, MailboxFormat format, Reason reason, int index);
 
         /**
-         * The exception for {@code text}, whose length in code points is outside {@code bound}, as
-         * {@link ReadRefusal#length} is handed it.
+         * The exception for a text written whose length in code points, {@code count}, is outside {@code bound}, the
+         * {@code minLength} or {@code maxLength} of {@code format} that {@code constraint} names.
          */
-        RuntimeException length(CharSequence text, MailboxFormat format, Constraint constraint, long bound);
+        RuntimeException length(MailboxFormat format, Constraint constraint, long count, long bound);
 
         /**
          * The refusal a format writes with where it is given none: a {@link MailboxSyntaxException} or a

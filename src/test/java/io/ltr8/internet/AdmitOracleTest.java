@@ -318,9 +318,13 @@ class AdmitOracleTest {
     record Ranged(String text, int from, int to) {
     }
 
-    /** An outcome as the exception tells it, which holds a constraint and not the value it refused. */
+    /**
+     * An outcome as the exception tells it: the constraint, without the prefix length and the bound a refusal of a
+     * bound is handed.
+     */
     private static String thrown(String outcome) {
-        return outcome.startsWith("constraint") ? outcome.substring(0, outcome.indexOf(' ', 11)) : outcome;
+        int figures = outcome.startsWith("constraint") ? outcome.indexOf(' ', 11) : -1;
+        return figures < 0 ? outcome : outcome.substring(0, figures);
     }
 
     /** A syntax refusal's index as the octets count it: the characters before it, encoded. */
@@ -366,7 +370,7 @@ class AdmitOracleTest {
                     + AddressGrammar.index(scanned);
         }
         String constraint = constraint(format.within().orElse(List.of()), format.excluding().orElse(List.of()), octets);
-        return (constraint == null ? "value " : "constraint " + constraint + " ") + (int) Networks.low(octets);
+        return constraint == null ? "value " + (int) Networks.low(octets) : "constraint " + constraint;
     }
 
     private static String ipv6Judge(Inet6AddressFormat format, Ranged ranged) {
@@ -377,8 +381,8 @@ class AdmitOracleTest {
                     + AddressGrammar.index(scanned);
         }
         String constraint = constraint(format.within().orElse(List.of()), format.excluding().orElse(List.of()), octets);
-        return (constraint == null ? "value " : "constraint " + constraint + " ") + Networks.high(octets) + " "
-                + Networks.low(octets);
+        return constraint == null ? "value " + Networks.high(octets) + " " + Networks.low(octets)
+                : "constraint " + constraint;
     }
 
     private static String constraint(List<? extends CidrNetwork> within, List<? extends CidrNetwork> excluding,
@@ -404,9 +408,12 @@ class AdmitOracleTest {
         family.scan(ranged.text, ranged.from, AddressGrammar.slash(ranged.text, ranged.from, ranged.to), octets);
         CidrNetwork network = CidrNetwork.of(octets, (int) scanned);
         String constraint = options == null ? null : constraint(options, network);
-        return (constraint == null ? "value " : "constraint " + constraint + " ") + (family == AddressFamily.IPV4
-                ? "" + (int) Networks.low(octets) : Networks.high(octets) + " " + Networks.low(octets)) + " "
-                + scanned;
+        if (constraint != null) {
+            return "constraint " + constraint + (constraint.endsWith("_PREFIX") ? " " + scanned + " of "
+                    + (constraint.equals("MIN_PREFIX") ? options.minPrefix() : options.maxPrefix()).getAsLong() : "");
+        }
+        return "value " + (family == AddressFamily.IPV4 ? "" + (int) Networks.low(octets)
+                : Networks.high(octets) + " " + Networks.low(octets)) + " " + scanned;
     }
 
     private static String constraint(Options options, CidrNetwork network) {
@@ -526,30 +533,44 @@ class AdmitOracleTest {
 
         @Override
         public RuntimeException constraint(CharSequence text, int from, int to, Inet4AddressFormat format,
-                InternetAddressConstraintException.Constraint constraint, int address) {
+                InternetAddressConstraintException.Constraint constraint) {
             check(text, from, to);
-            return new Recorded("constraint " + constraint + " " + address);
+            return new Recorded("constraint " + constraint);
         }
 
         @Override
         public RuntimeException constraint(CharSequence text, int from, int to, Inet6AddressFormat format,
-                InternetAddressConstraintException.Constraint constraint, long high, long low) {
+                InternetAddressConstraintException.Constraint constraint) {
             check(text, from, to);
-            return new Recorded("constraint " + constraint + " " + high + " " + low);
+            return new Recorded("constraint " + constraint);
         }
 
         @Override
         public RuntimeException constraint(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
-                CidrConstraintException.Constraint constraint, int address, int prefixLength) {
+                CidrConstraintException.Constraint constraint) {
             check(text, from, to);
-            return new Recorded("constraint " + constraint + " " + address + " " + prefixLength);
+            return new Recorded("constraint " + constraint);
         }
 
         @Override
         public RuntimeException constraint(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
-                CidrConstraintException.Constraint constraint, long high, long low, int prefixLength) {
+                CidrConstraintException.Constraint constraint) {
             check(text, from, to);
-            return new Recorded("constraint " + constraint + " " + high + " " + low + " " + prefixLength);
+            return new Recorded("constraint " + constraint);
+        }
+
+        @Override
+        public RuntimeException bound(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+                CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
+            check(text, from, to);
+            return new Recorded("constraint " + constraint + " " + prefixLength + " of " + bound);
+        }
+
+        @Override
+        public RuntimeException bound(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
+                CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
+            check(text, from, to);
+            return new Recorded("constraint " + constraint + " " + prefixLength + " of " + bound);
         }
 
         private void check(CharSequence text, int from, int to) {

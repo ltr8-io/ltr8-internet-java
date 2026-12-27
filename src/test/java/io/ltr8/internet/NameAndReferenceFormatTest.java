@@ -62,7 +62,7 @@ class NameAndReferenceFormatTest {
     @Test
     void noNameIsWritable() {
         for (HostNameFormat format : List.of(HostNameFormat.STANDARD, ASCII_NAMES)) {
-            assertFalse(format.isWritable(null));
+            assertFalse(format.isWritable((HostName) null));
         }
     }
 
@@ -73,7 +73,7 @@ class NameAndReferenceFormatTest {
         assertEquals(HostNameConstraintException.Constraint.ALLOW_IDN, thrown.constraint());
         assertFalse(ASCII_NAMES.isWritable(HostNameFormat.STANDARD.readHostName("b\u00FCcher.example")));
         assertTrue(ASCII_NAMES.isWritable(HostNameFormat.STANDARD.readHostName("example.com")));
-        assertFalse(ASCII_NAMES.isWritable(null));
+        assertFalse(ASCII_NAMES.isWritable((HostName) null));
     }
 
     @Test
@@ -114,7 +114,7 @@ class NameAndReferenceFormatTest {
         assertEquals(IriConstraintException.Constraint.ALLOW_RELATIVE, assertThrows(IriConstraintException.class,
                 () -> WEB.write(new StringBuilder(), relative)).constraint());
         assertTrue(WEB.isWritable(URI_FORMAT.readIri("http://h/")));
-        assertFalse(WEB.isWritable(null));
+        assertFalse(WEB.isWritable((Iri) null));
     }
 
     @Test

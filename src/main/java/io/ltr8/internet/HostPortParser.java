@@ -257,7 +257,7 @@ final class HostPortParser<T> {
         Constraint broken = judge(host == HostName.IDN, port);
         if (broken != null) {
             return refusal instanceof Answer<?> answer ? (R) answer.answer()
-                    : ((HostPortRefusal<R>) refusal).constraint(Octets.of(text), from, to, broken);
+                    : ((HostPortRefusal<R>) refusal).constraint(Octets.of(text), from, to, broken, port);
         }
         if (host == HostGrammar.IPV6_ADDRESS) {
             return ((HostPortValue<R>) value).ipv6(high, low, port);

@@ -24,13 +24,15 @@ public final class CidrSyntaxException extends CidrNetworkParserException {
 
         /**
          * What follows the {@code /} is not one to three decimal digits without a leading zero; the index is the
-         * first character that cannot continue one, or the text's end where nothing follows.
+         * first character that cannot continue one, or the text's end where nothing follows. A write by parts refuses
+         * a negative prefix length for it too, with the index -1.
          */
         PREFIX_LENGTH,
 
         /**
          * The prefix length is well-formed and above the family's width, 32 or 128; the index is its first digit,
-         * so the prefix length is the text from there to the end.
+         * so the prefix length is the text from there to the end. A write by parts refuses a prefix length above the
+         * width for it too, with the index -1.
          */
         PREFIX_ABOVE_WIDTH,
 
@@ -56,6 +58,21 @@ public final class CidrSyntaxException extends CidrNetworkParserException {
         this.index = index;
     }
 
+    /**
+     * What a write by parts throws by default for a prefix length outside the family's, which has no text:
+     * {@code reason} and the index -1, since no text was written.
+     */
+    static CidrSyntaxException unwritable(AddressFamily family, Reason reason) {
+        return new CidrSyntaxException(family, reason);
+    }
+
+    private CidrSyntaxException(AddressFamily family, Reason reason) {
+        super("not an " + family.label + " network: the prefix length written is outside 0 to " + family.bits()
+                + ", and has no text");
+        this.reason = reason;
+        this.index = -1;
+    }
+
     private static String message(Reason reason) {
         return switch (reason) {
             case SLASH -> "expected exactly one '/'";
@@ -75,6 +92,9 @@ public final class CidrSyntaxException extends CidrNetworkParserException {
      * length, so a character before a prefix length's index may be outside ASCII. The text is the range read, and the
      * index counts from the start of the sequence given, so a ranged read's index is into the caller's own buffer
      * and the text's end is the range's.
+     *
+     * <p>It is -1 where a write refused a value that its form has no text for, through the write refusal's
+     * {@code unwritable}: no text was written, so there is nothing to index.
      */
     public int index() {
         return index;

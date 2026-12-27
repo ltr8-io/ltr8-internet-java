@@ -145,9 +145,19 @@ class MacAddressFormatTest {
                     formats[0] = refusing;
                     return read;
                 })
-                .writeRefusal((text, refusing, reason, index) -> {
-                    formats[1] = refusing;
-                    return write;
+                .writeRefusal(new MacAddressFormat.WriteRefusal() {
+                    @Override
+                    public RuntimeException syntax(CharSequence text, MacAddressFormat refusing,
+                            MacAddressSyntaxException.Reason reason, int index) {
+                        formats[1] = refusing;
+                        return write;
+                    }
+
+                    @Override
+                    public RuntimeException unwritable(MacAddressFormat refusing, MacAddressSyntaxException.Reason reason) {
+                        formats[1] = refusing;
+                        return write;
+                    }
                 }).build();
         assertSame(read, assertThrows(RuntimeException.class, () -> format.readBytes("xx00-00-5E-00", 2, 13)));
         assertArrayEquals(new int[] {64, 2, 13}, handed);
@@ -162,8 +172,11 @@ class MacAddressFormatTest {
         assertFalse(MacAddressFormat.STANDARD.isWritable(new byte[8]));
         assertTrue(EUI64.isWritable(new byte[8]));
         assertFalse(EUI64.isWritable(new byte[6]));
-        assertFalse(MacAddressFormat.STANDARD.isWritable(null));
-        assertFalse(EUI64.isWritable(null));
+        assertFalse(MacAddressFormat.STANDARD.isWritable((byte[]) null));
+        assertFalse(EUI64.isWritable((byte[]) null));
+        assertFalse(EUI64.isWritable((CharSequence) null));
+        assertTrue(EUI64.isWritable("00-00-5E-FF-FE-00-53-01"));
+        assertFalse(EUI64.isWritable("00-00-5E-00-53-01"));
         assertTrue(MacAddressFormat.STANDARD.isWritable(0xFFFF_FFFF_FFFFL));
         assertFalse(MacAddressFormat.STANDARD.isWritable(1L << 48));
         assertFalse(MacAddressFormat.STANDARD.isWritable(-1L));

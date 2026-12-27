@@ -105,7 +105,7 @@ public final class HostSyntaxException extends HostParserException {
 
         /**
          * A host holding {@code :} or beginning {@code [} carries a zone identifier, which is local to one machine;
-         * the index is its {@code %}.
+         * the index is its {@code %}. A write refuses an IPv6 address with a scope for it too, with the index -1.
          */
         ZONE_IDENTIFIER,
 
@@ -164,6 +164,15 @@ public final class HostSyntaxException extends HostParserException {
         return judgement;
     }
 
+    /**
+     * What a write throws by default for a host it has no text for, an IPv6 address with a scope: {@code reason} and
+     * the index -1, since no text was written.
+     */
+    static HostSyntaxException unwritable(Reason reason) {
+        return new HostSyntaxException(reason, -1, "is an IPv6 address with a scope, which a host's text has no place "
+                + "for", null);
+    }
+
     private HostSyntaxException(Reason reason, int index, String detail, Idna.Violation idnaViolation) {
         super("the text " + detail + (index < 0 ? "" : ", refused at index " + index));
         this.reason = reason;
@@ -177,7 +186,10 @@ public final class HostSyntaxException extends HostParserException {
         return reason;
     }
 
-    /** The index, from 0, the {@link Reason} names, or -1 where it names none. */
+    /**
+     * The index, from 0, the {@link Reason} names, or -1 where it names none, and where a write refused a value that
+     * its form has no text for, through the write refusal's {@code unwritable}.
+     */
     public int index() {
         return index;
     }

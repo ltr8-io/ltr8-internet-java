@@ -254,6 +254,11 @@ public final class InternetAddress {
         return octet >= 100 ? 3 : octet >= 10 ? 2 : 1;
     }
 
+    /** Whether {@code address} has a scope, a numeric one or an interface's, which RFC 4291's text has no place for. */
+    static boolean isScoped(Inet6Address address) {
+        return address.getScopeId() != 0 || address.getScopedInterface() != null;
+    }
+
     private static int put(Object destination, int at, char c) {
         if (destination instanceof byte[] octets) {
             octets[at] = (byte) c;

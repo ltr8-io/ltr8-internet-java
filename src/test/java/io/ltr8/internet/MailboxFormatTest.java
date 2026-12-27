@@ -28,6 +28,31 @@ class MailboxFormatTest {
     private static final MailboxFormat WIDE = MailboxFormat.builder().allowDotAtomDomain(true)
             .allowInternationalized(true).minLength(4).maxLength(40).build();
 
+    /**
+     * Without {@code allowDotAtomDomain} the default maximum, 1,024 code points, is held by the sides' own bounds: the
+     * longest mailbox the read admits is 318 code points, and a longer text is refused for the side too long, as
+     * syntax, never for its length.
+     */
+    @Test
+    void theStandardMaximumLengthIsHeldByTheSidesBounds() {
+        assertEquals(1_024L, MailboxFormat.STANDARD.maxLength());
+        String domain = "b".repeat(63) + "." + "c".repeat(63) + "." + "d".repeat(63) + "." + "e".repeat(61);
+        String longest = "a".repeat(64) + "@" + domain;
+        assertEquals(318, longest.length());
+        assertEquals(longest, MailboxFormat.STANDARD.readMailbox(longest).toString());
+        MailboxFormat wide = MailboxFormat.builder().allowInternationalized(true).build();
+        assertEquals(1_024L, wide.maxLength());
+        assertTrue(wide.isValid(longest));
+        assertEquals(MailboxSyntaxException.Reason.LOCAL_PART_TOO_LONG, assertThrows(MailboxSyntaxException.class,
+                () -> MailboxFormat.STANDARD.readMailbox("a" + longest)).reason());
+        assertEquals(MailboxSyntaxException.Reason.DOMAIN_TOO_LONG, assertThrows(MailboxSyntaxException.class,
+                () -> MailboxFormat.STANDARD.readMailbox(longest + "e")).reason());
+        String past = "a".repeat(64) + "@" + "b".repeat(2_000);
+        assertThrows(MailboxSyntaxException.class, () -> MailboxFormat.STANDARD.readMailbox(past),
+                "a text past 1,024 code points is refused for its side");
+        assertThrows(MailboxSyntaxException.class, () -> MailboxFormat.STANDARD.write(new StringBuilder(), past));
+    }
+
     @Test
     void aWriteReadsBackToTheSameMailbox() {
         SplittableRandom random = new SplittableRandom(5321);
@@ -142,7 +167,10 @@ class MailboxFormatTest {
         assertTrue(WIDE.isWritable(dotAtom));
         assertFalse(WIDE.isWritable(MailboxFormat.STANDARD.readMailbox("a@b")), "shorter than the minimum");
         assertTrue(MailboxFormat.STANDARD.isWritable(MailboxFormat.STANDARD.readMailbox("a@b")));
-        assertFalse(MailboxFormat.STANDARD.isWritable(null));
+        assertFalse(MailboxFormat.STANDARD.isWritable((Mailbox) null));
+        assertFalse(MailboxFormat.STANDARD.isWritable((CharSequence) null));
+        assertTrue(MailboxFormat.STANDARD.isWritable("a@b"));
+        assertFalse(MailboxFormat.STANDARD.isWritable("a@"));
     }
 
     @Test
@@ -161,7 +189,8 @@ class MailboxFormatTest {
 
                     @Override
                     public RuntimeException length(CharSequence text, int from, int to, MailboxFormat format,
-                            Constraint constraint, long most) {
+                            Constraint constraint, long count, long most) {
+                        assertEquals(16L, count, "the count is the text's code points");
                         bound[0] = most;
                         formats.add(format);
                         return answered;
@@ -176,7 +205,7 @@ class MailboxFormatTest {
                     }
 
                     @Override
-                    public RuntimeException length(CharSequence text, MailboxFormat format, Constraint constraint,
+                    public RuntimeException length(MailboxFormat format, Constraint constraint, long count,
                             long most) {
                         formats.add(format);
                         return answered;

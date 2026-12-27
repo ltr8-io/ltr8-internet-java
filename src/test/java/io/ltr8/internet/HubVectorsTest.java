@@ -610,7 +610,7 @@ class HubVectorsTest {
 
                 @Override
                 public RuntimeException constraint(CharSequence text, int from, int to, Inet4AddressFormat format,
-                        InternetAddressConstraintException.Constraint constraint, int address) {
+                        InternetAddressConstraintException.Constraint constraint) {
                     return new Answered(new Constrained(constraint.name()));
                 }
             }).build();
@@ -645,7 +645,7 @@ class HubVectorsTest {
 
             @Override
             public RuntimeException constraint(CharSequence text, int from, int to, Inet6AddressFormat format,
-                    InternetAddressConstraintException.Constraint constraint, long high, long low) {
+                    InternetAddressConstraintException.Constraint constraint) {
                 return new Answered(new Constrained(constraint.name()));
             }
         }).build();
@@ -712,7 +712,13 @@ class HubVectorsTest {
 
                 @Override
                 public RuntimeException constraint(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
-                        CidrConstraintException.Constraint constraint, int address, int prefixLength) {
+                        CidrConstraintException.Constraint constraint) {
+                    return new Answered(new Constrained(constraint.name()));
+                }
+
+                @Override
+                public RuntimeException bound(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+                        CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
                     return new Answered(new Constrained(constraint.name()));
                 }
             }).build();
@@ -745,7 +751,13 @@ class HubVectorsTest {
 
             @Override
             public RuntimeException constraint(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
-                    CidrConstraintException.Constraint constraint, long high, long low, int prefixLength) {
+                    CidrConstraintException.Constraint constraint) {
+                return new Answered(new Constrained(constraint.name()));
+            }
+
+            @Override
+            public RuntimeException bound(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
+                    CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
                 return new Answered(new Constrained(constraint.name()));
             }
         }).build();
@@ -976,7 +988,7 @@ class HubVectorsTest {
 
             @Override
             public RuntimeException length(CharSequence text, int from, int to, MailboxFormat format,
-                    MailboxConstraintException.Constraint constraint, long bound) {
+                    MailboxConstraintException.Constraint constraint, long count, long bound) {
                 return new Answered(new Constrained(constraint.name()));
             }
         }).build();
@@ -1020,13 +1032,13 @@ class HubVectorsTest {
 
             @Override
             public RuntimeException length(CharSequence text, int from, int to, UriTemplateFormat format,
-                    UriTemplateConstraintException.Constraint constraint, long bound) {
+                    UriTemplateConstraintException.Constraint constraint, long count, long bound) {
                 return new Answered(new Constrained(constraint.name()));
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, UriTemplateFormat format,
-                    UriTemplateConstraintException.Constraint constraint, long level) {
+            public RuntimeException bound(CharSequence text, int from, int to, UriTemplateFormat format,
+                    UriTemplateConstraintException.Constraint constraint, long level, long bound) {
                 return new Answered(new Constrained(constraint.name()));
             }
         }).build();
@@ -1140,6 +1152,12 @@ class HubVectorsTest {
                     HostPortConstraintException.Constraint constraint) {
                 return new Answered(new Constrained(constraint.name()));
             }
+
+            @Override
+            public RuntimeException bound(CharSequence text, int from, int to, HostPortFormat format,
+                    HostPortConstraintException.Constraint constraint, int port, int bound) {
+                return new Answered(new Constrained(constraint.name()));
+            }
         }).build();
         reads.format("format own", t -> own.readValue(t, OWN_HOST_PORT_VALUE),
                 (t, f, e) -> own.readValue(t, f, e, OWN_HOST_PORT_VALUE),
@@ -1217,7 +1235,7 @@ class HubVectorsTest {
 
             @Override
             public RuntimeException length(CharSequence text, int from, int to, IriFormat format,
-                    IriConstraintException.Constraint constraint, long bound) {
+                    IriConstraintException.Constraint constraint, long count, long bound) {
                 return new Answered(new Constrained(constraint.name()));
             }
 

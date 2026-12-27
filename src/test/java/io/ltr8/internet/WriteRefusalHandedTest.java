@@ -1,6 +1,8 @@
 package io.ltr8.internet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -9,15 +11,20 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.net.Inet4Address;
 import java.net.Inet6Address;
+import java.net.InetAddress;
 import java.util.List;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 
 /**
- * Every write hands its refusal what it was asked to write: the value of a write of a value, the parts of a write by
- * parts, and the text of a write of a {@code String}, with an {@code int} widened to {@code long}, and then the format
- * that refused, the very instance written through. A text-backed value hands the text it holds. The sink is left as
- * it was, and the library's own refusal holds nothing of what it was handed ({@link RefusalHoldsNothingOfTheTextTest}).
+ * What each write hands its refusal, by the rule the TSON Java session relayed for the second pass. A write of a
+ * {@code String} hands the caller's own {@code String}, the same reference. A write of a value hands the text the write
+ * would have appended had it not been refused: the format's own spelling of the value, the same text a write that
+ * succeeds appends, with the format's bounds set aside. A value the form has no text for, as an IPv6 address with a
+ * scope or a prefix length past the width, is handed by nothing of it: its refusal's {@code unwritable} is handed the
+ * format and the reason alone. Each method is then handed the format that refused, the very instance written through,
+ * and why. The sink is left as it was, and a write that succeeds calls no refusal.
  */
 class WriteRefusalHandedTest {
 
@@ -41,10 +48,12 @@ class WriteRefusalHandedTest {
 
         /**
          * The write is refused with the held exception, through {@code method}, handed {@code expected}: a number or a
-         * code is compared by value, anything else by identity, and a primitive's box names the parameter's type.
+         * code is compared by value, a {@link Spelled} as a {@code String} equal to its text, and anything else by
+         * identity, so that a caller's {@code String} is handed as itself.
          */
         void refuses(Executable write, StringBuilder sink, String method, Object... expected) {
             String before = sink.toString();
+            this.method = null;
             assertSame(answer, assertThrows(RuntimeException.class, write));
             assertEquals(before, sink.toString(), "a refused write leaves the sink as it was");
             assertEquals(method, this.method);
@@ -52,19 +61,42 @@ class WriteRefusalHandedTest {
             for (int i = 0; i < expected.length; i++) {
                 if (expected[i] instanceof Number || expected[i] instanceof Enum<?>) {
                     assertEquals(expected[i], handed[i], method + " argument " + i);
+                } else if (expected[i] instanceof Spelled(String text)) {
+                    assertInstanceOf(String.class, handed[i], method + " argument " + i);
+                    assertEquals(text, handed[i], method + " argument " + i);
                 } else {
                     assertSame(expected[i], handed[i], method + " argument " + i);
                 }
             }
         }
+
+        /** The write succeeds, appends {@code text}, and calls no method of the refusal. */
+        void admits(Consumer<StringBuilder> write, String text) {
+            StringBuilder sink = new StringBuilder();
+            this.method = null;
+            write.accept(sink);
+            assertNull(this.method, "a write that succeeds calls no refusal");
+            assertEquals(text, sink.toString());
+        }
+    }
+
+    /** A text the write spells of a value, compared by its characters, not by identity. */
+    private record Spelled(String text) {
     }
 
     private static StringBuilder sink() {
         return new StringBuilder("kept");
     }
 
+    /** What a write appends where it succeeds, which is what a refused write of the value is handed. */
+    private static String appended(Consumer<StringBuilder> write) {
+        StringBuilder sink = new StringBuilder();
+        write.accept(sink);
+        return sink.toString();
+    }
+
     @Test
-    void anIpv4AddressIsHandedAsItsValueItsBitsOrItsText() {
+    void anIpv4AddressIsHandedAsTheTextItsWriteAppends() throws Throwable {
         Recorded refusal = new Recorded();
         Inet4AddressFormat format = Inet4AddressFormat.builder()
                 .within(List.of(CidrInet4NetworkFormat.STANDARD.readCidrInet4Network("192.0.2.0/24")))
@@ -72,20 +104,23 @@ class WriteRefusalHandedTest {
         Inet4Address outside = Inet4AddressFormat.STANDARD.readInet4Address("198.51.100.7");
         InternetAddressConstraintException.Constraint within = InternetAddressConstraintException.Constraint.WITHIN;
         StringBuilder sink = sink();
-        refusal.refuses(() -> format.write(sink, outside), sink, "constraint", outside, format, within);
-        refusal.refuses(() -> format.write(sink, 0xC6336407), sink, "constraint", (long) 0xC6336407, format,
+        Spelled spelled = new Spelled(appended(s -> Inet4AddressFormat.STANDARD.write(s, outside)));
+        assertEquals("198.51.100.7", spelled.text());
+        refusal.refuses(() -> format.write(sink, outside), sink, "constraint", spelled, format, within);
+        refusal.refuses(() -> format.write(sink, 0xC6336407), sink, "constraint", spelled, format, within);
+        refusal.refuses(() -> format.write(new byte[16], 0, 0xC6336407), sink, "constraint", spelled, format,
                 within);
-        refusal.refuses(() -> format.write(new byte[16], 0, 0xC6336407), sink, "constraint", (long) 0xC6336407,
-                format, within);
         String text = "198.51.100.7";
         refusal.refuses(() -> format.write(sink, text), sink, "constraint", text, format, within);
         String broken = "198.51.100.07";
         refusal.refuses(() -> format.write(sink, broken), sink, "syntax", broken, format,
                 InternetAddressSyntaxException.Reason.LEADING_ZERO, 12);
+        refusal.admits(s -> format.write(s, 0xC0000201), "192.0.2.1");
+        refusal.admits(s -> format.write(s, "192.0.2.1"), "192.0.2.1");
     }
 
     @Test
-    void anIpv6AddressIsHandedAsItsValueItsHalvesOrItsText() {
+    void anIpv6AddressIsHandedAsTheTextItsWriteAppends() throws Throwable {
         Recorded refusal = new Recorded();
         Inet6AddressFormat format = Inet6AddressFormat.builder()
                 .within(List.of(CidrInet6NetworkFormat.STANDARD.readCidrInet6Network("2001:db8::/32")))
@@ -93,85 +128,128 @@ class WriteRefusalHandedTest {
         Inet6Address outside = Inet6AddressFormat.STANDARD.readInet6Address("2001:db9::1");
         InternetAddressConstraintException.Constraint within = InternetAddressConstraintException.Constraint.WITHIN;
         StringBuilder sink = sink();
-        refusal.refuses(() -> format.write(sink, outside), sink, "constraint", outside, format, within);
-        refusal.refuses(() -> format.write(sink, 0x20010DB900000000L, 1L), sink, "constraint", 0x20010DB900000000L,
-                1L, format, within);
-        refusal.refuses(() -> format.write(new byte[64], 0, 0x20010DB900000000L, 1L), sink, "constraint",
-                0x20010DB900000000L, 1L, format, within);
+        Spelled spelled = new Spelled("2001:db9::1");
+        assertEquals(spelled.text(), appended(s -> Inet6AddressFormat.STANDARD.write(s, outside)));
+        refusal.refuses(() -> format.write(sink, outside), sink, "constraint", spelled, format, within);
+        refusal.refuses(() -> format.write(sink, 0x20010DB900000000L, 1L), sink, "constraint", spelled, format,
+                within);
+        refusal.refuses(() -> format.write(new byte[64], 0, 0x20010DB900000000L, 1L), sink, "constraint", spelled,
+                format, within);
         String text = "2001:db9::1";
         refusal.refuses(() -> format.write(sink, text), sink, "constraint", text, format, within);
+        Inet6Address scoped = Inet6Address.getByAddress(null, outside.getAddress(), 3);
+        refusal.refuses(() -> format.write(sink, scoped), sink, "unwritable", format,
+                InternetAddressSyntaxException.Reason.UNEXPECTED_CHARACTER);
+        refusal.admits(s -> format.write(s, 0x20010DB800000000L, 1L), "2001:db8::1");
     }
 
     @Test
-    void aNetworkIsHandedAsItsValueItsPartsOrItsText() {
+    void aNetworkIsHandedAsTheTextItsWriteAppends() throws Throwable {
         Recorded four = new Recorded();
-        CidrInet4NetworkFormat narrow4 = CidrInet4NetworkFormat.builder().minPrefix(16)
+        CidrInet4NetworkFormat narrow4 = CidrInet4NetworkFormat.builder().minPrefix(16).excluding(List.of(
+                CidrInet4NetworkFormat.STANDARD.readCidrInet4Network("10.9.0.0/16")))
                 .writeRefusal(four.as(CidrInet4NetworkFormat.WriteRefusal.class)).build();
         CidrInet4Network wide4 = CidrInet4NetworkFormat.STANDARD.readCidrInet4Network("10.0.0.0/8");
         CidrConstraintException.Constraint min = CidrConstraintException.Constraint.MIN_PREFIX;
         StringBuilder sink = sink();
-        four.refuses(() -> narrow4.write(sink, wide4), sink, "constraint", wide4, narrow4, min);
-        four.refuses(() -> narrow4.write(sink, 0x0A000000, 8), sink, "constraint", 0x0A000000L, 8L, narrow4,
-                min);
-        four.refuses(() -> narrow4.write(new byte[32], 0, 0x0A000000, 8), sink, "constraint", 0x0A000000L, 8L,
-                narrow4, min);
+        Spelled text8 = new Spelled("10.0.0.0/8");
+        four.refuses(() -> narrow4.write(sink, wide4), sink, "bound", text8, narrow4, min, 8L, 16L);
+        four.refuses(() -> narrow4.write(sink, 0x0A000000, 8), sink, "bound", text8, narrow4, min, 8L, 16L);
+        four.refuses(() -> narrow4.write(new byte[32], 0, 0x0A000000, 8), sink, "bound", text8, narrow4, min, 8L,
+                16L);
         String text4 = "10.0.0.0/8";
-        four.refuses(() -> narrow4.write(sink, text4), sink, "constraint", text4, narrow4, min);
+        four.refuses(() -> narrow4.write(sink, text4), sink, "bound", text4, narrow4, min, 8L, 16L);
+        four.refuses(() -> narrow4.write(sink, 0x0A090000, 16), sink, "constraint", new Spelled("10.9.0.0/16"),
+                narrow4, CidrConstraintException.Constraint.EXCLUDING);
+        four.refuses(() -> narrow4.write(sink, 0x0A000001, 24), sink, "constraint", new Spelled("10.0.0.1/24"),
+                narrow4, CidrConstraintException.Constraint.ZERO_HOST_BITS);
+        four.refuses(() -> narrow4.write(sink, 0x0A000000, 33), sink, "unwritable", narrow4,
+                CidrSyntaxException.Reason.PREFIX_ABOVE_WIDTH);
+        four.refuses(() -> narrow4.write(sink, 0x0A000000, -1), sink, "unwritable", narrow4,
+                CidrSyntaxException.Reason.PREFIX_LENGTH);
+        four.admits(s -> narrow4.write(s, 0x0A000000, 16), "10.0.0.0/16");
         Recorded six = new Recorded();
         CidrInet6NetworkFormat narrow6 = CidrInet6NetworkFormat.builder().maxPrefix(48)
                 .writeRefusal(six.as(CidrInet6NetworkFormat.WriteRefusal.class)).build();
         CidrInet6Network long6 = CidrInet6NetworkFormat.STANDARD.readCidrInet6Network("2001:db8::/64");
         CidrConstraintException.Constraint max = CidrConstraintException.Constraint.MAX_PREFIX;
-        six.refuses(() -> narrow6.write(sink, long6), sink, "constraint", long6, narrow6, max);
-        six.refuses(() -> narrow6.write(sink, 0x20010DB800000000L, 0L, 64), sink, "constraint", 0x20010DB800000000L,
-                0L, 64L, narrow6, max);
-        six.refuses(() -> narrow6.write(new byte[64], 0, 0x20010DB800000000L, 0L, 64), sink, "constraint",
-                0x20010DB800000000L, 0L, 64L, narrow6, max);
+        Spelled text64 = new Spelled("2001:db8::/64");
+        six.refuses(() -> narrow6.write(sink, long6), sink, "bound", text64, narrow6, max, 64L, 48L);
+        six.refuses(() -> narrow6.write(sink, 0x20010DB800000000L, 0L, 64), sink, "bound", text64, narrow6, max, 64L,
+                48L);
+        six.refuses(() -> narrow6.write(new byte[64], 0, 0x20010DB800000000L, 0L, 64), sink, "bound", text64,
+                narrow6, max, 64L, 48L);
         String text6 = "2001:db8::/64";
-        six.refuses(() -> narrow6.write(sink, text6), sink, "constraint", text6, narrow6, max);
+        six.refuses(() -> narrow6.write(sink, text6), sink, "bound", text6, narrow6, max, 64L, 48L);
+        six.refuses(() -> narrow6.write(sink, 0L, 0L, 129), sink, "unwritable", narrow6,
+                CidrSyntaxException.Reason.PREFIX_ABOVE_WIDTH);
     }
 
     @Test
-    void aHostNameIsHandedAsItsValueOrItsText() {
+    void aHostNameIsHandedAsTheTextItHolds() throws Throwable {
         Recorded refusal = new Recorded();
         HostNameFormat ascii = HostNameFormat.builder().allowIdn(false)
                 .writeRefusal(refusal.as(HostNameFormat.WriteRefusal.class)).build();
-        HostName idn = HostNameFormat.STANDARD.readHostName("b\u00FCcher.example");
+        HostName idn = HostNameFormat.STANDARD.readHostName("B\u00FCcher.example");
         HostNameConstraintException.Constraint allowIdn = HostNameConstraintException.Constraint.ALLOW_IDN;
         StringBuilder sink = sink();
-        refusal.refuses(() -> ascii.write(sink, idn), sink, "constraint", idn, ascii, allowIdn);
+        assertEquals(idn.unicode(), appended(s -> HostNameFormat.STANDARD.write(s, idn)));
+        refusal.refuses(() -> ascii.write(sink, idn), sink, "constraint", idn.unicode(), ascii, allowIdn);
         String text = "b\u00FCcher.example";
         refusal.refuses(() -> ascii.write(sink, text), sink, "constraint", text, ascii, allowIdn);
         String broken = "a..b";
         refusal.refuses(() -> ascii.write(sink, broken), sink, "syntax", broken, ascii,
                 HostSyntaxException.Reason.EMPTY_LABEL, 2);
+        refusal.admits(s -> ascii.write(s, "example.com"), "example.com");
     }
 
     @Test
-    void aHostAndPortIsHandedAsItsValueItsPartsOrItsText() {
+    void aHostAndPortIsHandedAsTheTextItsWriteAppends() throws Throwable {
         Recorded refusal = new Recorded();
-        HostPortFormat format = HostPortFormat.builder().maxPort(9000)
+        HostPortFormat format = HostPortFormat.builder().maxPort(9000).allowIdn(false)
                 .writeRefusal(refusal.as(HostPortFormat.WriteRefusal.class)).build();
         HostPort high = HostPortFormat.STANDARD.readHostPort("example.com:9001");
         HostPortConstraintException.Constraint max = HostPortConstraintException.Constraint.MAX_PORT;
         StringBuilder sink = sink();
-        refusal.refuses(() -> format.write(sink, high), sink, "constraint", high, format, max);
-        refusal.refuses(() -> format.write(sink, 0x0A000001, 9001), sink, "constraint", 0x0A000001L, 9001L, format,
-                max);
-        refusal.refuses(() -> format.write(sink, 1L, 2L, 9001), sink, "constraint", 1L, 2L, 9001L, format, max);
+        refusal.refuses(() -> format.write(sink, high), sink, "bound", new Spelled("example.com:9001"), format, max,
+                9001, 9000);
+        refusal.refuses(() -> format.write(sink, 0x0A000001, 9001), sink, "bound", new Spelled("10.0.0.1:9001"),
+                format, max, 9001, 9000);
+        Spelled parts6 = new Spelled(appended(s -> HostPortFormat.STANDARD.write(s, 1L, 2L, 9001)));
+        assertEquals("[::1:0:0:0:2]:9001", parts6.text());
+        refusal.refuses(() -> format.write(sink, 1L, 2L, 9001), sink, "bound", parts6, format, max, 9001, 9000);
         String text = "example.com:9001";
-        refusal.refuses(() -> format.write(sink, text), sink, "constraint", text, format, max);
+        refusal.refuses(() -> format.write(sink, text), sink, "bound", text, format, max, 9001, 9000);
+        HostPort idn = HostPortFormat.STANDARD.readHostPort("b\u00FCcher.example:80");
+        refusal.refuses(() -> format.write(sink, idn), sink, "constraint", new Spelled("b\u00FCcher.example:80"),
+                format, HostPortConstraintException.Constraint.ALLOW_IDN);
+        refusal.refuses(() -> format.write(sink, 0x0A000001, 65536), sink, "unwritable", format,
+                HostPortSyntaxException.Reason.PORT_RANGE);
+        refusal.refuses(() -> format.write(sink, 1L, 2L, -2), sink, "unwritable", format,
+                HostPortSyntaxException.Reason.PORT_RANGE);
+        Inet6Address scoped = Inet6Address.getByAddress(null, InetAddress.getByName("fe80::1").getAddress(), 3);
+        refusal.refuses(() -> format.write(sink, HostPort.of(new Host.Address(scoped), 80)), sink, "unwritable",
+                format, HostPortSyntaxException.Reason.HOST);
+        refusal.admits(s -> format.write(s, 0x0A000001, 80), "10.0.0.1:80");
     }
 
     @Test
-    void aTextBackedValueIsHandedAsTheTextItHolds() {
+    void aTextBackedValueIsHandedAsTheTextItHolds() throws Throwable {
         StringBuilder sink = sink();
         Recorded mailboxes = new Recorded();
         MailboxFormat short10 = MailboxFormat.builder().allowDotAtomDomain(true).maxLength(10)
                 .writeRefusal(mailboxes.as(MailboxFormat.WriteRefusal.class)).build();
         Mailbox mailbox = MailboxFormat.STANDARD.readMailbox("user@example.com");
-        mailboxes.refuses(() -> short10.write(sink, mailbox), sink, "length", mailbox.toString(), short10,
-                MailboxConstraintException.Constraint.MAX_LENGTH, 10L);
+        mailboxes.refuses(() -> short10.write(sink, mailbox), sink, "length", short10,
+                MailboxConstraintException.Constraint.MAX_LENGTH, 16L, 10L);
+        String mailboxText = "user@example.com";
+        mailboxes.refuses(() -> short10.write(sink, mailboxText), sink, "length", short10,
+                MailboxConstraintException.Constraint.MAX_LENGTH, 16L, 10L);
+        MailboxFormat ascii = MailboxFormat.builder().writeRefusal(mailboxes.as(MailboxFormat.WriteRefusal.class))
+                .build();
+        Mailbox wide = MailboxFormat.builder().allowInternationalized(true).build().readMailbox("\u00E9@b.example");
+        mailboxes.refuses(() -> ascii.write(sink, wide), sink, "syntax", wide.toString(), ascii,
+                MailboxSyntaxException.Reason.CHARACTER, 0);
         Recorded references = new Recorded();
         IriFormat absolute = IriFormat.builder().allowRelative(false)
                 .writeRefusal(references.as(IriFormat.WriteRefusal.class)).build();
@@ -180,18 +258,22 @@ class WriteRefusalHandedTest {
                 absolute, IriConstraintException.Constraint.ALLOW_RELATIVE, -1);
         IriFormat shortest = IriFormat.builder().maxLength(2)
                 .writeRefusal(references.as(IriFormat.WriteRefusal.class)).build();
-        references.refuses(() -> shortest.write(sink, relative), sink, "length", relative.text(),
-                shortest, IriConstraintException.Constraint.MAX_LENGTH, 2L);
+        references.refuses(() -> shortest.write(sink, relative), sink, "length", shortest,
+                IriConstraintException.Constraint.MAX_LENGTH, 3L, 2L);
         Recorded templates = new Recorded();
         UriTemplateFormat levelOne = UriTemplateFormat.builder().maxLevel(1)
                 .writeRefusal(templates.as(UriTemplateFormat.WriteRefusal.class)).build();
         UriTemplate reserved = UriTemplateFormat.STANDARD.readUriTemplate("{+x}");
-        templates.refuses(() -> levelOne.write(sink, reserved), sink, "constraint", reserved.text(),
-                levelOne, UriTemplateConstraintException.Constraint.MAX_LEVEL, 2L);
+        templates.refuses(() -> levelOne.write(sink, reserved), sink, "bound", reserved.text(), levelOne,
+                UriTemplateConstraintException.Constraint.MAX_LEVEL, 2L, 1L);
+        String reservedText = "{+x}";
+        templates.refuses(() -> levelOne.write(sink, reservedText), sink, "bound", reservedText, levelOne,
+                UriTemplateConstraintException.Constraint.MAX_LEVEL, 2L, 1L);
+        templates.admits(s -> levelOne.write(s, "{x}"), "{x}");
     }
 
     @Test
-    void aFormatThatRefusesOnlyTextIsHandedTheText() {
+    void aFormatThatRefusesOnlyTextIsHandedTheTextOrNothingOfTheValue() throws Throwable {
         StringBuilder sink = sink();
         Recorded macs = new Recorded();
         MacAddressFormat mac = MacAddressFormat.builder().writeRefusal(macs.as(MacAddressFormat.WriteRefusal.class))
@@ -199,10 +281,22 @@ class WriteRefusalHandedTest {
         String broken = "00-00-5E-00-53-0G";
         macs.refuses(() -> mac.write(sink, broken), sink, "syntax", broken, mac,
                 MacAddressSyntaxException.Reason.DIGIT, 16);
+        macs.refuses(() -> mac.write(sink, new byte[7]), sink, "unwritable", mac,
+                MacAddressSyntaxException.Reason.LENGTH);
+        macs.refuses(() -> mac.write(sink, 1L << 48), sink, "unwritable", mac, MacAddressSyntaxException.Reason.LENGTH);
+        macs.refuses(() -> mac.write(new byte[32], 0, -1L), sink, "unwritable", mac,
+                MacAddressSyntaxException.Reason.LENGTH);
+        macs.admits(s -> mac.write(s, new byte[6]), "00-00-00-00-00-00");
         Recorded hosts = new Recorded();
         HostFormat host = HostFormat.builder().writeRefusal(hosts.as(HostFormat.WriteRefusal.class)).build();
         String name = "a..b";
         hosts.refuses(() -> host.write(sink, name), sink, "syntax", name, host,
                 HostSyntaxException.Reason.EMPTY_LABEL, 2);
+        Inet6Address scoped = Inet6Address.getByAddress(null, InetAddress.getByName("fe80::1").getAddress(), 3);
+        hosts.refuses(() -> host.write(sink, new Host.Address(scoped)), sink, "unwritable", host,
+                HostSyntaxException.Reason.ZONE_IDENTIFIER);
+        hosts.refuses(() -> host.write(sink, (Host) new Host.Address(scoped)), sink, "unwritable", host,
+                HostSyntaxException.Reason.ZONE_IDENTIFIER);
+        hosts.admits(s -> host.write(s, 1L, 2L), "::1:0:0:0:2");
     }
 }

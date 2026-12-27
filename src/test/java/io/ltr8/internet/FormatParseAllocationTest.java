@@ -30,7 +30,7 @@ class FormatParseAllocationTest {
     private static final String MAC_REFUSED = "00-00-5E-00-53-0G";
     private static final MacAddressFormat MAC_HELD = MacAddressFormat.builder()
             .readRefusal((text, from, to, format, reason, index) -> HELD)
-            .writeRefusal((text, format, reason, index) -> HELD).build();
+            .writeRefusal(HeldWriteRefusals.mac(HELD)).build();
     private static final MacAddressValue<Object> MAC_NOTHING = address -> Boolean.TRUE;
 
     private static final String V4 = "192.0.2.1";
@@ -50,7 +50,7 @@ class FormatParseAllocationTest {
 
                 @Override
                 public RuntimeException constraint(CharSequence text, int from, int to, Inet4AddressFormat format,
-                        InternetAddressConstraintException.Constraint constraint, int address) {
+                        InternetAddressConstraintException.Constraint constraint) {
                     return HELD;
                 }
             }).build();
@@ -339,55 +339,77 @@ class FormatParseAllocationTest {
     }
 
     /**
-     * A refused write through a refusal that answers an exception it holds allocates nothing of its own: the value,
-     * its parts or its text are handed to the refusal as they are, a number widened and nothing boxed. A write of a JDK
-     * address copies its octets, as the write that is not refused does.
+     * A refused write through a refusal that answers an exception it holds: a write of a {@code String} allocates
+     * nothing, since the refusal is handed the caller's own {@code String}. A write of a value the options refuse spells
+     * the text the write would have appended, only once it is refused, and hands that: what it allocates is that
+     * text's builder and its {@code String}, and for a JDK address the octets the JDK copies. A value the form has no
+     * text for is refused with the reason alone, and allocates nothing of the value.
      */
     @Test
-    void aRefusedWriteThroughAHeldRefusal() {
+    void aRefusedWriteThroughAHeldRefusal() throws Exception {
         AllocationProbe.Ledger ledger = new AllocationProbe.Ledger("refused writes");
         Inet4AddressFormat v4 = Inet4AddressFormat.builder().within(List.of(CidrInet4Network.parse("192.0.2.0/24")))
                 .writeRefusal(HeldWriteRefusals.inet4(HELD)).build();
         Inet4Address outside4 = Inet4AddressFormat.STANDARD.readInet4Address(V4_OUTSIDE);
-        ledger.atMost("IPv4 address: its octets, which the JDK copies", refused(() -> v4.write(ROOM, outside4)), 24);
-        ledger.none("IPv4 bits", refused(() -> v4.write(ROOM, 0xC6336401)));
-        ledger.none("IPv4 bits to octets", refused(() -> v4.write(DESTINATION, 0, 0xC6336401)));
+        ledger.atMost("IPv4 address: its octets, which the JDK copies, and its text", refused(() -> v4.write(ROOM,
+                outside4)), 136);
+        ledger.atMost("IPv4 bits: their text", refused(() -> v4.write(ROOM, 0xC6336401)), 112);
+        ledger.atMost("IPv4 bits to octets: their text", refused(() -> v4.write(DESTINATION, 0, 0xC6336401)), 112);
         ledger.none("IPv4 String", refused(() -> v4.write(ROOM, V4_OUTSIDE)));
         ledger.none("IPv4 String of a syntax refused", refused(() -> v4.write(ROOM, "192.0.2.01")));
         Inet6AddressFormat v6 = Inet6AddressFormat.builder().within(List.of(CidrInet6Network.parse("2001:db8::/32")))
                 .writeRefusal(HeldWriteRefusals.inet6(HELD)).build();
         Inet6Address outside6 = Inet6AddressFormat.STANDARD.readInet6Address(V6_OUTSIDE);
-        ledger.atMost("IPv6 address: its octets, which the JDK copies", refused(() -> v6.write(ROOM, outside6)), 32);
-        ledger.none("IPv6 halves", refused(() -> v6.write(ROOM, 0x20010DB900000000L, 1L)));
+        ledger.atMost("IPv6 address: its octets, which the JDK copies, and its text", refused(() -> v6.write(ROOM,
+                outside6)), 168);
+        ledger.atMost("IPv6 halves: their text", refused(() -> v6.write(ROOM, 0x20010DB900000000L, 1L)), 136);
         ledger.none("IPv6 String", refused(() -> v6.write(ROOM, V6_OUTSIDE)));
+        Inet6Address scoped = Inet6Address.getByAddress(null, Inet6AddressFormat.STANDARD.readInet6Address("fe80::1")
+                .getAddress(), 3);
+        Inet6AddressFormat v6Held = Inet6AddressFormat.builder().writeRefusal(HeldWriteRefusals.inet6(HELD)).build();
+        ledger.none("IPv6 address with a scope: unwritable", refused(() -> v6Held.write(ROOM, scoped)));
         CidrInet4NetworkFormat cidr4 = CidrInet4NetworkFormat.builder().minPrefix(16)
                 .writeRefusal(HeldWriteRefusals.cidr4(HELD)).build();
         CidrInet4Network wide4 = CidrInet4Network.parse(CIDR4);
-        ledger.atMost("IPv4 network: its prefix's octets, which it copies", refused(() -> cidr4.write(ROOM, wide4)),
-                24);
-        ledger.none("IPv4 network's parts", refused(() -> cidr4.write(ROOM, 0x0A000000, 8)));
+        ledger.atMost("IPv4 network: its prefix's octets, which it copies, and its text", refused(() -> cidr4.write(
+                ROOM, wide4)), 144);
+        ledger.atMost("IPv4 network's parts: their text", refused(() -> cidr4.write(ROOM, 0x0A000000, 8)), 120);
         ledger.none("IPv4 network's String", refused(() -> cidr4.write(ROOM, CIDR4)));
+        ledger.none("IPv4 network's prefix length past the width: unwritable", refused(() -> cidr4.write(ROOM,
+                0x0A000000, 33)));
         CidrInet6NetworkFormat cidr6 = CidrInet6NetworkFormat.builder().maxPrefix(16)
                 .writeRefusal(HeldWriteRefusals.cidr6(HELD)).build();
         CidrInet6Network long6 = CidrInet6Network.parse(CIDR6);
-        ledger.atMost("IPv6 network: its prefix's octets, which it copies", refused(() -> cidr6.write(ROOM, long6)),
-                32);
-        ledger.none("IPv6 network's parts", refused(() -> cidr6.write(ROOM, 0x20010DB800000000L, 0L, 32)));
+        ledger.atMost("IPv6 network: its prefix's octets, which it copies, and its text", refused(() -> cidr6.write(
+                ROOM, long6)), 176);
+        ledger.atMost("IPv6 network's parts: their text", refused(() -> cidr6.write(ROOM, 0x20010DB800000000L, 0L,
+                32)), 144);
         ledger.none("IPv6 network's String", refused(() -> cidr6.write(ROOM, CIDR6)));
+        ledger.none("IPv6 network's negative prefix length: unwritable", refused(() -> cidr6.write(ROOM, 0L, 0L,
+                -1)));
         HostNameFormat ascii = HostNameFormat.builder().allowIdn(false).writeRefusal(HeldWriteRefusals.hostName(HELD))
                 .build();
         HostName idn = HostNameFormat.STANDARD.readHostName("b\u00FCcher.example");
-        ledger.none("host name", refused(() -> ascii.write(ROOM, idn)));
+        ledger.none("host name: its text, which it holds", refused(() -> ascii.write(ROOM, idn)));
         ledger.none("host name's String of a syntax refused", refused(() -> ascii.write(ROOM, "a..b")));
+        HostFormat host = HostFormat.builder().writeRefusal(HeldWriteRefusals.host(HELD)).build();
+        Host.Address scopedHost = new Host.Address(scoped);
+        ledger.none("host of an IPv6 address with a scope: unwritable", refused(() -> host.write(ROOM,
+                scopedHost)));
+        ledger.none("host's String of a syntax refused", refused(() -> host.write(ROOM, "a..b")));
         HostPortFormat low = HostPortFormat.builder().maxPort(80).writeRefusal(HeldWriteRefusals.hostPort(HELD))
                 .build();
-        ledger.none("host and port", refused(() -> low.write(ROOM, NAME_PORT)));
-        ledger.none("host and port's parts", refused(() -> low.write(ROOM, 0x0A000001, 8080)));
-        ledger.none("host and port's IPv6 parts", refused(() -> low.write(ROOM, 1L, 2L, 8080)));
+        ledger.atMost("host and port: its text", refused(() -> low.write(ROOM, NAME_PORT)), 64);
+        ledger.atMost("host and port's parts: their text", refused(() -> low.write(ROOM, 0x0A000001, 8080)), 120);
+        ledger.atMost("host and port's IPv6 parts: their text", refused(() -> low.write(ROOM, 1L, 2L, 8080)),
+                152);
         ledger.none("host and port's String", refused(() -> low.write(ROOM, HOST_PORT)));
+        ledger.none("host and port's port past 65535: unwritable", refused(() -> low.write(ROOM, 0x0A000001,
+                65536)));
         MailboxFormat short9 = MailboxFormat.builder().allowDotAtomDomain(true).maxLength(9)
                 .writeRefusal(HeldWriteRefusals.mailbox(HELD)).build();
         ledger.none("mailbox", refused(() -> short9.write(ROOM, A_MAILBOX)));
+        ledger.none("mailbox's String", refused(() -> short9.write(ROOM, MAILBOX)));
         IriFormat absolute = IriFormat.builder().schemes(List.of("ftp")).writeRefusal(HeldWriteRefusals.iri(HELD))
                 .build();
         ledger.none("reference", refused(() -> absolute.write(ROOM, A_REFERENCE)));
@@ -395,6 +417,9 @@ class FormatParseAllocationTest {
                 .writeRefusal(HeldWriteRefusals.template(HELD)).build();
         ledger.none("template", refused(() -> levelOne.write(ROOM, A_TEMPLATE)));
         ledger.none("MAC address's String", refused(() -> MAC_HELD.write(ROOM, MAC_REFUSED)));
+        byte[] seven = new byte[7];
+        ledger.none("MAC address of 7 octets: unwritable", refused(() -> MAC_HELD.write(ROOM, seven)));
+        ledger.none("MAC address's number past 48 bits: unwritable", refused(() -> MAC_HELD.write(ROOM, 1L << 48)));
     }
 
     /**
@@ -437,7 +462,15 @@ class FormatParseAllocationTest {
         ledger.none("mailbox", () -> sink = MAILBOX_FORMAT.isWritable(A_MAILBOX));
         ledger.none("reference", () -> sink = REFERENCE_FORMAT.isWritable(A_REFERENCE));
         ledger.none("template", () -> sink = TEMPLATE_FORMAT.isWritable(A_TEMPLATE));
-        ledger.none("null", () -> sink = TEMPLATE_FORMAT.isWritable(null));
+        ledger.none("null", () -> sink = TEMPLATE_FORMAT.isWritable((UriTemplate) null));
+        ledger.none("IPv4 String", () -> sink = V4_FORMAT.isWritable(V4));
+        ledger.none("IPv4 String refused", () -> sink = V4_FORMAT.isWritable(V4_OUTSIDE));
+        ledger.none("host and port's String", () -> sink = HOST_PORT_FORMAT.isWritable(HOST_PORT));
+        ledger.none("mailbox's String", () -> sink = MAILBOX_FORMAT.isWritable(MAILBOX));
+        ledger.none("reference's String", () -> sink = REFERENCE_FORMAT.isWritable(REFERENCE));
+        ledger.none("template's String", () -> sink = TEMPLATE_FORMAT.isWritable(TEMPLATE));
+        ledger.none("MAC address's String", () -> sink = MacAddressFormat.STANDARD.isWritable(MAC));
+        ledger.none("null String", () -> sink = TEMPLATE_FORMAT.isWritable((CharSequence) null));
     }
 
     private static InetAddress inet(byte[] octets) {

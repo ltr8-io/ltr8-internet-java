@@ -16,7 +16,8 @@ public final class InternetAddressSyntaxException extends InternetAddressParserE
 
         /**
          * A character the grammar does not allow where it stands: one outside the family's digits and separators, a
-         * separator where a digit is required, or any character after a complete address.
+         * separator where a digit is required, or any character after a complete address, as the {@code %} of a zone
+         * identifier is. A write refuses an IPv6 address with a scope for it too, with the index -1.
          */
         UNEXPECTED_CHARACTER,
 
@@ -59,6 +60,22 @@ public final class InternetAddressSyntaxException extends InternetAddressParserE
         this.index = index;
     }
 
+    /** For a write's {@code unwritable}: no text was written, so the index is -1. */
+    private InternetAddressSyntaxException(AddressFamily family, Reason reason, String detail) {
+        super("not an " + family.label + " address: " + detail);
+        this.reason = reason;
+        this.index = -1;
+    }
+
+    /**
+     * What a write throws by default for an address with a scope, which RFC 4291's text has no place for:
+     * {@code reason} and the index -1, since no text was written.
+     */
+    static InternetAddressSyntaxException unwritable(AddressFamily family, Reason reason) {
+        return new InternetAddressSyntaxException(family, reason, "the address written has a scope, which its text "
+                + "has no place for");
+    }
+
     /** Why the text was refused. */
     public Reason reason() {
         return reason;
@@ -73,6 +90,9 @@ public final class InternetAddressSyntaxException extends InternetAddressParserE
      * index is into the caller's own buffer and the text's end is the range's. Every character of the text before
      * the index is ASCII, so its offset into the text is the same counted in UTF-16 units, code points or UTF-8
      * octets.
+     *
+     * <p>It is -1 where a write refused a value that its form has no text for, through the write refusal's
+     * {@code unwritable}: no text was written, so there is nothing to index.
      */
     public int index() {
         return index;

@@ -368,7 +368,14 @@ class CallerFunctionsTest {
 
             @Override
             public RuntimeException constraint(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
-                    CidrConstraintException.Constraint constraint, int address, int prefixLength) {
+                    CidrConstraintException.Constraint constraint) {
+                why.add(constraint);
+                return new Answered(Boolean.FALSE);
+            }
+
+            @Override
+            public RuntimeException bound(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+                    CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
                 why.add(constraint);
                 return new Answered(Boolean.FALSE);
             }
@@ -475,8 +482,8 @@ class CallerFunctionsTest {
 
             @Override
             public RuntimeException length(CharSequence text, int from, int to, IriFormat format,
-                    IriConstraintException.Constraint constraint, long bound) {
-                return new Answered("length " + constraint + " " + bound);
+                    IriConstraintException.Constraint constraint, long count, long bound) {
+                return new Answered("length " + constraint + " " + count + " of " + bound);
             }
 
             @Override
@@ -489,7 +496,7 @@ class CallerFunctionsTest {
         assertEquals("syntax PORT", answer(() -> web.readIri("http://a:b/")));
         assertEquals("constraint SCHEMES 4", answer(() -> web.readIri("http://example.com/")));
         assertEquals("constraint ALLOW_FRAGMENT 5", answer(() -> web.readIri("https://example.com/#f")));
-        assertEquals("length MAX_LENGTH 8192", answer(() -> uri().readRefusal(reference).build()
+        assertEquals("length MAX_LENGTH 8193 of 8192", answer(() -> uri().readRefusal(reference).build()
                 .readIri("a".repeat(8_193))));
 
         MailboxFormat dotAtom = MailboxFormat.builder().allowDotAtomDomain(true).minLength(4)
@@ -502,12 +509,12 @@ class CallerFunctionsTest {
 
                     @Override
                     public RuntimeException length(CharSequence text, int from, int to, MailboxFormat format,
-                            MailboxConstraintException.Constraint constraint, long bound) {
-                        return new Answered("length " + constraint + " " + bound);
+                            MailboxConstraintException.Constraint constraint, long count, long bound) {
+                        return new Answered("length " + constraint + " " + count + " of " + bound);
                     }
                 }).build();
         assertEquals("syntax MISSING_AT", answer(() -> dotAtom.readMailbox("abcde")));
-        assertEquals("length MIN_LENGTH 4", answer(() -> dotAtom.readMailbox("a@b")));
+        assertEquals("length MIN_LENGTH 3 of 4", answer(() -> dotAtom.readMailbox("a@b")));
 
         List<String> answered = new ArrayList<>();
         HostPortFormat listener = listener().readRefusal(new HostPortFormat.ReadRefusal() {
@@ -524,10 +531,17 @@ class CallerFunctionsTest {
                 answered.add("constraint " + constraint);
                 return new Answered(false);
             }
+
+            @Override
+            public RuntimeException bound(CharSequence text, int from, int to, HostPortFormat format,
+                    HostPortConstraintException.Constraint constraint, int port, int bound) {
+                answered.add("bound " + constraint + " " + port + " of " + bound);
+                return new Answered(false);
+            }
         }).build();
         answer(() -> listener.readHostPort("a.example:8a"));
         answer(() -> listener.readHostPort("a.example:80"));
-        assertEquals(List.of("syntax PORT", "constraint MIN_PORT"), answered);
+        assertEquals(List.of("syntax PORT", "bound MIN_PORT 80 of 1024"), answered);
 
         Inet4AddressFormat within = v4().readRefusal(new Inet4AddressFormat.ReadRefusal() {
             @Override
@@ -538,12 +552,12 @@ class CallerFunctionsTest {
 
             @Override
             public RuntimeException constraint(CharSequence text, int from, int to, Inet4AddressFormat format,
-                    InternetAddressConstraintException.Constraint constraint, int address) {
-                return new Answered("constraint " + constraint + " " + Integer.toHexString(address));
+                    InternetAddressConstraintException.Constraint constraint) {
+                return new Answered("constraint " + constraint);
             }
         }).build();
         assertEquals("syntax LEADING_ZERO", answer(() -> within.readInet4Address("01.2.3.4")));
-        assertEquals("constraint WITHIN c6336401", answer(() -> within.readInet4Address("198.51.100.1")));
+        assertEquals("constraint WITHIN", answer(() -> within.readInet4Address("198.51.100.1")));
         Inet6AddressFormat v6 = v6().readRefusal(new Inet6AddressFormat.ReadRefusal() {
             @Override
             public RuntimeException syntax(CharSequence text, int from, int to, Inet6AddressFormat format,
@@ -553,7 +567,7 @@ class CallerFunctionsTest {
 
             @Override
             public RuntimeException constraint(CharSequence text, int from, int to, Inet6AddressFormat format,
-                    InternetAddressConstraintException.Constraint constraint, long high, long low) {
+                    InternetAddressConstraintException.Constraint constraint) {
                 return new Answered("constraint " + constraint);
             }
         }).build();
@@ -568,8 +582,14 @@ class CallerFunctionsTest {
 
             @Override
             public RuntimeException constraint(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
-                    CidrConstraintException.Constraint constraint, int address, int prefixLength) {
-                return new Answered("constraint " + constraint + " " + prefixLength);
+                    CidrConstraintException.Constraint constraint) {
+                return new Answered("constraint " + constraint);
+            }
+
+            @Override
+            public RuntimeException bound(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+                    CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
+                return new Answered("bound " + constraint + " " + prefixLength + " of " + bound);
             }
         }).build();
         assertEquals("syntax SLASH", answer(() -> net4.readCidrInet4Network("192.0.2.0")));
@@ -582,12 +602,18 @@ class CallerFunctionsTest {
 
             @Override
             public RuntimeException constraint(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
-                    CidrConstraintException.Constraint constraint, long high, long low, int prefixLength) {
-                return new Answered("constraint " + constraint + " " + prefixLength);
+                    CidrConstraintException.Constraint constraint) {
+                return new Answered("constraint " + constraint);
+            }
+
+            @Override
+            public RuntimeException bound(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
+                    CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
+                return new Answered("bound " + constraint + " " + prefixLength + " of " + bound);
             }
         }).build();
         assertEquals("syntax PREFIX_ABOVE_WIDTH", answer(() -> wide.readCidrInet6Network("2001:db8::/129")));
-        assertEquals("constraint MIN_PREFIX 8", answer(() -> wide.readCidrInet6Network("2000::/8")));
+        assertEquals("bound MIN_PREFIX 8 of 16", answer(() -> wide.readCidrInet6Network("2000::/8")));
 
         UriTemplateFormat template = levelTwo().readRefusal(new UriTemplateFormat.ReadRefusal() {
             @Override
@@ -598,19 +624,19 @@ class CallerFunctionsTest {
 
             @Override
             public RuntimeException length(CharSequence text, int from, int to, UriTemplateFormat format,
-                    UriTemplateConstraintException.Constraint constraint, long bound) {
-                return new Answered("length " + constraint + " " + bound);
+                    UriTemplateConstraintException.Constraint constraint, long count, long bound) {
+                return new Answered("length " + constraint + " " + count + " of " + bound);
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, UriTemplateFormat format,
-                    UriTemplateConstraintException.Constraint constraint, long level) {
-                return new Answered("constraint " + constraint + " " + level);
+            public RuntimeException bound(CharSequence text, int from, int to, UriTemplateFormat format,
+                    UriTemplateConstraintException.Constraint constraint, long level, long bound) {
+                return new Answered("bound " + constraint + " " + level + " of " + bound);
             }
         }).build();
         assertEquals("syntax UNCLOSED_EXPRESSION 0", answer(() -> template.readUriTemplate("{a")));
-        assertEquals("length MAX_LENGTH 64", answer(() -> template.readUriTemplate("x".repeat(65))));
-        assertEquals("constraint MAX_LEVEL 3", answer(() -> template.readUriTemplate("{/a}")));
+        assertEquals("length MAX_LENGTH 65 of 64", answer(() -> template.readUriTemplate("x".repeat(65))));
+        assertEquals("bound MAX_LEVEL 3 of 2", answer(() -> template.readUriTemplate("{/a}")));
     }
 
     /**

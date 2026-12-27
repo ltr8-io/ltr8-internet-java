@@ -249,16 +249,25 @@ public final class MacAddressFormat {
     }
 
     /**
+     * Whether {@link #write(StringBuilder, String)} would write {@code text}: as {@link #isValid(CharSequence)}
+     * answers, but false for null. It never throws, and calls neither refusal.
+     */
+    public boolean isWritable(CharSequence text) {
+        return text != null && isValid(text);
+    }
+
+    /**
      * Appends the address whose octets are {@code octets}, the first the first pair of digits.
      *
-     * @throws IllegalArgumentException if {@code octets} is not of the format's width, which no read answers
+     * @throws RuntimeException what {@link WriteRefusal#unwritable} answers, by default a
+     *         {@link MacAddressSyntaxException} for {@link Reason#LENGTH} and no index, where {@code octets} is not of
+     *         the format's width, which the format has no text for
      * @throws NullPointerException if an argument is null
      */
     public void write(StringBuilder sink, byte[] octets) {
         Formats.sink(sink);
         if (Objects.requireNonNull(octets, "octets").length != width.octets) {
-            throw new IllegalArgumentException("an EUI-" + width.bits() + " address has " + width.octets
-                    + " octets, not " + octets.length);
+            throw writeRefusal.unwritable(this, Reason.LENGTH);
         }
         long address = 0;
         for (byte octet : octets) {
@@ -271,7 +280,8 @@ public final class MacAddressFormat {
      * Appends the address whose number is {@code address}, as {@link MacAddressValue#of} is handed it, which
      * {@link #readLong} reads back to the same number.
      *
-     * @throws IllegalArgumentException if {@code address} has a bit set above the format's width, which no read answers
+     * @throws RuntimeException what {@link WriteRefusal#unwritable} answers, where {@code address} has a bit set
+     *         above the format's width, which the format has no text for
      * @throws NullPointerException if {@code sink} is null
      */
     public void write(StringBuilder sink, long address) {
@@ -302,12 +312,14 @@ public final class MacAddressFormat {
      * ASCII octets, as {@link #write(StringBuilder, long)} appends it.
      *
      * @return the index after the last octet written
-     * @throws IllegalArgumentException if {@code address} has a bit set above the format's width
+     * @throws RuntimeException what {@link WriteRefusal#unwritable} answers, where {@code address} has a bit set
+     *         above the format's width
      * @throws IndexOutOfBoundsException if {@code destination} has too little room from {@code offset}, before anything
      *         is written
      * @throws NullPointerException if {@code destination} is null
      */
     public int write(byte[] destination, int offset, long address) {
+        Objects.requireNonNull(destination, "destination");
         checkWidth(address);
         return MacAddress.write(address, width == Width.EUI_48 ? MacAddress.EUI48_OCTETS : MacAddress.EUI64_OCTETS,
                 destination, offset);
@@ -315,7 +327,7 @@ public final class MacAddressFormat {
 
     private void checkWidth(long address) {
         if (width == Width.EUI_48 && address >>> 48 != 0) {
-            throw new IllegalArgumentException("an EUI-48 address has no bit above its 48th");
+            throw writeRefusal.unwritable(this, Reason.LENGTH);
         }
     }
 
@@ -371,7 +383,10 @@ public final class MacAddressFormat {
      * and throws what it answers, so that the caller owns the refusal's type and its wording. It is given what the read
      * was, the sequence and the range, the format that refused, whose {@link #width()} the text is not of, and why it
      * refused, and answers the exception to throw, which must not be null. It is called only where a read refuses, and
-     * never by a {@code tryRead} or {@link #isValid}. The sequence must not be retained past the call.
+     * never by a {@code tryRead} or {@link #isValid}. The sequence must not be retained past the call. A read hands it
+     * the very sequence the read was given, the same reference, with the range, so that a caller may know its call by
+     * it. A read of a {@code byte[]} hands a {@link CharSequence} view of the octets, one character for each octet,
+     * made only for the refusal: one small object over the array, which copies none of it.
      */
     @FunctionalInterface
     public interface ReadRefusal {
@@ -391,25 +406,38 @@ public final class MacAddressFormat {
     }
 
     /**
-     * What a write of a {@code String} by a {@link MacAddressFormat} throws in place of a text its read refuses: the
-     * format is built with one. It is handed the text, the format that refused and why, and answers the exception to
-     * throw, which must not be null. It is called only where a write refuses; the sink is then as it was.
+     * What a write of a {@link MacAddressFormat} throws in place of a value it refuses: the format is built with one.
+     * Each method is handed the format that refused and why, and {@link #syntax} the text, and answers the exception
+     * to throw, which must not be null. It is called only where a write refuses; the sink is then as it was. No method
+     * has a default, so that a refusal answers each kind itself.
+     *
+     * <p>A write of a {@code String} is refused by {@link #syntax}, handed the caller's own {@code String}. A write of
+     * octets or of a number is refused only for an address of another width than the format's, which the format has
+     * no text for: by {@link #unwritable}, handed nothing of the value.
      */
-    @FunctionalInterface
     public interface WriteRefusal {
 
         /**
-         * The exception for {@code text}, which the read of {@code format}, of its width, refuses for {@code reason} at
-         * {@code index}, an index into {@code text}.
+         * The exception for {@code text}, a {@code String} written, which the read of {@code format}, of its width,
+         * refuses for {@code reason} at {@code index}, an index into {@code text}.
          */
         RuntimeException syntax(CharSequence text, MacAddressFormat format, Reason reason, int index);
 
-        /** The refusal a format writes with where it is given none: a {@link MacAddressSyntaxException}. */
+        /**
+         * The exception for octets or a number written that are no address of the width of {@code format}, which it
+         * has no text for: {@code reason} is {@link Reason#LENGTH}. Nothing of the value is handed, since the format
+         * cannot spell it.
+         */
+        RuntimeException unwritable(MacAddressFormat format, Reason reason);
+
+        /**
+         * The refusal a format writes with where it is given none: a {@link MacAddressSyntaxException}, of index -1
+         * from {@link #unwritable}.
+         */
         static WriteRefusal throwing() {
             return ThrowingFormatRefusals.MAC_WRITE;
         }
     }
-
     /** The width of a {@link MacAddressFormat} and its refusals, each the library's until given. */
     public static final class Builder {
 

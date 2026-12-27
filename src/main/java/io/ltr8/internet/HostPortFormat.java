@@ -71,8 +71,13 @@ public final class HostPortFormat {
             }
 
             @Override
-            public Object constraint(CharSequence text, int from, int to, Constraint constraint) {
-                throw read.constraint(text, from, to, HostPortFormat.this, constraint);
+            public Object constraint(CharSequence text, int from, int to, Constraint constraint, int port) {
+                HostPortFormat format = HostPortFormat.this;
+                throw switch (constraint) {
+                    case MIN_PORT -> read.bound(text, from, to, format, constraint, port, minPort);
+                    case MAX_PORT -> read.bound(text, from, to, format, constraint, port, maxPort);
+                    default -> read.constraint(text, from, to, format, constraint);
+                };
             }
         };
         WriteRefusal write = writeRefusal;
@@ -83,8 +88,13 @@ public final class HostPortFormat {
             }
 
             @Override
-            public Object constraint(CharSequence text, int from, int to, Constraint constraint) {
-                throw write.constraint(text, HostPortFormat.this, constraint);
+            public Object constraint(CharSequence text, int from, int to, Constraint constraint, int port) {
+                HostPortFormat format = HostPortFormat.this;
+                throw switch (constraint) {
+                    case MIN_PORT -> write.bound(text, format, constraint, port, minPort);
+                    case MAX_PORT -> write.bound(text, format, constraint, port, maxPort);
+                    default -> write.constraint(text, format, constraint);
+                };
             }
         };
     }
@@ -239,7 +249,7 @@ public final class HostPortFormat {
      */
     public boolean isWritable(HostPort hostPort) {
         if (hostPort == null || hostPort.host() instanceof Host.Address(Inet6Address address)
-                && (address.getScopeId() != 0 || address.getScopedInterface() != null)) {
+                && InternetAddress.isScoped(address)) {
             return false;
         }
         return judge(hostPort.host() instanceof HostName name && name.isIdn(), hostPort.port().orElse(-1)) == null;
@@ -264,20 +274,35 @@ public final class HostPortFormat {
     }
 
     /**
+     * Whether {@link #write(StringBuilder, String)} would write {@code text}: as {@link #isValid(CharSequence)}
+     * answers, but false for null. It never throws, and calls neither refusal.
+     */
+    public boolean isWritable(CharSequence text) {
+        return text != null && isValid(text);
+    }
+
+    /**
      * Appends {@code hostPort}'s canonical text, {@link HostPort#text()}, which {@link #readHostPort} reads back to an
      * equal value.
      *
      * @throws RuntimeException what the format's {@link WriteRefusal} answers, by default a
-     *         {@link HostPortConstraintException}, for a value the options refuse
-     * @throws IllegalArgumentException if the host is an IPv6 address with a scope, which the text has no place for
-     *         and no read answers
+     *         {@link HostPortConstraintException}, for a value the options refuse; or what
+     *         {@link WriteRefusal#unwritable} answers, by default a {@link HostPortSyntaxException} for
+     *         {@link Reason#HOST} and no index, where the host is an IPv6 address with a scope, which the text has no
+     *         place for and no read answers
      * @throws NullPointerException if an argument is null
      */
     public void write(StringBuilder sink, HostPort hostPort) {
         Formats.sink(sink);
-        refuse(Objects.requireNonNull(hostPort, "hostPort"));
+        Host host = Objects.requireNonNull(hostPort, "hostPort").host();
+        if (host instanceof Host.Address(Inet6Address address) && InternetAddress.isScoped(address)) {
+            throw writeRefusal.unwritable(this, Reason.HOST);
+        }
         int port = hostPort.port().orElse(-1);
-        switch (hostPort.host()) {
+        if (judge(host instanceof HostName name && name.isIdn(), port) != null) {
+            refused(hostPort.text());
+        }
+        switch (host) {
             case HostName name -> {
                 sink.append(name.unicode());
                 port(sink, port);
@@ -287,13 +312,10 @@ public final class HostPortFormat {
                 port(sink, port);
             }
             case Host.Address(Inet6Address address) -> {
-                if (address.getScopeId() != 0 || address.getScopedInterface() != null) {
-                    throw new IllegalArgumentException("an IPv6 address with a scope has no text in RFC 4291's form");
-                }
                 byte[] octets = address.getAddress();
                 ipv6(sink, Networks.high(octets), Networks.low(octets), port);
             }
-            case Host.Address other -> throw new IllegalStateException("an address of no family: " + other);
+            case Host.Address other -> throw new IllegalStateException("an address of no family");
         }
     }
 
@@ -301,13 +323,21 @@ public final class HostPortFormat {
      * Appends the IPv4 address of the bits {@code address} and {@code port}, as {@link HostPortValue#ipv4} is handed
      * them, -1 being no port.
      *
-     * @throws RuntimeException what the format's {@link WriteRefusal} answers, for a value the options refuse
-     * @throws IllegalArgumentException if {@code port} is outside -1 to 65535, which no read hands a value function
+     * @throws RuntimeException what the format's {@link WriteRefusal} answers, for a value the options refuse; or what
+     *         {@link WriteRefusal#unwritable} answers, by default a {@link HostPortSyntaxException} for
+     *         {@link Reason#PORT_RANGE} and no index, where {@code port} is outside -1 to 65535, which no read hands a
+     *         value function
      * @throws NullPointerException if {@code sink} is null
      */
     public void write(StringBuilder sink, int address, int port) {
         Formats.sink(sink);
-        refuse(address, port);
+        checkPort(port);
+        if (judge(false, port) != null) {
+            StringBuilder spelling = new StringBuilder(21);
+            InternetAddress.writeIpv4(address, (Object) spelling, 0);
+            port(spelling, port);
+            refused(spelling.toString());
+        }
         InternetAddress.writeIpv4(address, (Object) sink, 0);
         port(sink, port);
     }
@@ -316,13 +346,19 @@ public final class HostPortFormat {
      * Appends the IPv6 address of the halves {@code high} and {@code low}, bracketed, and {@code port}, as
      * {@link HostPortValue#ipv6} is handed them, -1 being no port.
      *
-     * @throws RuntimeException what the format's {@link WriteRefusal} answers, for a value the options refuse
-     * @throws IllegalArgumentException if {@code port} is outside -1 to 65535, which no read hands a value function
+     * @throws RuntimeException what the format's {@link WriteRefusal} answers, for a value the options refuse; or what
+     *         {@link WriteRefusal#unwritable} answers, where {@code port} is outside -1 to 65535, as
+     *         {@link #write(StringBuilder, int, int)} refuses it
      * @throws NullPointerException if {@code sink} is null
      */
     public void write(StringBuilder sink, long high, long low, int port) {
         Formats.sink(sink);
-        refuse(high, low, port);
+        checkPort(port);
+        if (judge(false, port) != null) {
+            StringBuilder spelling = new StringBuilder(47);
+            ipv6(spelling, high, low, port);
+            refused(spelling.toString());
+        }
         ipv6(sink, high, low, port);
     }
 
@@ -340,32 +376,21 @@ public final class HostPortFormat {
         sink.append(text);
     }
 
-    private void refuse(HostPort hostPort) {
-        Constraint broken = judge(hostPort.host() instanceof HostName name && name.isIdn(), hostPort.port().orElse(-1));
-        if (broken != null) {
-            throw writeRefusal.constraint(hostPort, this, broken);
-        }
-    }
-
-    private void refuse(int address, int port) {
-        Constraint broken = judge(false, checkPort(port));
-        if (broken != null) {
-            throw writeRefusal.constraint((long) address, port, this, broken);
-        }
-    }
-
-    private void refuse(long high, long low, int port) {
-        Constraint broken = judge(false, checkPort(port));
-        if (broken != null) {
-            throw writeRefusal.constraint(high, low, port, this, broken);
-        }
-    }
-
-    private static int checkPort(int port) {
+    /** Refuses a port outside -1 to 65535, which has no text, by {@link WriteRefusal#unwritable}. */
+    private void checkPort(int port) {
         if (port < -1 || port > HostPortParser.MAX) {
-            throw new IllegalArgumentException("port " + port + " is outside -1-65535");
+            throw writeRefusal.unwritable(this, Reason.PORT_RANGE);
         }
-        return port;
+    }
+
+    /**
+     * Throws what the format's {@link WriteRefusal} answers for {@code spelling}, the text a write of a value an option
+     * refuses would have appended, judged as a {@code String} written is, so that the refusal is handed what that
+     * write's is.
+     */
+    private void refused(String spelling) {
+        parser.read(spelling, 0, spelling.length(), HostPortParser.ADMITTED, writing);
+        throw Formats.admitted();
     }
 
     /** The first option a value of the kind and port breaks, as the read judges it, or null. */
@@ -399,9 +424,12 @@ public final class HostPortFormat {
      * What a read of a {@link HostPortFormat} throws in place of a value it refuses: the format is built with one, and
      * throws what it answers, so that the caller owns the refusal's type and its wording. Each method is given what the
      * read was, the sequence and the range, the format that refused, and why it refused, and answers the exception to
-     * throw, which must not be null. It is called only where a read refuses, and never by a {@code tryRead} or
-     * {@link #isValid}. The sequence must not be retained past the call. No method has a default, so that a refusal
-     * answers each kind itself.
+     * throw, which must not be null. It is called only where a read refuses, and never by a {@code tryRead} or {@link
+     * #isValid}. The sequence must not be retained past the call. A read hands it the very sequence the read was given,
+     * the same reference, with the range, so that a caller may know its call by it. A read of a {@code byte[]} hands a
+     * {@link CharSequence} view of the octets, one character for each octet, made only for the refusal: one small
+     * object over the array, which copies none of it. No method has a default, so that a refusal answers each kind
+     * itself.
      */
     public interface ReadRefusal {
 
@@ -413,8 +441,21 @@ public final class HostPortFormat {
          */
         RuntimeException syntax(CharSequence text, int from, int to, HostPortFormat format, Reason reason, int index);
 
-        /** The exception for {@code [from, to)} of {@code text}, a host and port, which breaks {@code constraint}. */
+        /**
+         * The exception for {@code [from, to)} of {@code text}, a host and port, which breaks {@code constraint}:
+         * {@link Constraint#ALLOW_IDN} or {@link Constraint#ALLOW_NO_PORT}. {@link Constraint#MIN_PORT} and
+         * {@link Constraint#MAX_PORT}, which have a figure, arrive by {@link #bound} instead.
+         */
         RuntimeException constraint(CharSequence text, int from, int to, HostPortFormat format, Constraint constraint);
+
+        /**
+         * The exception for {@code [from, to)} of {@code text}, a host and port whose port, {@code port}, breaks
+         * {@code bound}: the {@code minPort} of {@code format} where {@code constraint} is {@link Constraint#MIN_PORT},
+         * its {@code maxPort} where it is {@link Constraint#MAX_PORT}. A port is a value, of 0 to 65535, so both are
+         * {@code int}s.
+         */
+        RuntimeException bound(CharSequence text, int from, int to, HostPortFormat format, Constraint constraint,
+                int port, int bound);
 
         /**
          * The refusal a format reads with where it is given none: a {@link HostPortSyntaxException} or a
@@ -428,10 +469,15 @@ public final class HostPortFormat {
     /**
      * What a write of a {@link HostPortFormat} throws in place of a value it refuses: the format is built with one, and
      * throws what it answers, which must not be null. A write refuses where the format's read would refuse the text it
-     * would write. Each method is handed what the write was asked to write, the value, its parts or the text, then the
-     * format that refused, then why it refused. Nothing is boxed or copied to hand it over: an address's bits and a
-     * port are an int's, widened to {@code long}. It is called only where a write refuses, and the sink is then as it
-     * was. No method has a default, so that a refusal answers each kind itself.
+     * would write. Each method is handed the text of what the write was asked to write, where there is one, then the
+     * format that refused, then why it refused, and a bound's figures. It is called only where a write refuses, and
+     * the sink is then as it was. No method has a default, so that a refusal answers each kind itself.
+     *
+     * <p>A write of a {@code String} hands the caller's own {@code String}. A write of a value or of its parts that an
+     * option refuses hands the text the write would have appended, made only for the refusal: the host's canonical
+     * text, an IPv6 address bracketed, then {@code :} and the port in its fewest digits where there is one. A value
+     * the text cannot hold is refused by {@link #unwritable}, handed nothing of it: a host that is an IPv6 address
+     * with a scope, and a port outside -1 to 65535, which a write by parts may be given.
      */
     public interface WriteRefusal {
 
@@ -441,23 +487,24 @@ public final class HostPortFormat {
          */
         RuntimeException syntax(CharSequence text, HostPortFormat format, Reason reason, int index);
 
-        /** The exception for a {@code String} written that names a value, which breaks {@code constraint}. */
+        /**
+         * The exception for {@code text}, a {@code String} written or the text of a value written, which breaks
+         * {@code constraint}, as {@link ReadRefusal#constraint} is handed it.
+         */
         RuntimeException constraint(CharSequence text, HostPortFormat format, Constraint constraint);
 
-        /** The exception for {@code hostPort}, a write of a value, which breaks {@code constraint}. */
-        RuntimeException constraint(HostPort hostPort, HostPortFormat format, Constraint constraint);
+        /**
+         * The exception for {@code text}, a host and port whose port breaks {@code bound}, as {@link ReadRefusal#bound}
+         * is handed it.
+         */
+        RuntimeException bound(CharSequence text, HostPortFormat format, Constraint constraint, int port, int bound);
 
         /**
-         * The exception for the IPv4 address of the bits {@code address} and {@code port}, -1 where there is none, a
-         * write of its parts, which breaks {@code constraint}; each is an {@code int}'s, widened.
+         * The exception for a value written that the text cannot hold: {@code reason} is {@link Reason#HOST} for a
+         * host that is an IPv6 address with a scope, and {@link Reason#PORT_RANGE} for a port outside -1 to 65535.
+         * Nothing of the value is handed, since the format cannot spell it.
          */
-        RuntimeException constraint(long address, long port, HostPortFormat format, Constraint constraint);
-
-        /**
-         * The exception for the IPv6 address of the halves {@code high} and {@code low} and {@code port}, -1 where
-         * there is none, a write of its parts, which breaks {@code constraint}; the port is an {@code int}'s, widened.
-         */
-        RuntimeException constraint(long high, long low, long port, HostPortFormat format, Constraint constraint);
+        RuntimeException unwritable(HostPortFormat format, Reason reason);
 
         /**
          * The refusal a format writes with where it is given none: a {@link HostPortSyntaxException} or a

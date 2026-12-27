@@ -121,7 +121,10 @@ class UriTemplateFormatTest {
         assertTrue(LEVEL2.isWritable(UriTemplateFormat.STANDARD.readUriTemplate("{x}")));
         assertFalse(UriTemplateFormat.builder().maxLength(3).build().isWritable(
                 UriTemplateFormat.STANDARD.readUriTemplate("{xy}")), "a longer text than the format's maximum");
-        assertFalse(LEVEL2.isWritable(null));
+        assertFalse(LEVEL2.isWritable((UriTemplate) null));
+        assertFalse(LEVEL2.isWritable((CharSequence) null));
+        assertTrue(LEVEL2.isWritable("{x}"));
+        assertFalse(LEVEL2.isWritable("{/x}"));
     }
 
     @Test
@@ -140,15 +143,17 @@ class UriTemplateFormatTest {
 
                     @Override
                     public RuntimeException length(CharSequence text, int from, int to, UriTemplateFormat format,
-                            Constraint constraint, long bound) {
+                            Constraint constraint, long count, long bound) {
+                        assertEquals(12L, count, "the count is the text's code points");
                         level[1] = bound;
                         formats.add(format);
                         return answered;
                     }
 
                     @Override
-                    public RuntimeException constraint(CharSequence text, int from, int to, UriTemplateFormat format,
-                            Constraint constraint, long found) {
+                    public RuntimeException bound(CharSequence text, int from, int to, UriTemplateFormat format,
+                            Constraint constraint, long found, long bound) {
+                        assertEquals(1L, bound, "the bound is the format's maximum level");
                         level[0] = found;
                         formats.add(format);
                         return answered;
@@ -163,15 +168,15 @@ class UriTemplateFormatTest {
                     }
 
                     @Override
-                    public RuntimeException length(CharSequence text, UriTemplateFormat format, Constraint constraint,
+                    public RuntimeException length(UriTemplateFormat format, Constraint constraint, long count,
                             long bound) {
                         formats.add(format);
                         return answered;
                     }
 
                     @Override
-                    public RuntimeException constraint(CharSequence text, UriTemplateFormat format,
-                            Constraint constraint, long found) {
+                    public RuntimeException bound(CharSequence text, UriTemplateFormat format,
+                            Constraint constraint, long found, long bound) {
                         formats.add(format);
                         return answered;
                     }

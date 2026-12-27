@@ -179,7 +179,7 @@ class IriTest {
 
             @Override
             public RuntimeException length(CharSequence text, int from, int to, IriFormat format,
-                    IriConstraintException.Constraint c, long bound) {
+                    IriConstraintException.Constraint c, long count, long bound) {
                 throw new AssertionError("refused for " + c);
             }
 

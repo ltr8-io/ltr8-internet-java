@@ -56,6 +56,14 @@ final class Formats {
         return Octets.string(text, from, to);
     }
 
+    /**
+     * What a write throws where the read of the spelling of a value it refused admitted the spelling: never, since a
+     * write refuses only what its read refuses. The message holds nothing of the value.
+     */
+    static IllegalStateException admitted() {
+        return new IllegalStateException("the read admitted the spelling of a value the write refused");
+    }
+
     static StringBuilder sink(StringBuilder sink) {
         return Objects.requireNonNull(sink, "sink");
     }

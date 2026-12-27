@@ -181,7 +181,15 @@ class InternetAddressFormatTest {
         assertEquals(Optional.empty(), Inet4AddressFormat.STANDARD.excluding());
         assertEquals(Optional.of(WITHIN4), four.within());
         assertEquals(Optional.of(EXCLUDING6), six.excluding());
-        assertEquals(Optional.of(List.of()), Inet6AddressFormat.builder().excluding(List.of()).build().excluding());
+        assertEquals(Optional.empty(), Inet6AddressFormat.builder().excluding(List.of()).build().excluding(),
+                "an empty list given is no exclusion, which excluding() answers as none set");
+        assertEquals(Optional.empty(), Inet4AddressFormat.builder().excluding(List.of()).build().excluding());
+        assertEquals(Optional.empty(), CidrInet4NetworkFormat.builder().excluding(List.of()).build().excluding());
+        assertEquals(Optional.empty(), CidrInet6NetworkFormat.builder().excluding(List.of()).build().excluding());
+        assertEquals(Optional.of(EXCLUDING6), Inet6AddressFormat.builder().excluding(List.of())
+                .excluding(EXCLUDING6).build().excluding(), "the last list given is the one held");
+        assertEquals(Optional.empty(), Inet6AddressFormat.builder().excluding(EXCLUDING6).excluding(List.of())
+                .build().excluding());
     }
 
     interface Whole {
@@ -277,8 +285,12 @@ class InternetAddressFormatTest {
         assertFalse(six.isWritable(IPV6.readInet6Address("::1")));
         assertTrue(six.isWritable(0x20010DB800000000L, 1));
         assertFalse(six.isWritable(0, 1));
-        assertFalse(four.isWritable(null));
-        assertFalse(six.isWritable(null));
+        assertFalse(four.isWritable((Inet4Address) null));
+        assertFalse(six.isWritable((Inet6Address) null));
+        assertFalse(six.isWritable((CharSequence) null));
+        assertTrue(four.isWritable("10.2.0.1"));
+        assertFalse(four.isWritable("8.8.8.8"));
+        assertFalse(four.isWritable("10.02.0.1"));
         assertThrows(IndexOutOfBoundsException.class, () -> Inet4AddressFormat.STANDARD.write(new byte[6], 0,
                 0x0A000001));
     }
@@ -287,7 +299,9 @@ class InternetAddressFormatTest {
     void anAddressWithAScopeIsNotWritten() throws Exception {
         Inet6Address scoped = Inet6Address.getByAddress(null, IPV6.readInet6Address("fe80::1").getAddress(), 3);
         StringBuilder sink = new StringBuilder("kept");
-        assertThrows(IllegalArgumentException.class, () -> Inet6AddressFormat.STANDARD.write(sink, scoped));
+        InternetAddressSyntaxException refused = assertThrows(InternetAddressSyntaxException.class,
+                () -> Inet6AddressFormat.STANDARD.write(sink, scoped));
+        assertEquals(List.of(Reason.UNEXPECTED_CHARACTER, -1), List.of(refused.reason(), refused.index()));
         assertEquals("kept", sink.toString());
         assertFalse(Inet6AddressFormat.STANDARD.isWritable(scoped));
         assertTrue(Inet6AddressFormat.STANDARD.isWritable(IPV6.readInet6Address("fe80::1")));
@@ -297,7 +311,8 @@ class InternetAddressFormatTest {
                 address -> address instanceof Inet6Address six && six.isLinkLocalAddress())).findFirst().orElse(null);
         if (any != null) {
             Inet6Address onInterface = Inet6Address.getByAddress(null, scoped.getAddress(), any);
-            assertThrows(IllegalArgumentException.class, () -> Inet6AddressFormat.STANDARD.write(sink, onInterface));
+            assertThrows(InternetAddressSyntaxException.class,
+                    () -> Inet6AddressFormat.STANDARD.write(sink, onInterface));
             assertFalse(Inet6AddressFormat.STANDARD.isWritable(onInterface));
         }
     }
@@ -307,7 +322,7 @@ class InternetAddressFormatTest {
         RuntimeException syntax = new RuntimeException("syntax");
         RuntimeException constraint = new RuntimeException("constraint");
         int[] handed = new int[2];
-        Object[] formats = new Object[6];
+        Object[] formats = new Object[4];
         Inet4AddressFormat four = Inet4AddressFormat.builder().within(WITHIN4)
                 .readRefusal(new Inet4AddressFormat.ReadRefusal() {
                     @Override
@@ -320,8 +335,8 @@ class InternetAddressFormatTest {
 
                     @Override
                     public RuntimeException constraint(CharSequence text, int from, int to, Inet4AddressFormat format,
-                            Constraint broken, int address) {
-                        handed[1] = address;
+                            Constraint broken) {
+                        handed[1] = broken.ordinal();
                         formats[1] = format;
                         return constraint;
                     }
@@ -335,29 +350,16 @@ class InternetAddressFormatTest {
                     }
 
                     @Override
-                    public RuntimeException constraint(Inet4Address address, Inet4AddressFormat format,
-                            Constraint broken) {
-                        formats[3] = format;
-                        return constraint;
-                    }
-
-                    @Override
-                    public RuntimeException constraint(long address, Inet4AddressFormat format, Constraint broken) {
-                        formats[4] = format;
-                        return constraint;
-                    }
-
-                    @Override
                     public RuntimeException constraint(CharSequence text, Inet4AddressFormat format,
                             Constraint broken) {
-                        formats[5] = format;
+                        formats[3] = format;
                         return constraint;
                     }
                 }).build();
         assertSame(syntax, assertThrows(RuntimeException.class, () -> four.readInet4Address("ip 1.2.3", 3, 8)));
         assertEquals(8, handed[0]);
         assertSame(constraint, assertThrows(RuntimeException.class, () -> four.readInet4Address("8.8.4.4")));
-        assertEquals(0x08080404, handed[1]);
+        assertEquals(Constraint.WITHIN.ordinal(), handed[1]);
         assertSame(constraint, assertThrows(RuntimeException.class, () -> four.write(new StringBuilder(), 0)));
         assertSame(syntax, assertThrows(RuntimeException.class, () -> four.write(new StringBuilder(), "1")));
         assertSame(constraint, assertThrows(RuntimeException.class,
@@ -376,7 +378,7 @@ class InternetAddressFormatTest {
 
                     @Override
                     public RuntimeException constraint(CharSequence text, int from, int to, Inet6AddressFormat format,
-                            Constraint broken, long high, long low) {
+                            Constraint broken) {
                         throw new AssertionError("a quiet read called the refusal");
                     }
                 }).build();

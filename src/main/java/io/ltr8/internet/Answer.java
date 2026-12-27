@@ -100,7 +100,8 @@ record Answer<T>(T answer) implements Inet4AddressRefusal<T>, Inet6AddressRefusa
     }
 
     @Override
-    public T constraint(CharSequence text, int from, int to, HostPortConstraintException.Constraint constraint) {
+    public T constraint(CharSequence text, int from, int to, HostPortConstraintException.Constraint constraint,
+            int port) {
         return answer;
     }
 

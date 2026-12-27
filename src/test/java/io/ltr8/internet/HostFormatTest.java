@@ -100,8 +100,14 @@ class HostFormatTest {
         InetAddress any = InetAddress.getByName("fe80::1");
         Inet6Address scoped = Inet6Address.getByAddress(null, any.getAddress(), 3);
         StringBuilder sink = new StringBuilder("kept");
-        assertThrows(IllegalArgumentException.class, () -> HostFormat.STANDARD.write(sink, new Host.Address(scoped)));
+        HostSyntaxException unwritable = assertThrows(HostSyntaxException.class,
+                () -> HostFormat.STANDARD.write(sink, new Host.Address(scoped)));
+        assertEquals(HostSyntaxException.Reason.ZONE_IDENTIFIER, unwritable.reason());
+        assertEquals(-1, unwritable.index(), "a value has no text, so no index into one");
+        assertEquals(HostSyntaxException.Reason.ZONE_IDENTIFIER, assertThrows(HostSyntaxException.class,
+                () -> HostFormat.STANDARD.write(sink, (Host) new Host.Address(scoped))).reason());
         assertFalse(HostFormat.STANDARD.isWritable(new Host.Address(scoped)));
+        assertFalse(HostFormat.STANDARD.isWritable((Host) new Host.Address(scoped)));
         assertEquals(HostSyntaxException.Reason.ZONE_IDENTIFIER, assertThrows(HostSyntaxException.class,
                 () -> HostFormat.STANDARD.write(sink, "fe80::1%eth0")).reason());
         assertEquals("kept", sink.toString());
@@ -116,9 +122,18 @@ class HostFormatTest {
             at[0] = index;
             handed[0] = refusing;
             return answered;
-        }).writeRefusal((text, refusing, reason, index) -> {
-            handed[1] = refusing;
-            return answered;
+        }).writeRefusal(new HostFormat.WriteRefusal() {
+            @Override
+            public RuntimeException syntax(CharSequence text, HostFormat refusing, HostSyntaxException.Reason reason,
+                    int index) {
+                handed[1] = refusing;
+                return answered;
+            }
+
+            @Override
+            public RuntimeException unwritable(HostFormat refusing, HostSyntaxException.Reason reason) {
+                return answered;
+            }
         }).build();
         assertSame(answered, assertThrows(RuntimeException.class, () -> format.readHost("[::1]x", 0, 6)));
         assertSame(answered, assertThrows(RuntimeException.class, () -> format.write(new StringBuilder(), "a..b")));
@@ -135,6 +150,27 @@ class HostFormatTest {
         assertEquals(Optional.of("[::1]"), format.tryReadString("[::1]"));
     }
 
+    /** An address is written as the host it is, without its brackets, and as a write of its parts writes it. */
+    @Test
+    void anAddressIsWrittenAsTheHostItIs() throws Exception {
+        for (String text : List.of("192.0.2.1", "2001:db8::1", "::ffff:192.0.2.1", "fe80::1")) {
+            Host.Address address = (Host.Address) HostFormat.STANDARD.readHost(text);
+            StringBuilder written = new StringBuilder();
+            HostFormat.STANDARD.write(written, address);
+            StringBuilder host = new StringBuilder();
+            HostFormat.STANDARD.write(host, (Host) address);
+            assertEquals(host.toString(), written.toString(), text);
+            assertEquals(address, HostFormat.STANDARD.readHost(written), text);
+            assertTrue(HostFormat.STANDARD.isWritable(address), text);
+        }
+        StringBuilder parts = new StringBuilder();
+        HostFormat.STANDARD.write(parts, 0x20010DB800000000L, 1L);
+        assertEquals("2001:db8::1", parts.toString());
+        parts.setLength(0);
+        HostFormat.STANDARD.write(parts, 0xC0000201);
+        assertEquals("192.0.2.1", parts.toString());
+    }
+
     /** The format has no option to refuse a host, so every host is writable but an IPv6 address with a scope. */
     @Test
     void everyHostButAScopedAddressIsWritable() {
@@ -145,6 +181,10 @@ class HostFormatTest {
         }
         assertTrue(HostFormat.STANDARD.isWritable(0xC0000201));
         assertTrue(HostFormat.STANDARD.isWritable(0x20010DB800000000L, 1));
-        assertFalse(HostFormat.STANDARD.isWritable(null));
+        assertFalse(HostFormat.STANDARD.isWritable((Host) null));
+        assertFalse(HostFormat.STANDARD.isWritable((Host.Address) null));
+        assertFalse(HostFormat.STANDARD.isWritable((CharSequence) null));
+        assertTrue(HostFormat.STANDARD.isWritable("[::1]"));
+        assertFalse(HostFormat.STANDARD.isWritable("fe80::1%eth0"));
     }
 }

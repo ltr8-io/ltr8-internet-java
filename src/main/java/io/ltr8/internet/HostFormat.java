@@ -23,8 +23,11 @@ import java.util.Optional;
  * {@code [::1]}, {@code ::1} and {@code 0:0:0:0:0:0:0:1} are one value, and {@code 127.0.0.1} and
  * {@code ::ffff:127.0.0.1} are two. A write appends {@link Host#text()}, the member's canonical text: a name's
  * U-label form, as {@link HostNameFormat} writes it, a dotted quad, or RFC 5952's text, as {@link Inet6AddressFormat}
- * writes it, never bracketed. A write of a {@code String} appends it as given, where a read of it would succeed, and
- * refuses it through the format's {@link WriteRefusal} where the read would refuse it; the sink is then as it was.
+ * writes it, never bracketed. A host or a {@link Host.Address} is written but an IPv6 address with a scope, which the
+ * text has no place for, and which the format's {@link WriteRefusal} refuses. The writes of an {@code int} and of two
+ * {@code long}s write an address by its parts, as {@link #readValue(CharSequence, HostValue)} hands them. A write of a
+ * {@code String} appends it as given, where a read of it would succeed, and refuses it through the format's
+ * {@link WriteRefusal} where the read would refuse it; the sink is then as it was.
  *
  * <p>Text must not change during a call, and nothing retains it after the call returns but a host name built from it.
  */
@@ -181,21 +184,29 @@ public final class HostFormat {
 
     /**
      * Whether {@link #write(StringBuilder, Host)} would write {@code host}: true for every host but an IPv6 address
-     * with a scope, since the format has no option to refuse one; it is here so that every format of the family has the
-     * check. It never throws, and answers false for null; it calls no refusal.
+     * with a scope, which the text has no place for; the format has no option to refuse one. It never throws, and
+     * answers false for null; it calls no refusal.
      */
     public boolean isWritable(Host host) {
         return switch (host) {
             case null -> false;
-            case Host.Address(Inet6Address address) ->
-                    address.getScopeId() == 0 && address.getScopedInterface() == null;
+            case Host.Address address -> isWritable(address);
             default -> true;
         };
     }
 
     /**
+     * Whether {@link #write(StringBuilder, Host.Address)} would write {@code address}: true for every address but an
+     * IPv6 address with a scope. It never throws, and answers false for null; it calls no refusal.
+     */
+    public boolean isWritable(Host.Address address) {
+        return address != null && !(address.address() instanceof Inet6Address v6 && InternetAddress.isScoped(v6));
+    }
+
+    /**
      * Whether {@link #write(StringBuilder, int)} would write the IPv4 address of the bits {@code address}: always,
-     * since the format has no option to refuse one. It never throws, calls no refusal, and allocates nothing.
+     * since every {@code int} is an address and the format has no option to refuse one. It never throws, calls no
+     * refusal, and allocates nothing.
      */
     public boolean isWritable(int address) {
         return true;
@@ -203,41 +214,68 @@ public final class HostFormat {
 
     /**
      * Whether {@link #write(StringBuilder, long, long)} would write the IPv6 address of the halves {@code high} and
-     * {@code low}: always, since the format has no option to refuse one. It never throws, calls no refusal, and
-     * allocates nothing.
+     * {@code low}: always, since every pair is an address and the format has no option to refuse one. It never
+     * throws, calls no refusal, and allocates nothing.
      */
     public boolean isWritable(long high, long low) {
         return true;
     }
 
     /**
-     * Appends {@code host}'s canonical text, {@link Host#text()}, which {@link #readHost} reads back to an equal host.
-     * Every host is written: the format has no option to refuse one.
+     * Whether {@link #write(StringBuilder, String)} would write {@code text}: as {@link #isValid(CharSequence)}
+     * answers, but false for null. It never throws, and calls no refusal.
+     */
+    public boolean isWritable(CharSequence text) {
+        return text != null && isValid(text);
+    }
+
+    /**
+     * Appends {@code host}'s canonical text, {@link Host#text()}, which {@link #readHost} reads back to an equal host:
+     * a name as {@link HostName#unicode()}, and an address as {@link #write(StringBuilder, Host.Address)} writes it.
+     * The format has no option, so every host is written but an IPv6 address with a scope.
      *
-     * @throws IllegalArgumentException if {@code host} is an IPv6 address with a scope, which the text has no place
-     *         for and no read answers
+     * @throws RuntimeException what {@link WriteRefusal#unwritable} answers, by default a {@link HostSyntaxException}
+     *         for {@link Reason#ZONE_IDENTIFIER} and no index, where {@code host} is an IPv6 address with a scope,
+     *         which the text has no place for and no read answers
      * @throws NullPointerException if an argument is null
      */
     public void write(StringBuilder sink, Host host) {
         Formats.sink(sink);
         switch (Objects.requireNonNull(host, "host")) {
             case HostName name -> sink.append(name.unicode());
-            case Host.Address(Inet4Address address) ->
-                    InternetAddress.writeIpv4((int) Networks.low(address.getAddress()), (Object) sink, 0);
-            case Host.Address(Inet6Address address) -> {
-                if (address.getScopeId() != 0 || address.getScopedInterface() != null) {
-                    throw new IllegalArgumentException("an IPv6 address with a scope has no text in RFC 4291's form");
-                }
-                byte[] octets = address.getAddress();
-                InternetAddress.writeIpv6(Networks.high(octets), Networks.low(octets), (Object) sink, 0);
-            }
-            case Host.Address other -> throw new IllegalStateException("an address of no family: " + other);
+            case Host.Address address -> write(sink, address);
         }
     }
 
     /**
-     * Appends the IPv4 address of the bits {@code address}, as {@link HostValue#ipv4} is handed them, as its dotted
-     * quad.
+     * Appends {@code address}'s canonical text, {@link Host.Address#text()}: an IPv4 address's dotted quad, or an
+     * IPv6 address in RFC 5952's text, never bracketed, as {@link Inet6AddressFormat} writes it. {@link #readHost}
+     * reads it back to an equal host.
+     *
+     * @throws RuntimeException what {@link WriteRefusal#unwritable} answers, where {@code address} is an IPv6 address
+     *         with a scope, as {@link #write(StringBuilder, Host)} refuses
+     * @throws NullPointerException if an argument is null
+     */
+    public void write(StringBuilder sink, Host.Address address) {
+        Formats.sink(sink);
+        switch (Objects.requireNonNull(address, "address").address()) {
+            case Inet4Address v4 -> InternetAddress.writeIpv4((int) Networks.low(v4.getAddress()), (Object) sink, 0);
+            case Inet6Address v6 -> {
+                if (InternetAddress.isScoped(v6)) {
+                    throw writeRefusal.unwritable(this, Reason.ZONE_IDENTIFIER);
+                }
+                byte[] octets = v6.getAddress();
+                InternetAddress.writeIpv6(Networks.high(octets), Networks.low(octets), (Object) sink, 0);
+            }
+            default -> throw new IllegalStateException("an address of no family");
+        }
+    }
+
+    /**
+     * Appends the IPv4 address of the bits {@code address} as its dotted quad: the inverse of
+     * {@link #readValue(CharSequence, HostValue)}, whose {@link HostValue#ipv4} is handed an IPv4 host's bits, so that
+     * a caller's own type for a host is written back by its parts. Every {@code int} is an address, and none is
+     * refused.
      *
      * @throws NullPointerException if {@code sink} is null
      */
@@ -246,8 +284,10 @@ public final class HostFormat {
     }
 
     /**
-     * Appends the IPv6 address of the halves {@code high} and {@code low}, as {@link HostValue#ipv6} is handed them,
-     * in RFC 5952's text, unbracketed.
+     * Appends the IPv6 address of the halves {@code high} and {@code low} in RFC 5952's text, unbracketed: the inverse
+     * of {@link #readValue(CharSequence, HostValue)}, whose {@link HostValue#ipv6} is handed an IPv6 host's halves,
+     * so that a caller's own type for a host is written back by its parts. Every pair is an address, and none is
+     * refused.
      *
      * @throws NullPointerException if {@code sink} is null
      */
@@ -273,8 +313,11 @@ public final class HostFormat {
      * What a read of a {@link HostFormat} throws in place of a host it refuses: the format is built with one, and
      * throws what it answers, so that the caller owns the refusal's type and its wording. It is given what the read
      * was, the sequence and the range, the format that refused, and why it refused, and answers the exception to throw,
-     * which must not be null. It is called only where a read refuses, and never by a {@code tryRead} or
-     * {@link #isValid}. The sequence must not be retained past the call.
+     * which must not be null. It is called only where a read refuses, and never by a {@code tryRead} or {@link
+     * #isValid}. The sequence must not be retained past the call. A read hands it the very sequence the read was given,
+     * the same reference, with the range, so that a caller may know its call by it. A read of a {@code byte[]} hands a
+     * {@link CharSequence} view of the octets, one character for each octet, made only for the refusal: one small
+     * object over the array, which copies none of it.
      */
     @FunctionalInterface
     public interface ReadRefusal {
@@ -297,17 +340,32 @@ public final class HostFormat {
     }
 
     /**
-     * What a write of a {@link HostFormat} throws in place of a {@code String} it refuses, which the format's read
-     * refuses: it is handed the text, the format that refused and why, and answers the exception to throw, which must
-     * not be null; the sink is then as it was.
+     * What a write of a {@link HostFormat} throws in place of a value it refuses: the format is built with one. Each
+     * method is handed the format that refused and why, and {@link #syntax} the text, and answers the exception to
+     * throw, which must not be null; the sink is then as it was. No method has a default, so that a refusal answers
+     * each kind itself.
+     *
+     * <p>A write of a {@code String} is refused by {@link #syntax}, handed the caller's own {@code String}, where the
+     * format's read refuses it. A write of a host or an address is refused only for an IPv6 address with a scope, which
+     * the text has no place for: by {@link #unwritable}, handed nothing of the address. The format has no option, so
+     * nothing else is refused.
      */
-    @FunctionalInterface
     public interface WriteRefusal {
 
         /** The exception for {@code text}, which the read refuses for {@code reason} at {@code index} into it. */
         RuntimeException syntax(CharSequence text, HostFormat format, Reason reason, int index);
 
-        /** The refusal a format writes with where it is given none: a {@link HostSyntaxException}. */
+        /**
+         * The exception for a host written that is an IPv6 address with a scope, which the text has no place for:
+         * {@code reason} is {@link Reason#ZONE_IDENTIFIER}. Nothing of the address is handed, since the format cannot
+         * spell it.
+         */
+        RuntimeException unwritable(HostFormat format, Reason reason);
+
+        /**
+         * The refusal a format writes with where it is given none: a {@link HostSyntaxException}, of index -1 from
+         * {@link #unwritable}.
+         */
         static WriteRefusal throwing() {
             return ThrowingFormatRefusals.HOST_WRITE;
         }
@@ -328,7 +386,7 @@ public final class HostFormat {
             return this;
         }
 
-        /** What a write throws in place of a {@code String} it refuses: {@link WriteRefusal#throwing()} until given. */
+        /** What a write throws in place of a value it refuses: {@link WriteRefusal#throwing()} until given. */
         public Builder writeRefusal(WriteRefusal refusal) {
             writeRefusal = Objects.requireNonNull(refusal, "refusal");
             return this;

@@ -2,8 +2,6 @@ package io.ltr8.internet;
 
 import java.io.IOException;
 import java.math.BigInteger;
-import java.net.Inet4Address;
-import java.net.Inet6Address;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -132,8 +130,19 @@ final class RefusalIndexTest {
         self[0] = MacAddressFormat.builder().width(width)
                 .readRefusal((text, from, to, format, reason, index) ->
                         new Refused(format, self[0], "syntax", reason, index, null))
-                .writeRefusal((text, format, reason, index) ->
-                        new Refused(format, self[0], "syntax", reason, index, null))
+                .writeRefusal(new MacAddressFormat.WriteRefusal() {
+                    @Override
+                    public RuntimeException syntax(CharSequence text, MacAddressFormat format,
+                            MacAddressSyntaxException.Reason reason, int index) {
+                        return new Refused(format, self[0], "syntax", reason, index, null);
+                    }
+
+                    @Override
+                    public RuntimeException unwritable(MacAddressFormat format,
+                            MacAddressSyntaxException.Reason reason) {
+                        return new Refused(format, self[0], "unwritable", reason, NONE, null);
+                    }
+                })
                 .build();
         MacAddressFormat f = self[0];
         return new Reader() {
@@ -163,26 +172,14 @@ final class RefusalIndexTest {
 
             @Override
             public RuntimeException constraint(CharSequence text, int from, int to, Inet4AddressFormat format,
-                    InternetAddressConstraintException.Constraint constraint, int address) {
-                return new Refused(format, self[0], "constraint", constraint, NONE, address);
+                    InternetAddressConstraintException.Constraint constraint) {
+                return new Refused(format, self[0], "constraint", constraint, NONE, null);
             }
         }).writeRefusal(new Inet4AddressFormat.WriteRefusal() {
             @Override
             public RuntimeException syntax(CharSequence text, Inet4AddressFormat format,
                     InternetAddressSyntaxException.Reason reason, int index) {
                 return new Refused(format, self[0], "syntax", reason, index, null);
-            }
-
-            @Override
-            public RuntimeException constraint(Inet4Address address, Inet4AddressFormat format,
-                    InternetAddressConstraintException.Constraint constraint) {
-                return new Refused(format, self[0], "constraint", constraint, NONE, null);
-            }
-
-            @Override
-            public RuntimeException constraint(long address, Inet4AddressFormat format,
-                    InternetAddressConstraintException.Constraint constraint) {
-                return new Refused(format, self[0], "constraint", constraint, NONE, null);
             }
 
             @Override
@@ -219,8 +216,8 @@ final class RefusalIndexTest {
 
             @Override
             public RuntimeException constraint(CharSequence text, int from, int to, Inet6AddressFormat format,
-                    InternetAddressConstraintException.Constraint constraint, long high, long low) {
-                return new Refused(format, self[0], "constraint", constraint, NONE, List.of(high, low));
+                    InternetAddressConstraintException.Constraint constraint) {
+                return new Refused(format, self[0], "constraint", constraint, NONE, null);
             }
         }).writeRefusal(new Inet6AddressFormat.WriteRefusal() {
             @Override
@@ -230,15 +227,9 @@ final class RefusalIndexTest {
             }
 
             @Override
-            public RuntimeException constraint(Inet6Address address, Inet6AddressFormat format,
-                    InternetAddressConstraintException.Constraint constraint) {
-                return new Refused(format, self[0], "constraint", constraint, NONE, null);
-            }
-
-            @Override
-            public RuntimeException constraint(long high, long low, Inet6AddressFormat format,
-                    InternetAddressConstraintException.Constraint constraint) {
-                return new Refused(format, self[0], "constraint", constraint, NONE, null);
+            public RuntimeException unwritable(Inet6AddressFormat format,
+                    InternetAddressSyntaxException.Reason reason) {
+                return new Refused(format, self[0], "unwritable", reason, NONE, null);
             }
 
             @Override
@@ -275,8 +266,14 @@ final class RefusalIndexTest {
 
             @Override
             public RuntimeException constraint(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
-                    CidrConstraintException.Constraint constraint, int address, int prefixLength) {
-                return new Refused(format, self[0], "constraint", constraint, NONE, List.of(address, prefixLength));
+                    CidrConstraintException.Constraint constraint) {
+                return new Refused(format, self[0], "constraint", constraint, NONE, null);
+            }
+
+            @Override
+            public RuntimeException bound(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+                    CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
+                return new Refused(format, self[0], "bound", constraint, NONE, List.of(prefixLength, bound));
             }
         }).writeRefusal(new CidrInet4NetworkFormat.WriteRefusal() {
             @Override
@@ -286,15 +283,14 @@ final class RefusalIndexTest {
             }
 
             @Override
-            public RuntimeException constraint(CidrInet4Network network, CidrInet4NetworkFormat format,
-                    CidrConstraintException.Constraint constraint) {
-                return new Refused(format, self[0], "constraint", constraint, NONE, null);
+            public RuntimeException bound(CharSequence text, CidrInet4NetworkFormat format,
+                    CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
+                return new Refused(format, self[0], "bound", constraint, NONE, List.of(prefixLength, bound));
             }
 
             @Override
-            public RuntimeException constraint(long address, long prefixLength, CidrInet4NetworkFormat format,
-                    CidrConstraintException.Constraint constraint) {
-                return new Refused(format, self[0], "constraint", constraint, NONE, null);
+            public RuntimeException unwritable(CidrInet4NetworkFormat format, CidrSyntaxException.Reason reason) {
+                return new Refused(format, self[0], "unwritable", reason, NONE, null);
             }
 
             @Override
@@ -331,8 +327,14 @@ final class RefusalIndexTest {
 
             @Override
             public RuntimeException constraint(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
-                    CidrConstraintException.Constraint constraint, long high, long low, int prefixLength) {
-                return new Refused(format, self[0], "constraint", constraint, NONE, List.of(high, low, prefixLength));
+                    CidrConstraintException.Constraint constraint) {
+                return new Refused(format, self[0], "constraint", constraint, NONE, null);
+            }
+
+            @Override
+            public RuntimeException bound(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
+                    CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
+                return new Refused(format, self[0], "bound", constraint, NONE, List.of(prefixLength, bound));
             }
         }).writeRefusal(new CidrInet6NetworkFormat.WriteRefusal() {
             @Override
@@ -342,15 +344,14 @@ final class RefusalIndexTest {
             }
 
             @Override
-            public RuntimeException constraint(CidrInet6Network network, CidrInet6NetworkFormat format,
-                    CidrConstraintException.Constraint constraint) {
-                return new Refused(format, self[0], "constraint", constraint, NONE, null);
+            public RuntimeException bound(CharSequence text, CidrInet6NetworkFormat format,
+                    CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
+                return new Refused(format, self[0], "bound", constraint, NONE, List.of(prefixLength, bound));
             }
 
             @Override
-            public RuntimeException constraint(long high, long low, long prefixLength, CidrInet6NetworkFormat format,
-                    CidrConstraintException.Constraint constraint) {
-                return new Refused(format, self[0], "constraint", constraint, NONE, null);
+            public RuntimeException unwritable(CidrInet6NetworkFormat format, CidrSyntaxException.Reason reason) {
+                return new Refused(format, self[0], "unwritable", reason, NONE, null);
             }
 
             @Override
@@ -398,12 +399,6 @@ final class RefusalIndexTest {
             }
 
             @Override
-            public RuntimeException constraint(HostName name, HostNameFormat format,
-                    HostNameConstraintException.Constraint constraint) {
-                return new Refused(format, self[0], "constraint", constraint, NONE, null);
-            }
-
-            @Override
             public RuntimeException constraint(CharSequence text, HostNameFormat format,
                     HostNameConstraintException.Constraint constraint) {
                 return new Refused(format, self[0], "constraint", constraint, NONE, null);
@@ -431,8 +426,18 @@ final class RefusalIndexTest {
         self[0] = HostFormat.builder()
                 .readRefusal((text, from, to, format, reason, index) ->
                         new Refused(format, self[0], "syntax", reason, index, null))
-                .writeRefusal((text, format, reason, index) ->
-                        new Refused(format, self[0], "syntax", reason, index, null))
+                .writeRefusal(new HostFormat.WriteRefusal() {
+                    @Override
+                    public RuntimeException syntax(CharSequence text, HostFormat format,
+                            HostSyntaxException.Reason reason, int index) {
+                        return new Refused(format, self[0], "syntax", reason, index, null);
+                    }
+
+                    @Override
+                    public RuntimeException unwritable(HostFormat format, HostSyntaxException.Reason reason) {
+                        return new Refused(format, self[0], "unwritable", reason, NONE, null);
+                    }
+                })
                 .build();
         HostFormat f = self[0];
         return new Reader() {
@@ -465,6 +470,12 @@ final class RefusalIndexTest {
                     HostPortConstraintException.Constraint constraint) {
                 return new Refused(format, self[0], "constraint", constraint, NONE, null);
             }
+
+            @Override
+            public RuntimeException bound(CharSequence text, int from, int to, HostPortFormat format,
+                    HostPortConstraintException.Constraint constraint, int port, int bound) {
+                return new Refused(format, self[0], "bound", constraint, NONE, List.of((long) port, (long) bound));
+            }
         }).writeRefusal(new HostPortFormat.WriteRefusal() {
             @Override
             public RuntimeException syntax(CharSequence text, HostPortFormat format,
@@ -479,21 +490,14 @@ final class RefusalIndexTest {
             }
 
             @Override
-            public RuntimeException constraint(HostPort hostPort, HostPortFormat format,
-                    HostPortConstraintException.Constraint constraint) {
-                return new Refused(format, self[0], "constraint", constraint, NONE, null);
+            public RuntimeException bound(CharSequence text, HostPortFormat format,
+                    HostPortConstraintException.Constraint constraint, int port, int bound) {
+                return new Refused(format, self[0], "bound", constraint, NONE, List.of((long) port, (long) bound));
             }
 
             @Override
-            public RuntimeException constraint(long address, long port, HostPortFormat format,
-                    HostPortConstraintException.Constraint constraint) {
-                return new Refused(format, self[0], "constraint", constraint, NONE, null);
-            }
-
-            @Override
-            public RuntimeException constraint(long high, long low, long port, HostPortFormat format,
-                    HostPortConstraintException.Constraint constraint) {
-                return new Refused(format, self[0], "constraint", constraint, NONE, null);
+            public RuntimeException unwritable(HostPortFormat format, HostPortSyntaxException.Reason reason) {
+                return new Refused(format, self[0], "unwritable", reason, NONE, null);
             }
         }).build();
         HostPortFormat f = self[0];
@@ -523,8 +527,8 @@ final class RefusalIndexTest {
 
             @Override
             public RuntimeException length(CharSequence text, int from, int to, MailboxFormat format,
-                    MailboxConstraintException.Constraint constraint, long bound) {
-                return new Refused(format, self[0], "length", constraint, NONE, bound);
+                    MailboxConstraintException.Constraint constraint, long count, long bound) {
+                return new Refused(format, self[0], "length", constraint, NONE, List.of(count, bound));
             }
         };
     }
@@ -538,9 +542,9 @@ final class RefusalIndexTest {
             }
 
             @Override
-            public RuntimeException length(CharSequence text, MailboxFormat format,
-                    MailboxConstraintException.Constraint constraint, long bound) {
-                return new Refused(format, self[0], "length", constraint, NONE, bound);
+            public RuntimeException length(MailboxFormat format, MailboxConstraintException.Constraint constraint,
+                    long count, long bound) {
+                return new Refused(format, self[0], "length", constraint, NONE, List.of(count, bound));
             }
         };
     }
@@ -603,8 +607,8 @@ final class RefusalIndexTest {
 
                     @Override
                     public RuntimeException length(CharSequence text, int from, int to, IriFormat format,
-                            IriConstraintException.Constraint constraint, long bound) {
-                        return new Refused(format, self[0], "length", constraint, NONE, bound);
+                            IriConstraintException.Constraint constraint, long count, long bound) {
+                        return new Refused(format, self[0], "length", constraint, NONE, List.of(count, bound));
                     }
 
                     @Override
@@ -620,9 +624,9 @@ final class RefusalIndexTest {
                     }
 
                     @Override
-                    public RuntimeException length(CharSequence text, IriFormat format,
-                            IriConstraintException.Constraint constraint, long bound) {
-                        return new Refused(format, self[0], "length", constraint, NONE, bound);
+                    public RuntimeException length(IriFormat format, IriConstraintException.Constraint constraint,
+                            long count, long bound) {
+                        return new Refused(format, self[0], "length", constraint, NONE, List.of(count, bound));
                     }
 
                     @Override
@@ -668,14 +672,14 @@ final class RefusalIndexTest {
 
             @Override
             public RuntimeException length(CharSequence text, int from, int to, UriTemplateFormat format,
-                    UriTemplateConstraintException.Constraint constraint, long bound) {
-                return new Refused(format, self[0], "length", constraint, NONE, bound);
+                    UriTemplateConstraintException.Constraint constraint, long count, long bound) {
+                return new Refused(format, self[0], "length", constraint, NONE, List.of(count, bound));
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, UriTemplateFormat format,
-                    UriTemplateConstraintException.Constraint constraint, long level) {
-                return new Refused(format, self[0], "constraint", constraint, NONE, level);
+            public RuntimeException bound(CharSequence text, int from, int to, UriTemplateFormat format,
+                    UriTemplateConstraintException.Constraint constraint, long level, long bound) {
+                return new Refused(format, self[0], "bound", constraint, NONE, List.of(level, bound));
             }
         }).writeRefusal(new UriTemplateFormat.WriteRefusal() {
             @Override
@@ -685,15 +689,15 @@ final class RefusalIndexTest {
             }
 
             @Override
-            public RuntimeException length(CharSequence text, UriTemplateFormat format,
-                    UriTemplateConstraintException.Constraint constraint, long bound) {
-                return new Refused(format, self[0], "length", constraint, NONE, bound);
+            public RuntimeException length(UriTemplateFormat format,
+                    UriTemplateConstraintException.Constraint constraint, long count, long bound) {
+                return new Refused(format, self[0], "length", constraint, NONE, List.of(count, bound));
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, UriTemplateFormat format,
-                    UriTemplateConstraintException.Constraint constraint, long level) {
-                return new Refused(format, self[0], "constraint", constraint, NONE, level);
+            public RuntimeException bound(CharSequence text, UriTemplateFormat format,
+                    UriTemplateConstraintException.Constraint constraint, long level, long bound) {
+                return new Refused(format, self[0], "bound", constraint, NONE, List.of(level, bound));
             }
         }).build();
         return self[0];
@@ -853,7 +857,7 @@ final class RefusalIndexTest {
         // length, neither of which has an index.
         UriTemplate template = UriTemplateFormat.STANDARD.readUriTemplate("{+a}");
         UriTemplateFormat one = templateFormat(1);
-        assertEquals(new Seen("constraint", UriTemplateConstraintException.Constraint.MAX_LEVEL, NONE, 2L),
+        assertEquals(new Seen("bound", UriTemplateConstraintException.Constraint.MAX_LEVEL, NONE, List.of(2L, 1L)),
                 seen(() -> one.write(new StringBuilder(), template)));
     }
 

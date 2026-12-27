@@ -63,7 +63,7 @@ class AddressParseAllocationTest {
 
         @Override
         public RuntimeException constraint(CharSequence text, int from, int to, Inet4AddressFormat format,
-                InternetAddressConstraintException.Constraint constraint, int address) {
+                InternetAddressConstraintException.Constraint constraint) {
             return HELD;
         }
     };
@@ -76,7 +76,7 @@ class AddressParseAllocationTest {
 
         @Override
         public RuntimeException constraint(CharSequence text, int from, int to, Inet6AddressFormat format,
-                InternetAddressConstraintException.Constraint constraint, long high, long low) {
+                InternetAddressConstraintException.Constraint constraint) {
             return HELD;
         }
     };
@@ -98,7 +98,7 @@ class AddressParseAllocationTest {
 
                 @Override
                 public RuntimeException constraint(CharSequence text, int from, int to, Inet4AddressFormat format,
-                        InternetAddressConstraintException.Constraint constraint, int address) {
+                        InternetAddressConstraintException.Constraint constraint) {
                     AllocationProbe.refused(constraint, -1);
                     return HELD;
                 }
@@ -114,7 +114,7 @@ class AddressParseAllocationTest {
 
                 @Override
                 public RuntimeException constraint(CharSequence text, int from, int to, Inet6AddressFormat format,
-                        InternetAddressConstraintException.Constraint constraint, long high, long low) {
+                        InternetAddressConstraintException.Constraint constraint) {
                     AllocationProbe.refused(constraint, -1);
                     return HELD;
                 }
@@ -163,7 +163,13 @@ class AddressParseAllocationTest {
 
         @Override
         public RuntimeException constraint(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
-                CidrConstraintException.Constraint constraint, int address, int prefixLength) {
+                CidrConstraintException.Constraint constraint) {
+            return HELD;
+        }
+
+        @Override
+        public RuntimeException bound(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+                CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
             return HELD;
         }
     };
@@ -176,7 +182,13 @@ class AddressParseAllocationTest {
 
         @Override
         public RuntimeException constraint(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
-                CidrConstraintException.Constraint constraint, long high, long low, int prefixLength) {
+                CidrConstraintException.Constraint constraint) {
+            return HELD;
+        }
+
+        @Override
+        public RuntimeException bound(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
+                CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
             return HELD;
         }
     };
@@ -195,7 +207,14 @@ class AddressParseAllocationTest {
 
                 @Override
                 public RuntimeException constraint(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
-                        CidrConstraintException.Constraint constraint, int address, int prefixLength) {
+                        CidrConstraintException.Constraint constraint) {
+                    AllocationProbe.refused(constraint, -1);
+                    return HELD;
+                }
+
+                @Override
+                public RuntimeException bound(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+                        CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
                     AllocationProbe.refused(constraint, -1);
                     return HELD;
                 }
@@ -211,7 +230,14 @@ class AddressParseAllocationTest {
 
                 @Override
                 public RuntimeException constraint(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
-                        CidrConstraintException.Constraint constraint, long high, long low, int prefixLength) {
+                        CidrConstraintException.Constraint constraint) {
+                    AllocationProbe.refused(constraint, -1);
+                    return HELD;
+                }
+
+                @Override
+                public RuntimeException bound(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
+                        CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
                     AllocationProbe.refused(constraint, -1);
                     return HELD;
                 }

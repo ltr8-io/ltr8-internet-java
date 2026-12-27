@@ -182,6 +182,14 @@ public final class UriTemplateFormat {
     }
 
     /**
+     * Whether {@link #write(StringBuilder, String)} would write {@code text}: as {@link #isValid(CharSequence)}
+     * answers, but false for null. It never throws, and calls neither refusal.
+     */
+    public boolean isWritable(CharSequence text) {
+        return text != null && isValid(text);
+    }
+
+    /**
      * Appends {@code template}'s text, which {@link #readUriTemplate} reads back to an equal template, where this
      * format's read admits it.
      *
@@ -206,10 +214,10 @@ public final class UriTemplateFormat {
         Objects.requireNonNull(text, "text");
         int to = text.length();
         if (LengthBound.isShorterThan(text, 0, to, minLength)) {
-            throw writeRefusal.length(text, this, Constraint.MIN_LENGTH, minLength);
+            throw writeRefusal.length(this, Constraint.MIN_LENGTH, LengthBound.count(text, 0, to), minLength);
         }
         if (LengthBound.isLongerThan(text, 0, to, maxLength)) {
-            throw writeRefusal.length(text, this, Constraint.MAX_LENGTH, maxLength);
+            throw writeRefusal.length(this, Constraint.MAX_LENGTH, LengthBound.count(text, 0, to), maxLength);
         }
         long scanned = UriTemplateGrammar.scan(text, 0, to);
         if (scanned < 0) {
@@ -217,7 +225,7 @@ public final class UriTemplateFormat {
                     UriTemplateGrammar.index(scanned));
         }
         if (scanned > maxLevel) {
-            throw writeRefusal.constraint(text, this, Constraint.MAX_LEVEL, scanned);
+            throw writeRefusal.bound(text, this, Constraint.MAX_LEVEL, scanned, maxLevel);
         }
         sink.append(text);
     }
@@ -231,13 +239,15 @@ public final class UriTemplateFormat {
         Octets.checkRange(text, from, to);
         if (LengthBound.isShorterThan(text, from, to, minLength)) {
             if (throwing) {
-                throw readRefusal.length(text, from, to, this, Constraint.MIN_LENGTH, minLength);
+                throw readRefusal.length(text, from, to, this, Constraint.MIN_LENGTH, LengthBound.count(text, from, to),
+                        minLength);
             }
             return (R) Formats.REFUSED;
         }
         if (LengthBound.isLongerThan(text, from, to, maxLength)) {
             if (throwing) {
-                throw readRefusal.length(text, from, to, this, Constraint.MAX_LENGTH, maxLength);
+                throw readRefusal.length(text, from, to, this, Constraint.MAX_LENGTH, LengthBound.count(text, from, to),
+                        maxLength);
             }
             return (R) Formats.REFUSED;
         }
@@ -251,7 +261,7 @@ public final class UriTemplateFormat {
         }
         if (scanned > maxLevel) {
             if (throwing) {
-                throw readRefusal.constraint(text, from, to, this, Constraint.MAX_LEVEL, scanned);
+                throw readRefusal.bound(text, from, to, this, Constraint.MAX_LEVEL, scanned, maxLevel);
             }
             return (R) Formats.REFUSED;
         }
@@ -262,9 +272,10 @@ public final class UriTemplateFormat {
      * What a read of a {@link UriTemplateFormat} throws in place of a template it refuses: the format is built with
      * one, and throws what it answers, so that the caller owns the refusal's type and its wording. Each method is given
      * what the read was, the sequence and the range, the format that refused, and why it refused, and answers the
-     * exception to throw, which must not be null. It is called only where a read refuses, and never by a
-     * {@code tryRead} or {@link #isValid}. The sequence must not be retained past the call. No method has a default, so
-     * that a refusal answers each kind itself.
+     * exception to throw, which must not be null. It is called only where a read refuses, and never by a {@code
+     * tryRead} or {@link #isValid}. The sequence must not be retained past the call. A read hands it the very sequence
+     * the read was given, the same reference, with the range, so that a caller may know its call by it. No method has a
+     * default, so that a refusal answers each kind itself.
      */
     public interface ReadRefusal {
 
@@ -278,19 +289,21 @@ public final class UriTemplateFormat {
                 int index);
 
         /**
-         * The exception for {@code [from, to)} of {@code text}, whose length in code points breaks {@code bound}, the
-         * {@code minLength} or {@code maxLength} of {@code format} that {@code constraint} names. It is judged before
-         * the grammar, and the read stops counting at the bound, so it has no count to hand.
+         * The exception for {@code [from, to)} of {@code text}, whose length in code points, {@code count}, breaks
+         * {@code bound}, the {@code minLength} or {@code maxLength} of {@code format} that {@code constraint} names.
+         * It is judged before the grammar. The read stops at the bound; the range is counted whole only once it has
+         * refused, to hand {@code count}.
          */
         RuntimeException length(CharSequence text, int from, int to, UriTemplateFormat format, Constraint constraint,
-                long bound);
+                long count, long bound);
 
         /**
-         * The exception for {@code [from, to)} of {@code text}, a template of {@code level}, above the
-         * {@code maxLevel} of {@code format}.
+         * The exception for {@code [from, to)} of {@code text}, a template of {@code level}, above {@code bound}, the
+         * {@code maxLevel} of {@code format}: {@code constraint} is {@link Constraint#MAX_LEVEL}, the one constraint
+         * that is neither length.
          */
-        RuntimeException constraint(CharSequence text, int from, int to, UriTemplateFormat format,
-                Constraint constraint, long level);
+        RuntimeException bound(CharSequence text, int from, int to, UriTemplateFormat format, Constraint constraint,
+                long level, long bound);
 
         /**
          * The refusal a format reads with where it is given none: a {@link UriTemplateSyntaxException} or a
@@ -305,10 +318,13 @@ public final class UriTemplateFormat {
     /**
      * What a write of a {@link UriTemplateFormat} throws in place of a value it refuses: the format is built with one,
      * and throws what it answers, which must not be null. A write refuses where the format's read would refuse the text
-     * it would write. Each method is handed what the write was asked to write, the text, then the format that refused,
-     * then why it refused. A template is its text, so a write of one hands the text the template holds, and nothing is
-     * copied to hand it over. It is called only where a write refuses, and the sink is then as it was. No method has a
+     * it would write. It is called only where a write refuses, and the sink is then as it was. No method has a
      * default, so that a refusal answers each kind itself.
+     *
+     * <p>{@link #syntax} and {@link #bound} are handed the text of what the write was asked to write: the caller's own
+     * {@code String}, or the text a {@link UriTemplate} holds, which is what the write would have appended, so nothing
+     * is made to hand it over. {@link #length} is handed no text, since a template may be long: the format, which
+     * bound, the text's count in code points and the bound.
      */
     public interface WriteRefusal {
 
@@ -318,13 +334,18 @@ public final class UriTemplateFormat {
          */
         RuntimeException syntax(CharSequence text, UriTemplateFormat format, Reason reason, int index);
 
-        /** The exception for {@code text}, whose length in code points breaks {@code bound}. */
-        RuntimeException length(CharSequence text, UriTemplateFormat format, Constraint constraint, long bound);
+        /**
+         * The exception for a text written whose length in code points, {@code count}, breaks {@code bound}, the
+         * {@code minLength} or {@code maxLength} of {@code format} that {@code constraint} names.
+         */
+        RuntimeException length(UriTemplateFormat format, Constraint constraint, long count, long bound);
 
         /**
-         * The exception for {@code text}, a template of {@code level}, above the {@code maxLevel} of {@code format}.
+         * The exception for {@code text}, a template of {@code level}, above {@code bound}, as
+         * {@link ReadRefusal#bound} is handed it.
          */
-        RuntimeException constraint(CharSequence text, UriTemplateFormat format, Constraint constraint, long level);
+        RuntimeException bound(CharSequence text, UriTemplateFormat format, Constraint constraint, long level,
+                long bound);
 
         /**
          * The refusal a format writes with where it is given none: a {@link UriTemplateSyntaxException} or a

@@ -1,12 +1,28 @@
 package io.ltr8.internet;
 
-import java.net.Inet4Address;
-import java.net.Inet6Address;
-
-/** Each format's write refusal answering one exception it holds, so that a refused write allocates nothing of its own. */
+/**
+ * Each format's write refusal answering one exception it holds, so that a refused write allocates nothing of its own
+ * but what the library makes to hand the refusal: the text a write of a value would have appended, where the value has
+ * one.
+ */
 final class HeldWriteRefusals {
 
     private HeldWriteRefusals() {
+    }
+
+    static MacAddressFormat.WriteRefusal mac(RuntimeException held) {
+        return new MacAddressFormat.WriteRefusal() {
+            @Override
+            public RuntimeException syntax(CharSequence text, MacAddressFormat format,
+                    MacAddressSyntaxException.Reason reason, int index) {
+                return held;
+            }
+
+            @Override
+            public RuntimeException unwritable(MacAddressFormat format, MacAddressSyntaxException.Reason reason) {
+                return held;
+            }
+        };
     }
 
     static Inet4AddressFormat.WriteRefusal inet4(RuntimeException held) {
@@ -14,18 +30,6 @@ final class HeldWriteRefusals {
             @Override
             public RuntimeException syntax(CharSequence text, Inet4AddressFormat format,
                     InternetAddressSyntaxException.Reason reason, int index) {
-                return held;
-            }
-
-            @Override
-            public RuntimeException constraint(Inet4Address address, Inet4AddressFormat format,
-                    InternetAddressConstraintException.Constraint constraint) {
-                return held;
-            }
-
-            @Override
-            public RuntimeException constraint(long address, Inet4AddressFormat format,
-                    InternetAddressConstraintException.Constraint constraint) {
                 return held;
             }
 
@@ -46,20 +50,14 @@ final class HeldWriteRefusals {
             }
 
             @Override
-            public RuntimeException constraint(Inet6Address address, Inet6AddressFormat format,
-                    InternetAddressConstraintException.Constraint constraint) {
-                return held;
-            }
-
-            @Override
-            public RuntimeException constraint(long high, long low, Inet6AddressFormat format,
-                    InternetAddressConstraintException.Constraint constraint) {
-                return held;
-            }
-
-            @Override
             public RuntimeException constraint(CharSequence text, Inet6AddressFormat format,
                     InternetAddressConstraintException.Constraint constraint) {
+                return held;
+            }
+
+            @Override
+            public RuntimeException unwritable(Inet6AddressFormat format,
+                    InternetAddressSyntaxException.Reason reason) {
                 return held;
             }
         };
@@ -74,20 +72,19 @@ final class HeldWriteRefusals {
             }
 
             @Override
-            public RuntimeException constraint(CidrInet4Network network, CidrInet4NetworkFormat format,
-                    CidrConstraintException.Constraint constraint) {
-                return held;
-            }
-
-            @Override
-            public RuntimeException constraint(long address, long prefixLength, CidrInet4NetworkFormat format,
-                    CidrConstraintException.Constraint constraint) {
-                return held;
-            }
-
-            @Override
             public RuntimeException constraint(CharSequence text, CidrInet4NetworkFormat format,
                     CidrConstraintException.Constraint constraint) {
+                return held;
+            }
+
+            @Override
+            public RuntimeException bound(CharSequence text, CidrInet4NetworkFormat format,
+                    CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
+                return held;
+            }
+
+            @Override
+            public RuntimeException unwritable(CidrInet4NetworkFormat format, CidrSyntaxException.Reason reason) {
                 return held;
             }
         };
@@ -102,20 +99,19 @@ final class HeldWriteRefusals {
             }
 
             @Override
-            public RuntimeException constraint(CidrInet6Network network, CidrInet6NetworkFormat format,
-                    CidrConstraintException.Constraint constraint) {
-                return held;
-            }
-
-            @Override
-            public RuntimeException constraint(long high, long low, long prefixLength, CidrInet6NetworkFormat format,
-                    CidrConstraintException.Constraint constraint) {
-                return held;
-            }
-
-            @Override
             public RuntimeException constraint(CharSequence text, CidrInet6NetworkFormat format,
                     CidrConstraintException.Constraint constraint) {
+                return held;
+            }
+
+            @Override
+            public RuntimeException bound(CharSequence text, CidrInet6NetworkFormat format,
+                    CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
+                return held;
+            }
+
+            @Override
+            public RuntimeException unwritable(CidrInet6NetworkFormat format, CidrSyntaxException.Reason reason) {
                 return held;
             }
         };
@@ -130,14 +126,23 @@ final class HeldWriteRefusals {
             }
 
             @Override
-            public RuntimeException constraint(HostName name, HostNameFormat format,
+            public RuntimeException constraint(CharSequence text, HostNameFormat format,
                     HostNameConstraintException.Constraint constraint) {
+                return held;
+            }
+        };
+    }
+
+    static HostFormat.WriteRefusal host(RuntimeException held) {
+        return new HostFormat.WriteRefusal() {
+            @Override
+            public RuntimeException syntax(CharSequence text, HostFormat format, HostSyntaxException.Reason reason,
+                    int index) {
                 return held;
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, HostNameFormat format,
-                    HostNameConstraintException.Constraint constraint) {
+            public RuntimeException unwritable(HostFormat format, HostSyntaxException.Reason reason) {
                 return held;
             }
         };
@@ -158,20 +163,13 @@ final class HeldWriteRefusals {
             }
 
             @Override
-            public RuntimeException constraint(HostPort hostPort, HostPortFormat format,
-                    HostPortConstraintException.Constraint constraint) {
+            public RuntimeException bound(CharSequence text, HostPortFormat format,
+                    HostPortConstraintException.Constraint constraint, int port, int bound) {
                 return held;
             }
 
             @Override
-            public RuntimeException constraint(long address, long port, HostPortFormat format,
-                    HostPortConstraintException.Constraint constraint) {
-                return held;
-            }
-
-            @Override
-            public RuntimeException constraint(long high, long low, long port, HostPortFormat format,
-                    HostPortConstraintException.Constraint constraint) {
+            public RuntimeException unwritable(HostPortFormat format, HostPortSyntaxException.Reason reason) {
                 return held;
             }
         };
@@ -186,8 +184,8 @@ final class HeldWriteRefusals {
             }
 
             @Override
-            public RuntimeException length(CharSequence text, MailboxFormat format,
-                    MailboxConstraintException.Constraint constraint, long bound) {
+            public RuntimeException length(MailboxFormat format, MailboxConstraintException.Constraint constraint,
+                    long count, long bound) {
                 return held;
             }
         };
@@ -202,8 +200,8 @@ final class HeldWriteRefusals {
             }
 
             @Override
-            public RuntimeException length(CharSequence text, IriFormat format,
-                    IriConstraintException.Constraint constraint, long bound) {
+            public RuntimeException length(IriFormat format, IriConstraintException.Constraint constraint, long count,
+                    long bound) {
                 return held;
             }
 
@@ -224,14 +222,14 @@ final class HeldWriteRefusals {
             }
 
             @Override
-            public RuntimeException length(CharSequence text, UriTemplateFormat format,
-                    UriTemplateConstraintException.Constraint constraint, long bound) {
+            public RuntimeException length(UriTemplateFormat format,
+                    UriTemplateConstraintException.Constraint constraint, long count, long bound) {
                 return held;
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, UriTemplateFormat format,
-                    UriTemplateConstraintException.Constraint constraint, long level) {
+            public RuntimeException bound(CharSequence text, UriTemplateFormat format,
+                    UriTemplateConstraintException.Constraint constraint, long level, long bound) {
                 return held;
             }
         };

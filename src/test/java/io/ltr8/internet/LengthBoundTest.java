@@ -390,7 +390,7 @@ class LengthBoundTest {
 
             @Override
             public RuntimeException length(CharSequence text, int from, int to, IriFormat format,
-                    IriConstraintException.Constraint constraint, long bound) {
+                    IriConstraintException.Constraint constraint, long count, long bound) {
                 return new Told(text + " " + from + " " + to + " " + constraint + " " + bound);
             }
 
@@ -409,7 +409,7 @@ class LengthBoundTest {
 
             @Override
             public RuntimeException length(CharSequence text, int from, int to, MailboxFormat format,
-                    MailboxConstraintException.Constraint constraint, long bound) {
+                    MailboxConstraintException.Constraint constraint, long count, long bound) {
                 return new Told(text + " " + from + " " + to + " " + constraint + " " + bound);
             }
         };
@@ -422,13 +422,13 @@ class LengthBoundTest {
 
             @Override
             public RuntimeException length(CharSequence t, int from, int to, UriTemplateFormat format,
-                    UriTemplateConstraintException.Constraint constraint, long bound) {
+                    UriTemplateConstraintException.Constraint constraint, long count, long bound) {
                 return new Told(t + " " + from + " " + to + " " + constraint + " " + bound);
             }
 
             @Override
-            public RuntimeException constraint(CharSequence t, int from, int to, UriTemplateFormat format,
-                    UriTemplateConstraintException.Constraint constraint, long level) {
+            public RuntimeException bound(CharSequence t, int from, int to, UriTemplateFormat format,
+                    UriTemplateConstraintException.Constraint constraint, long level, long bound) {
                 return new Told(constraint.name());
             }
         };

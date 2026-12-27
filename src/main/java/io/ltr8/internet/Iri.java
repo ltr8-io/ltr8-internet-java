@@ -251,7 +251,9 @@ public record Iri(String text, Optional<String> scheme, Optional<Authority> auth
     }
 
     /**
-     * RFC 3986 §3.2.2's host.
+     * RFC 3986 §3.2.2's host. A registered name is judged as {@code reg-name} is, and not as a host name, so
+     * {@code a_b.example} is one though {@link HostFormat} refuses it; {@link HostNameFormat} judges {@link #text()}
+     * as a host name where a caller needs one.
      *
      * @param kind which of the four forms it is
      * @param text the host as written, an IP literal without its brackets

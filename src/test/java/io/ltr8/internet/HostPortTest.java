@@ -249,6 +249,13 @@ class HostPortTest {
                     Constraint constraint) {
                 return new RuntimeException("constraint " + constraint + " " + text.subSequence(from, to));
             }
+
+            @Override
+            public RuntimeException bound(CharSequence text, int from, int to, HostPortFormat format,
+                    Constraint constraint, int port, int bound) {
+                return new RuntimeException("bound " + constraint + " " + text.subSequence(from, to) + " " + port + " "
+                        + bound);
+            }
         };
         HostPortFormat format = HostPortFormat.builder().readRefusal(refusal).build();
         assertEquals("name xn--bcher-kva.example true 8080", format.readValue("xn--bcher-kva.example:8080", value));
@@ -269,7 +276,7 @@ class HostPortTest {
         assertEquals(HostPortFormat.STANDARD.readHostPort("b\u00FCcher.example:80"),
                 HostPortFormat.STANDARD.readHostPort(good, 0, good.length));
 
-        assertEquals("constraint MIN_PORT [::1]:99", assertThrows(RuntimeException.class,
+        assertEquals("bound MIN_PORT [::1]:99 99 100", assertThrows(RuntimeException.class,
                 () -> HostPortFormat.builder().minPort(100).readRefusal(refusal).build().readValue("[::1]:99", value))
                 .getMessage());
     }
@@ -361,7 +368,8 @@ class HostPortTest {
                 () -> new HostPort(HostNameFormat.STANDARD.readHostName("a.example"), null));
         assertThrows(NullPointerException.class, () -> HostPortFormat.STANDARD.readValue("a.example:1", null));
         assertThrows(NullPointerException.class, () -> HostPortFormat.builder().readRefusal(null));
-        assertFalse(HostPortFormat.STANDARD.isWritable(null), "isWritable answers false for null");
+        assertFalse(HostPortFormat.STANDARD.isWritable((HostPort) null), "isWritable answers false for null");
+        assertFalse(HostPortFormat.STANDARD.isWritable((CharSequence) null), "isWritable answers false for null");
     }
 
     private static void assertRefused(String text, Reason reason, int index) {
@@ -383,6 +391,12 @@ class HostPortTest {
             @Override
             public RuntimeException constraint(CharSequence t, int from, int to, HostPortFormat format,
                     Constraint constraint) {
+                throw new AssertionError("refused for " + constraint);
+            }
+
+            @Override
+            public RuntimeException bound(CharSequence t, int from, int to, HostPortFormat format,
+                    Constraint constraint, int port, int bound) {
                 throw new AssertionError("refused for " + constraint);
             }
         }).build();

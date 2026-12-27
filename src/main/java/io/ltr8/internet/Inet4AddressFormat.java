@@ -54,7 +54,7 @@ public final class Inet4AddressFormat {
         }
         this.parser = options.build();
         this.withinGiven = Optional.ofNullable(builder.within);
-        this.excludingGiven = Optional.ofNullable(builder.excluding);
+        this.excludingGiven = Optional.ofNullable(builder.excluding).filter(networks -> !networks.isEmpty());
         this.within = new Networks(AddressFamily.IPV4, parser.within());
         this.excluding = new Networks(AddressFamily.IPV4, parser.excluding());
         this.readRefusal = builder.readRefusal;
@@ -68,7 +68,7 @@ public final class Inet4AddressFormat {
 
             @Override
             public Object constraint(CharSequence text, int from, int to, Constraint constraint, int address) {
-                throw read.constraint(text, from, to, Inet4AddressFormat.this, constraint, address);
+                throw read.constraint(text, from, to, Inet4AddressFormat.this, constraint);
             }
         };
         WriteRefusal write = writeRefusal;
@@ -95,7 +95,10 @@ public final class Inet4AddressFormat {
         return withinGiven;
     }
 
-    /** The networks given for {@code excluding}, as given; empty where it was not given, which excludes none. */
+    /**
+     * The networks given for {@code excluding}, as given; empty where it was not given or was given empty, each of
+     * which excludes none.
+     */
     public Optional<List<CidrInet4Network>> excluding() {
         return excludingGiven;
     }
@@ -238,6 +241,14 @@ public final class Inet4AddressFormat {
     }
 
     /**
+     * Whether {@link #write(StringBuilder, String)} would write {@code text}: as {@link #isValid(CharSequence)}
+     * answers, but false for null. It never throws, and calls neither refusal.
+     */
+    public boolean isWritable(CharSequence text) {
+        return text != null && isValid(text);
+    }
+
+    /**
      * Appends {@code address} as its dotted quad, which {@link #readInet4Address} reads back to an equal address.
      *
      * @throws RuntimeException what the format's {@link WriteRefusal} answers, by default an
@@ -247,10 +258,7 @@ public final class Inet4AddressFormat {
     public void write(StringBuilder sink, Inet4Address address) {
         Formats.sink(sink);
         int bits = bits(Objects.requireNonNull(address, "address"));
-        Constraint broken = judge(bits);
-        if (broken != null) {
-            throw writeRefusal.constraint(address, this, broken);
-        }
+        refuse(bits);
         InternetAddress.writeIpv4(bits, (Object) sink, 0);
     }
 
@@ -264,10 +272,7 @@ public final class Inet4AddressFormat {
      */
     public void write(StringBuilder sink, int address) {
         Formats.sink(sink);
-        Constraint broken = judge(address);
-        if (broken != null) {
-            throw writeRefusal.constraint((long) address, this, broken);
-        }
+        refuse(address);
         InternetAddress.writeIpv4(address, (Object) sink, 0);
     }
 
@@ -296,11 +301,22 @@ public final class Inet4AddressFormat {
      */
     public int write(byte[] destination, int offset, int address) {
         Objects.requireNonNull(destination, "destination");
-        Constraint broken = judge(address);
-        if (broken != null) {
-            throw writeRefusal.constraint((long) address, this, broken);
-        }
+        refuse(address);
         return InternetAddress.writeIpv4(address, destination, offset);
+    }
+
+    /**
+     * Refuses the address of the bits {@code address} where an option refuses it: its spelling, the dotted quad, made
+     * only now, is judged as a {@code String} written is, so that the write's refusal is handed what that write's is.
+     */
+    private void refuse(int address) {
+        if (judge(address) != null) {
+            StringBuilder spelling = new StringBuilder(15);
+            InternetAddress.writeIpv4(address, (Object) spelling, 0);
+            String text = spelling.toString();
+            parser.read(text, 0, text.length(), ADMITTED, writing);
+            throw Formats.admitted();
+        }
     }
 
     private static int bits(Inet4Address address) {
@@ -319,9 +335,12 @@ public final class Inet4AddressFormat {
      * What a read of an {@link Inet4AddressFormat} throws in place of an address it refuses: the format is built with
      * one, and throws what it answers, so that the caller owns the refusal's type and its wording. Each method is given
      * what the read was, the sequence and the range, the format that refused, and why it refused, and answers the
-     * exception to throw, which must not be null. It is called only where a read refuses, and never by a
-     * {@code tryRead} or {@link #isValid}. The sequence must not be retained past the call. No method has a default, so
-     * that a refusal answers each kind itself.
+     * exception to throw, which must not be null. It is called only where a read refuses, and never by a {@code
+     * tryRead} or {@link #isValid}. The sequence must not be retained past the call. A read hands it the very sequence
+     * the read was given, the same reference, with the range, so that a caller may know its call by it. A read of a
+     * {@code byte[]} hands a {@link CharSequence} view of the octets, one character for each octet, made only for the
+     * refusal: one small object over the array, which copies none of it. No method has a default, so that a refusal
+     * answers each kind itself.
      */
     public interface ReadRefusal {
 
@@ -335,11 +354,11 @@ public final class Inet4AddressFormat {
                 int index);
 
         /**
-         * The exception for {@code [from, to)} of {@code text}, the address of the bits {@code address}, which breaks
-         * {@code constraint}, the first option of {@code format} in judging order it breaks.
+         * The exception for {@code [from, to)} of {@code text}, an address, which breaks {@code constraint}, the first
+         * option of {@code format} in judging order it breaks.
          */
         RuntimeException constraint(CharSequence text, int from, int to, Inet4AddressFormat format,
-                Constraint constraint, int address);
+                Constraint constraint);
 
         /**
          * The refusal a format reads with where it is given none: an {@link InternetAddressSyntaxException} or an
@@ -353,10 +372,13 @@ public final class Inet4AddressFormat {
     /**
      * What a write of an {@link Inet4AddressFormat} throws in place of a value it refuses: the format is built with
      * one, and throws what it answers, which must not be null. A write refuses where the format's read would refuse the
-     * text it would write. Each method is handed what the write was asked to write, the address, its bits or the text,
-     * then the format that refused, then why it refused. Nothing is boxed or copied to hand it over: a number is an
-     * int's, widened to {@code long}. It is called only where a write refuses, and the sink is then as it was. No
-     * method has a default, so that a refusal answers each kind itself.
+     * text it would write. Each method is handed the text of what the write was asked to write, then the format that
+     * refused, then why it refused. It is called only where a write refuses, and the sink is then as it was. No method
+     * has a default, so that a refusal answers each kind itself.
+     *
+     * <p>A write of a {@code String} hands the caller's own {@code String}. A write of an address or of its bits hands
+     * the address's dotted quad, as the format writes it, made only for the refusal; every address has one, so it is
+     * refused only for a constraint.
      */
     public interface WriteRefusal {
 
@@ -366,16 +388,10 @@ public final class Inet4AddressFormat {
          */
         RuntimeException syntax(CharSequence text, Inet4AddressFormat format, Reason reason, int index);
 
-        /** The exception for {@code address}, a write of an address, which breaks {@code constraint}. */
-        RuntimeException constraint(Inet4Address address, Inet4AddressFormat format, Constraint constraint);
-
         /**
-         * The exception for the address of the bits {@code address}, a write of its bits or into octets, which breaks
-         * {@code constraint}; the bits are an {@code int}'s, widened.
+         * The exception for {@code text}, a {@code String} written or the spelling of an address written, which names
+         * an address that breaks {@code constraint}.
          */
-        RuntimeException constraint(long address, Inet4AddressFormat format, Constraint constraint);
-
-        /** The exception for {@code text}, a {@code String} written that names an address, which breaks the constraint. */
         RuntimeException constraint(CharSequence text, Inet4AddressFormat format, Constraint constraint);
 
         /**
@@ -390,7 +406,7 @@ public final class Inet4AddressFormat {
     /**
      * The options of an {@link Inet4AddressFormat} and its refusals, each unset or the library's until given; an
      * option given twice is the second. A list is the set it holds: an empty {@code within} admits no address and is
-     * refused, and an empty {@code excluding} excludes none.
+     * refused, and an empty {@code excluding} excludes none, as unset does.
      */
     public static final class Builder {
 

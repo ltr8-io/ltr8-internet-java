@@ -30,6 +30,11 @@ import java.util.Optional;
  * from {@link java.net.URI}, {@link Iri#toJavaUri()} and {@link Iri#fromJavaUri}, is no read or write of the text, and
  * stays on {@link Iri}.
  *
+ * <p>An authority's host is RFC 3986's {@code host}, and a registered name is judged as its {@code reg-name} (RFC
+ * 3987's {@code ireg-name} under the IRI grammar): unreserved characters, percent-encodings and sub-delims, and not a
+ * host name. So {@code http://a_b.example/} is read, though {@link HostFormat} and {@link HostNameFormat} refuse
+ * {@code a_b.example}. A caller who needs the host to be a host name reads {@link Iri.Host#text()} with one of them.
+ *
  * <p>A value this format's read answers is a value its write writes, under every option. A bound on the text's length
  * is the one option under which that could fail, where a write chose another spelling than the one read, a shorter or a
  * longer one; a reference is written as the text it was read from, so its length is the one judged at the read, and the
@@ -79,7 +84,8 @@ public final class IriFormat {
 
             @Override
             public Object length(CharSequence text, int from, int to, Constraint constraint, int bound) {
-                throw read.length(text, from, to, IriFormat.this, constraint, bound);
+                throw read.length(text, from, to, IriFormat.this, constraint, LengthBound.count(text, from, to),
+                        bound);
             }
 
             @Override
@@ -96,7 +102,7 @@ public final class IriFormat {
 
             @Override
             public Object length(CharSequence text, int from, int to, Constraint constraint, int bound) {
-                throw write.length(text, IriFormat.this, constraint, bound);
+                throw write.length(IriFormat.this, constraint, LengthBound.count(text, from, to), bound);
             }
 
             @Override
@@ -273,6 +279,14 @@ public final class IriFormat {
     }
 
     /**
+     * Whether {@link #write(StringBuilder, String)} would write {@code text}: as {@link #isValid(CharSequence)}
+     * answers, but false for null. It never throws, and calls neither refusal.
+     */
+    public boolean isWritable(CharSequence text) {
+        return text != null && isValid(text);
+    }
+
+    /**
      * Appends {@code value}'s text, which {@link #readIri} reads back to an equal reference, where this format's read
      * admits it.
      *
@@ -302,9 +316,12 @@ public final class IriFormat {
      * What a read of an {@link IriFormat} throws in place of a reference it refuses: the format is built with one, and
      * throws what it answers, so that the caller owns the refusal's type and its wording. Each method is given what the
      * read was, the sequence and the range, the format that refused, and why it refused, and answers the exception to
-     * throw, which must not be null. It is called only where a read refuses, and never by a {@code tryRead} or
-     * {@link #isValid}. The sequence must not be retained past the call. No method has a default, so that a refusal
-     * answers each kind itself.
+     * throw, which must not be null. It is called only where a read refuses, and never by a {@code tryRead} or {@link
+     * #isValid}. The sequence must not be retained past the call. A read hands it the very sequence the read was given,
+     * the same reference, with the range, so that a caller may know its call by it. A read of a {@code byte[]} hands a
+     * {@link CharSequence} view of the octets, one character for each octet, made only for the refusal: one small
+     * object over the array, which copies none of it. No method has a default, so that a refusal answers each kind
+     * itself.
      */
     public interface ReadRefusal {
 
@@ -317,17 +334,20 @@ public final class IriFormat {
         RuntimeException syntax(CharSequence text, int from, int to, IriFormat format, Reason reason, int index);
 
         /**
-         * The exception for {@code [from, to)} of {@code text}, whose length in code points breaks {@code bound}, the
-         * {@code minLength} or {@code maxLength} of {@code format} that {@code constraint} names. It is judged before
-         * the grammar, and the read stops counting at the bound, so it has no count to hand.
+         * The exception for {@code [from, to)} of {@code text}, whose length in code points, {@code count}, breaks
+         * {@code bound}, the {@code minLength} or {@code maxLength} of {@code format} that {@code constraint} names.
+         * It is judged before the grammar. The read stops at the bound; the range is counted whole only once it has
+         * refused, to hand {@code count}.
          */
         RuntimeException length(CharSequence text, int from, int to, IriFormat format, Constraint constraint,
-                long bound);
+                long count, long bound);
 
         /**
          * The exception for {@code [from, to)} of {@code text}, a reference whose scheme ends at {@code schemeEnd}, an
          * index into {@code text}, or -1 where it has none, which breaks {@code constraint}, the first option of
-         * {@code format} in judging order it breaks.
+         * {@code format} in judging order it breaks: {@link Constraint#ALLOW_RELATIVE}, {@link Constraint#SCHEMES} or
+         * {@link Constraint#ALLOW_FRAGMENT}. {@link Constraint#MIN_LENGTH} and {@link Constraint#MAX_LENGTH} arrive by
+         * {@link #length} instead.
          */
         RuntimeException constraint(CharSequence text, int from, int to, IriFormat format, Constraint constraint,
                 int schemeEnd);
@@ -344,10 +364,13 @@ public final class IriFormat {
     /**
      * What a write of an {@link IriFormat} throws in place of a value it refuses: the format is built with one, and
      * throws what it answers, which must not be null. A write refuses where the format's read would refuse the text it
-     * would write. Each method is handed what the write was asked to write, the text, then the format that refused,
-     * then why it refused. A reference is its text, so a write of one hands the text the reference holds, and nothing
-     * is copied to hand it over. It is called only where a write refuses, and the sink is then as it was. No method has
-     * a default, so that a refusal answers each kind itself.
+     * would write. It is called only where a write refuses, and the sink is then as it was. No method has a default,
+     * so that a refusal answers each kind itself.
+     *
+     * <p>{@link #syntax} and {@link #constraint} are handed the text of what the write was asked to write: the caller's
+     * own {@code String}, or the text an {@link Iri} holds, which is what the write would have appended, so nothing is
+     * made to hand it over. {@link #length} is handed no text, since a reference may be long: the format, which bound,
+     * the text's count in code points and the bound.
      */
     public interface WriteRefusal {
 
@@ -357,10 +380,16 @@ public final class IriFormat {
          */
         RuntimeException syntax(CharSequence text, IriFormat format, Reason reason, int index);
 
-        /** The exception for {@code text}, whose length in code points breaks {@code bound}. */
-        RuntimeException length(CharSequence text, IriFormat format, Constraint constraint, long bound);
+        /**
+         * The exception for a text written whose length in code points, {@code count}, breaks {@code bound}, the
+         * {@code minLength} or {@code maxLength} of {@code format} that {@code constraint} names.
+         */
+        RuntimeException length(IriFormat format, Constraint constraint, long count, long bound);
 
-        /** The exception for {@code text}, whose scheme ends at {@code schemeEnd}, -1 where it has none. */
+        /**
+         * The exception for {@code text}, whose scheme ends at {@code schemeEnd}, -1 where it has none, which breaks
+         * {@code constraint}, as {@link ReadRefusal#constraint} is handed it.
+         */
         RuntimeException constraint(CharSequence text, IriFormat format, Constraint constraint, int schemeEnd);
 
         /**

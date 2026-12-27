@@ -34,9 +34,10 @@ interface HostPortRefusal<T> {
      * Answers a host and port the parser's options refuse: the text over {@code [from, to)} of {@code text} is one,
      * and it breaks {@code constraint}.
      *
+     * @param port the port, 0 to 65535, or -1 where there is none
      * @return the parse's result
      */
-    T constraint(CharSequence text, int from, int to, Constraint constraint);
+    T constraint(CharSequence text, int from, int to, Constraint constraint, int port);
 
     /**
      * The refusal each of whose methods calls the function given for it, of the same name.
@@ -53,8 +54,8 @@ interface HostPortRefusal<T> {
                 return syntax.syntax(text, from, to, reason, index);
             }
             @Override
-            public T constraint(CharSequence text, int from, int to, Constraint broken) {
-                return constraint.constraint(text, from, to, broken);
+            public T constraint(CharSequence text, int from, int to, Constraint broken, int port) {
+                return constraint.constraint(text, from, to, broken, port);
             }
         };
     }
@@ -88,6 +89,6 @@ interface HostPortRefusal<T> {
     @FunctionalInterface
     interface ConstraintFunction<T> {
         /** As {@link HostPortRefusal#constraint}. */
-        T constraint(CharSequence text, int from, int to, Constraint constraint);
+        T constraint(CharSequence text, int from, int to, Constraint constraint, int port);
     }
 }

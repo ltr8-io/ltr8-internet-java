@@ -50,7 +50,10 @@ public final class HostPortSyntaxException extends HostPortParserException {
         /** The port holds a character other than an ASCII digit; the index is the first. */
         PORT,
 
-        /** The port is digits above 65535 (RFC 6335 §6); the index is its first digit. */
+        /**
+         * The port is digits above 65535 (RFC 6335 §6); the index is its first digit. A write by parts refuses a port
+         * outside -1 to 65535 for it too, with the index -1.
+         */
         PORT_RANGE
     }
 
@@ -88,7 +91,7 @@ public final class HostPortSyntaxException extends HostPortParserException {
                     refused[0] = r;
                     refused[1] = i;
                     return Boolean.FALSE;
-                }, (text, f, t, constraint) -> {
+                }, (text, f, t, constraint, port) -> {
                     throw new IllegalStateException("a parser with no option refused " + constraint);
                 }));
         if (refused[0] != reason || !Integer.valueOf(index).equals(refused[1])) {
@@ -121,6 +124,20 @@ public final class HostPortSyntaxException extends HostPortParserException {
         };
     }
 
+    /**
+     * What a write throws by default for a value it has no text for: {@code reason} and the index -1, since no text
+     * was written. A host that is an IPv6 address with a scope is {@link Reason#HOST}, caused by the host's own
+     * refusal, {@link HostSyntaxException.Reason#ZONE_IDENTIFIER}; a port outside -1 to 65535 is
+     * {@link Reason#PORT_RANGE}.
+     */
+    static HostPortSyntaxException unwritable(Reason reason) {
+        HostSyntaxException cause = reason == Reason.HOST || reason == Reason.HOST_TOO_LONG
+                ? HostSyntaxException.unwritable(HostSyntaxException.Reason.ZONE_IDENTIFIER) : null;
+        String detail = cause != null ? "has a host that " + cause.detail()
+                : "has a port written outside -1 to 65535, which has no text";
+        return new HostPortSyntaxException(reason, -1, detail, cause);
+    }
+
     private HostPortSyntaxException(Reason reason, int index, String detail, HostSyntaxException cause) {
         super("the text " + detail, cause);
         this.reason = reason;
@@ -133,7 +150,10 @@ public final class HostPortSyntaxException extends HostPortParserException {
         return reason;
     }
 
-    /** The index, from 0, the {@link Reason} names, or -1 where it names none. */
+    /**
+     * The index, from 0, the {@link Reason} names, or -1 where it names none, and where a write refused a value that
+     * its form has no text for, through the write refusal's {@code unwritable}.
+     */
     public int index() {
         return index;
     }

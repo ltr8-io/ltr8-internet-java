@@ -34,7 +34,8 @@ class FormatSurfaceTest {
                     "tryReadLong(CharSequence,int,int)", "tryReadValue(CharSequence,MacAddressValue)",
                     "tryReadValue(CharSequence,int,int,MacAddressValue)", "tryReadString(CharSequence)",
                     "tryReadString(CharSequence,int,int)", "isValid(CharSequence)", "isValid(CharSequence,int,int)",
-                    "isValid(byte[],int,int)", "isWritable(byte[])", "isWritable(long)", "write(StringBuilder,byte[])",
+                    "isValid(byte[],int,int)", "isWritable(CharSequence)", "isWritable(byte[])", "isWritable(long)",
+                    "write(StringBuilder,byte[])",
                     "write(StringBuilder,long)", "write(StringBuilder,String)", "write(byte[],int,long)")),
             Map.entry(Inet4AddressFormat.class, union(reads("Inet4Address", "Inet4AddressValue"), Set.of("within()",
                     "excluding()", "isWritable(Inet4Address)", "isWritable(int)", "write(StringBuilder,Inet4Address)",
@@ -54,9 +55,10 @@ class FormatSurfaceTest {
                     "write(byte[],int,long,long,int)"))),
             Map.entry(HostNameFormat.class, union(reads("HostName", "HostNameValue"), Set.of("allowIdn()",
                     "isWritable(HostName)", "write(StringBuilder,HostName)", "write(StringBuilder,String)"))),
-            Map.entry(HostFormat.class, union(reads("Host", "HostValue"), Set.of("isWritable(Host)", "isWritable(int)",
-                    "isWritable(long,long)", "write(StringBuilder,Host)", "write(StringBuilder,int)",
-                    "write(StringBuilder,long,long)", "write(StringBuilder,String)"))),
+            Map.entry(HostFormat.class, union(reads("Host", "HostValue"), Set.of("isWritable(Host)", "isWritable(Address)",
+                    "isWritable(int)", "isWritable(long,long)", "write(StringBuilder,Host)",
+                    "write(StringBuilder,Address)", "write(StringBuilder,int)", "write(StringBuilder,long,long)",
+                    "write(StringBuilder,String)"))),
             Map.entry(HostPortFormat.class, union(reads("HostPort", "HostPortValue"), Set.of("allowIdn()",
                     "allowNoPort()", "minPort()", "maxPort()", "isWritable(HostPort)", "isWritable(int,int)",
                     "isWritable(long,long,int)", "write(StringBuilder,HostPort)", "write(StringBuilder,int,int)",
@@ -96,11 +98,12 @@ class FormatSurfaceTest {
 
     /**
      * The reads every format of a value read from octets has: of its type, by its value function and as a
-     * {@code String}, each whole, ranged and of octets, with a {@code tryRead} of the first two, and the check.
+     * {@code String}, each whole, ranged and of octets, with a {@code tryRead} of the first two, and the checks of a
+     * text: whether it reads, and whether it writes.
      */
     private static Set<String> reads(String type, String value) {
         Set<String> reads = new TreeSet<>(Set.of("field STANDARD", "builder()", "isValid(CharSequence)",
-                "isValid(CharSequence,int,int)", "isValid(byte[],int,int)"));
+                "isValid(CharSequence,int,int)", "isValid(byte[],int,int)", "isWritable(CharSequence)"));
         for (String[] each : List.of(new String[] {type, ""}, new String[] {"Value", "," + value},
                 new String[] {"String", ""})) {
             String name = each[0].equals(type) ? type : each[0];
@@ -190,7 +193,10 @@ class FormatSurfaceTest {
 
     /**
      * Each type a format reads, and the {@code String} it reads as given, has exactly one read of the whole text, one
-     * of a range and one write to a {@link StringBuilder}, in the plain shapes a binder looks for by signature.
+     * of a range and one write to a {@link StringBuilder}, in the plain shapes a binder looks for by signature. The
+     * shapes bound are of the methods named {@code read}: the checks, {@code isValid} and {@code isWritable}, and the
+     * {@code tryRead} forms are left out of them, so that a check of a text, which answers a {@code boolean} of a
+     * {@code CharSequence}, is no read of a {@code boolean}.
      */
     @Test
     void eachTypeHasOneReadOfEachShapeAndOneWrite() {
@@ -238,7 +244,9 @@ class FormatSurfaceTest {
 
     /**
      * Every method of a {@code ReadRefusal} and a {@code WriteRefusal} is handed the format that refused, typed as that
-     * format, once: after what was read or written and before why, which is the first enum it is handed.
+     * format, once: after what was read or written and before why, which is the first enum it is handed. A method
+     * handed nothing of the text, a write's {@code length} and {@code unwritable}, is handed the format first, and
+     * every other method a text first.
      */
     @Test
     void eachRefusalMethodIsHandedItsFormatBeforeWhy() {
@@ -254,7 +262,11 @@ class FormatSurfaceTest {
                     List<Class<?>> parameters = List.of(method.getParameterTypes());
                     assertEquals(1, parameters.stream().filter(type -> type == format).count(), method::toString);
                     int at = parameters.indexOf(format);
-                    assertTrue(at > 0 && parameters.get(at + 1).isEnum(), method::toString);
+                    boolean textless = method.getName().equals("unwritable") || nested.getSimpleName()
+                            .equals("WriteRefusal") && method.getName().equals("length");
+                    assertTrue(textless ? at == 0 : at > 0, method::toString);
+                    assertTrue(parameters.get(at + 1).isEnum(), method::toString);
+                    assertTrue(textless || parameters.get(0) == CharSequence.class, method::toString);
                     assertTrue(parameters.subList(0, at).stream().noneMatch(Class::isEnum), method::toString);
                 }
             }

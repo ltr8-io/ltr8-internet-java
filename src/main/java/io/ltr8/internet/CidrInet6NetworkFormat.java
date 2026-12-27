@@ -66,7 +66,7 @@ public final class CidrInet6NetworkFormat {
         this.minPrefix = builder.minPrefix;
         this.maxPrefix = builder.maxPrefix;
         this.withinGiven = Optional.ofNullable(builder.within);
-        this.excludingGiven = Optional.ofNullable(builder.excluding);
+        this.excludingGiven = Optional.ofNullable(builder.excluding).filter(networks -> !networks.isEmpty());
         this.within = new Networks(AddressFamily.IPV6, parser.within());
         this.excluding = new Networks(AddressFamily.IPV6, parser.excluding());
         this.readRefusal = builder.readRefusal;
@@ -81,7 +81,14 @@ public final class CidrInet6NetworkFormat {
             @Override
             public Object constraint(CharSequence text, int from, int to, Constraint constraint, long high, long low,
                     int prefixLength) {
-                throw read.constraint(text, from, to, CidrInet6NetworkFormat.this, constraint, high, low, prefixLength);
+                CidrInet6NetworkFormat format = CidrInet6NetworkFormat.this;
+                throw switch (constraint) {
+                    case MIN_PREFIX -> read.bound(text, from, to, format, constraint, prefixLength,
+                            minPrefix.getAsLong());
+                    case MAX_PREFIX -> read.bound(text, from, to, format, constraint, prefixLength,
+                            maxPrefix.getAsLong());
+                    default -> read.constraint(text, from, to, format, constraint);
+                };
             }
         };
         WriteRefusal write = writeRefusal;
@@ -94,7 +101,12 @@ public final class CidrInet6NetworkFormat {
             @Override
             public Object constraint(CharSequence text, int from, int to, Constraint constraint, long high, long low,
                     int prefixLength) {
-                throw write.constraint(text, CidrInet6NetworkFormat.this, constraint);
+                CidrInet6NetworkFormat format = CidrInet6NetworkFormat.this;
+                throw switch (constraint) {
+                    case MIN_PREFIX -> write.bound(text, format, constraint, prefixLength, minPrefix.getAsLong());
+                    case MAX_PREFIX -> write.bound(text, format, constraint, prefixLength, maxPrefix.getAsLong());
+                    default -> write.constraint(text, format, constraint);
+                };
             }
         };
     }
@@ -119,7 +131,10 @@ public final class CidrInet6NetworkFormat {
         return withinGiven;
     }
 
-    /** The networks given for {@code excluding}, as given; empty where it was not given, which excludes none. */
+    /**
+     * The networks given for {@code excluding}, as given; empty where it was not given or was given empty, each of
+     * which excludes none.
+     */
     public Optional<List<CidrInet6Network>> excluding() {
         return excludingGiven;
     }
@@ -268,6 +283,14 @@ public final class CidrInet6NetworkFormat {
     }
 
     /**
+     * Whether {@link #write(StringBuilder, String)} would write {@code text}: as {@link #isValid(CharSequence)}
+     * answers, but false for null. It never throws, and calls neither refusal.
+     */
+    public boolean isWritable(CharSequence text) {
+        return text != null && isValid(text);
+    }
+
+    /**
      * Appends {@code network} as its address, {@code /} and its prefix length, which {@link #readCidrInet6Network}
      * reads back to an equal network.
      *
@@ -280,10 +303,7 @@ public final class CidrInet6NetworkFormat {
         byte[] prefix = Objects.requireNonNull(network, "network").prefix();
         long high = Networks.high(prefix);
         long low = Networks.low(prefix);
-        Constraint broken = judge(high, low, network.prefixLength());
-        if (broken != null) {
-            throw writeRefusal.constraint(network, this, broken);
-        }
+        refuse(high, low, network.prefixLength());
         InternetAddress.writePrefixLength(network.prefixLength(), sink, InternetAddress.writeIpv6(high, low,
                 (Object) sink, 0));
     }
@@ -294,9 +314,9 @@ public final class CidrInet6NetworkFormat {
      * reads back to the same three.
      *
      * @throws RuntimeException what the format's {@link WriteRefusal} answers, as
-     *         {@link #write(StringBuilder, CidrInet6Network)} refuses
-     * @throws IllegalArgumentException if {@code prefixLength} is outside 0 to 128, which no read hands a value
-     * function
+     *         {@link #write(StringBuilder, CidrInet6Network)} refuses; or what {@link WriteRefusal#unwritable}
+     *         answers, by default a {@link CidrSyntaxException} of no index, where {@code prefixLength} is outside 0
+     *         to 128, which no read hands a value function
      * @throws NullPointerException if {@code sink} is null
      */
     public void write(StringBuilder sink, long high, long low, int prefixLength) {
@@ -324,8 +344,8 @@ public final class CidrInet6NetworkFormat {
      * {@link #write(StringBuilder, long, long, int)} appends it.
      *
      * @return the index after the last octet written
-     * @throws RuntimeException what the format's {@link WriteRefusal} answers, for a network the options refuse
-     * @throws IllegalArgumentException if {@code prefixLength} is outside 0 to 128
+     * @throws RuntimeException what the format's {@link WriteRefusal} answers, for a network the options refuse or a
+     *         prefix length outside 0 to 128
      * @throws IndexOutOfBoundsException if {@code destination} has too little room from {@code offset}, before anything
      *         is written
      * @throws NullPointerException if {@code destination} is null
@@ -336,18 +356,23 @@ public final class CidrInet6NetworkFormat {
         return CidrInet6Network.writeText(high, low, prefixLength, destination, offset);
     }
 
+    /**
+     * Refuses the network of the halves {@code high} and {@code low} and of {@code prefixLength} where it has no text,
+     * by {@link WriteRefusal#unwritable}, or where an option refuses it: then the text the write would have appended,
+     * made only now, is judged as a {@code String} written is, so that the write's refusal is handed what that write's
+     * is.
+     */
     private void refuse(long high, long low, int prefixLength) {
-        checkPrefixLength(prefixLength);
-        Constraint broken = judge(high, low, prefixLength);
-        if (broken != null) {
-            throw writeRefusal.constraint(high, low, prefixLength, this, broken);
-        }
-    }
-
-    private static void checkPrefixLength(int prefixLength) {
         if (prefixLength < 0 || prefixLength > CidrInet6Network.FAMILY_BITS) {
-            throw new IllegalArgumentException("prefix length " + prefixLength + " is outside 0-"
-                    + CidrInet6Network.FAMILY_BITS);
+            throw writeRefusal.unwritable(this, prefixLength < 0 ? Reason.PREFIX_LENGTH : Reason.PREFIX_ABOVE_WIDTH);
+        }
+        if (judge(high, low, prefixLength) != null) {
+            StringBuilder spelling = new StringBuilder(43);
+            InternetAddress.writePrefixLength(prefixLength, spelling, InternetAddress.writeIpv6(high, low,
+                    (Object) spelling, 0));
+            String text = spelling.toString();
+            parser.read(text, 0, text.length(), ADMITTED, writing);
+            throw Formats.admitted();
         }
     }
 
@@ -373,9 +398,12 @@ public final class CidrInet6NetworkFormat {
      * What a read of a {@link CidrInet6NetworkFormat} throws in place of a network it refuses: the format is built with
      * one, and throws what it answers, so that the caller owns the refusal's type and its wording. Each method is given
      * what the read was, the sequence and the range, the format that refused, and why it refused, and answers the
-     * exception to throw, which must not be null. It is called only where a read refuses, and never by a
-     * {@code tryRead} or {@link #isValid}. The sequence must not be retained past the call. No method has a default, so
-     * that a refusal answers each kind itself.
+     * exception to throw, which must not be null. It is called only where a read refuses, and never by a {@code
+     * tryRead} or {@link #isValid}. The sequence must not be retained past the call. A read hands it the very sequence
+     * the read was given, the same reference, with the range, so that a caller may know its call by it. A read of a
+     * {@code byte[]} hands a {@link CharSequence} view of the octets, one character for each octet, made only for the
+     * refusal: one small object over the array, which copies none of it. No method has a default, so that a refusal
+     * answers each kind itself.
      */
     public interface ReadRefusal {
 
@@ -389,12 +417,21 @@ public final class CidrInet6NetworkFormat {
                 int index);
 
         /**
-         * The exception for {@code [from, to)} of {@code text}, the network of the halves {@code high} and {@code low}
-         * and of {@code prefixLength}, which breaks {@code constraint}, the first in judging order it breaks.
+         * The exception for {@code [from, to)} of {@code text}, a network, which breaks {@code constraint}, the first
+         * in judging order it breaks: {@link Constraint#ZERO_HOST_BITS}, {@link Constraint#WITHIN} or
+         * {@link Constraint#EXCLUDING}. {@link Constraint#MIN_PREFIX} and {@link Constraint#MAX_PREFIX}, which have a
+         * figure, arrive by {@link #bound} instead.
          */
         RuntimeException constraint(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
-                Constraint constraint, long high, long low,
-                int prefixLength);
+                Constraint constraint);
+
+        /**
+         * The exception for {@code [from, to)} of {@code text}, a network whose prefix length, {@code prefixLength},
+         * breaks {@code bound}: the {@code minPrefix} of {@code format} where {@code constraint} is
+         * {@link Constraint#MIN_PREFIX}, its {@code maxPrefix} where it is {@link Constraint#MAX_PREFIX}.
+         */
+        RuntimeException bound(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
+                Constraint constraint, long prefixLength, long bound);
 
         /**
          * The refusal a format reads with where it is given none: a {@link CidrSyntaxException} or a
@@ -408,10 +445,15 @@ public final class CidrInet6NetworkFormat {
     /**
      * What a write of a {@link CidrInet6NetworkFormat} throws in place of a value it refuses: the format is built with
      * one, and throws what it answers, which must not be null. A write refuses where the format's read would refuse the
-     * text it would write. Each method is handed what the write was asked to write, the network, its parts or the text,
-     * beside why it refused. Nothing is boxed or copied to hand it over: a prefix length is an int's, widened to {@code
-     * long}. It is called only where a write refuses, and the sink is then as it was. No method has a default, so that
-     * a refusal answers each kind itself.
+     * text it would write. Each method is handed the text of what the write was asked to write, where there is one,
+     * then the format that refused, then why it refused, and a bound's figures. It is called only where a write
+     * refuses, and the sink is then as it was. No method has a default, so that a refusal answers each kind itself.
+     *
+     * <p>A write of a {@code String} hands the caller's own {@code String}. A write of a network or of its parts that
+     * an option refuses hands the text the write would have appended, made only for the refusal: the address in RFC
+     * 5952's text, {@code /} and the prefix length in its fewest digits. A prefix length outside 0 to 128, which a
+     * write by parts may be given and no read answers, has no text, and is refused by {@link #unwritable}, handed
+     * nothing of the value.
      */
     public interface WriteRefusal {
 
@@ -421,19 +463,25 @@ public final class CidrInet6NetworkFormat {
          */
         RuntimeException syntax(CharSequence text, CidrInet6NetworkFormat format, Reason reason, int index);
 
-        /** The exception for {@code network}, a write of a network, which breaks {@code constraint}. */
-        RuntimeException constraint(CidrInet6Network network, CidrInet6NetworkFormat format, Constraint constraint);
+        /**
+         * The exception for {@code text}, a {@code String} written or the text of a network written, which breaks
+         * {@code constraint}, as {@link ReadRefusal#constraint} is handed it.
+         */
+        RuntimeException constraint(CharSequence text, CidrInet6NetworkFormat format, Constraint constraint);
 
         /**
-         * The exception for the network of the halves {@code high} and {@code low} and of {@code prefixLength}, a
-         * write of its parts or into octets, which breaks {@code constraint}; the prefix length is an {@code int}'s,
-         * widened.
+         * The exception for {@code text}, a network whose prefix length breaks {@code bound}, as
+         * {@link ReadRefusal#bound} is handed it.
          */
-        RuntimeException constraint(long high, long low, long prefixLength, CidrInet6NetworkFormat format,
-                Constraint constraint);
+        RuntimeException bound(CharSequence text, CidrInet6NetworkFormat format, Constraint constraint,
+                long prefixLength, long bound);
 
-        /** The exception for {@code text}, a {@code String} written that names a network, which breaks the constraint. */
-        RuntimeException constraint(CharSequence text, CidrInet6NetworkFormat format, Constraint constraint);
+        /**
+         * The exception for a write by parts of a prefix length outside 0 to 128, which has no text:
+         * {@code reason} is {@link Reason#PREFIX_ABOVE_WIDTH} for one above 128 and {@link Reason#PREFIX_LENGTH} for a
+         * negative one. Nothing of the value is handed, since the format cannot spell it.
+         */
+        RuntimeException unwritable(CidrInet6NetworkFormat format, Reason reason);
 
         /**
          * The refusal a format writes with where it is given none: a {@link CidrSyntaxException} or a
@@ -447,7 +495,7 @@ public final class CidrInet6NetworkFormat {
     /**
      * The options of a {@link CidrInet6NetworkFormat} and its refusals, each unset or the library's until given; an
      * option given twice is the second. A list is the set it holds: an empty {@code within} admits no network and is
-     * refused, and an empty {@code excluding} excludes none.
+     * refused, and an empty {@code excluding} excludes none, as unset does.
      */
     public static final class Builder {
 

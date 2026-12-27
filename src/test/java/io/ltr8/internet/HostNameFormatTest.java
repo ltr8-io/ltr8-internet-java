@@ -187,7 +187,10 @@ class HostNameFormatTest {
         assertFalse(ASCII.isWritable(idn));
         assertTrue(HostNameFormat.STANDARD.isWritable(idn));
         assertTrue(ASCII.isWritable(HostNameFormat.STANDARD.readHostName("example.com")));
-        assertFalse(ASCII.isWritable(null));
+        assertFalse(ASCII.isWritable((HostName) null));
+        assertFalse(ASCII.isWritable((CharSequence) null));
+        assertTrue(ASCII.isWritable("example.com"));
+        assertFalse(ASCII.isWritable("b\u00FCcher.example"));
     }
 
     @Test
@@ -216,12 +219,6 @@ class HostNameFormatTest {
                     @Override
                     public RuntimeException syntax(CharSequence text, HostNameFormat format,
                             HostSyntaxException.Reason reason, int index) {
-                        formats.add(format);
-                        return answered;
-                    }
-
-                    @Override
-                    public RuntimeException constraint(HostName name, HostNameFormat format, Constraint constraint) {
                         formats.add(format);
                         return answered;
                     }

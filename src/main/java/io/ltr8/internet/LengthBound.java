@@ -56,6 +56,17 @@ final class LengthBound {
                 : CodePoints.isShorterThan((CharSequence) text, from, to, min);
     }
 
+    /**
+     * The length in code points of {@code [from, to)} of {@code text}, as a refusal is handed it: of a sequence, its
+     * code points; of the {@link Octets} a read of a {@code byte[]} hands, the code points of the octets as UTF-8,
+     * each maximal subpart of an ill-formed sequence one. Counted only where a read or a write has refused the length,
+     * so that the read itself never counts past the bound.
+     */
+    static long count(CharSequence text, int from, int to) {
+        return Octets.source(text) instanceof byte[] octets ? CodePoints.length(octets, from, to)
+                : CodePoints.length(text, from, to);
+    }
+
     /** The message of a constraint exception for a text's length. */
     static String refusal(boolean tooShort, int bound) {
         return (tooShort ? "the text is shorter than minLength, " : "the text is longer than maxLength, ") + bound

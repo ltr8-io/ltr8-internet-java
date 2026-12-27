@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.net.Inet6Address;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -304,6 +305,36 @@ class RefusalHoldsNothingOfTheTextTest {
         holdsNothing("{+QZX}", () -> levelOne.write(sink, UriTemplateFormat.STANDARD.readUriTemplate("{+QZX}")));
         holdsNothing("{QZX", () -> levelOne.write(sink, "{QZX"));
         holdsNothing("0A-1B-2C-3D-4E-5G", () -> MacAddressFormat.STANDARD.write(sink, "0A-1B-2C-3D-4E-5G"));
+        assertEquals(0, sink.length(), "a refused write appends nothing");
+    }
+
+    /**
+     * A value the form has no text for is refused with the reason alone, and its exception, whose index is -1, holds
+     * nothing of the value: each is checked against the text the value would have, were it written.
+     */
+    @Test
+    void noUnwritableValueIsHeldByItsRefusal() throws Exception {
+        StringBuilder sink = new StringBuilder();
+        Inet6Address scoped = Inet6Address.getByAddress(null, Inet6AddressFormat.STANDARD
+                .readInet6Address("fe80:abcd::7").getAddress(), 3);
+        holdsNothing("fe80:abcd::7%3", () -> Inet6AddressFormat.STANDARD.write(sink, scoped));
+        holdsNothing("fe80:abcd::7%3", () -> HostFormat.STANDARD.write(sink, new Host.Address(scoped)));
+        holdsNothing("[fe80:abcd::7%3]:8080", () -> HostPortFormat.STANDARD.write(sink,
+                HostPort.of(new Host.Address(scoped), 8080)));
+        holdsNothing("198.51.100.7:99999", () -> HostPortFormat.STANDARD.write(sink, 0xC6336407, 99999));
+        holdsNothing("198.51.100.0/40", () -> CidrInet4NetworkFormat.STANDARD.write(sink, 0xC6336400, 40));
+        holdsNothing("fe80:abcd::/200", () -> CidrInet6NetworkFormat.STANDARD.write(sink, 0xFE80ABCD00000000L, 0L,
+                200));
+        holdsNothing("0A-1B-2C-3D-4E-5F-6A", () -> MacAddressFormat.STANDARD.write(sink, new byte[] {0x0A, 0x1B,
+            0x2C, 0x3D, 0x4E, 0x5F, 0x6A}));
+        holdsNothing("1A-0A-1B-2C-3D-4E-5F", () -> MacAddressFormat.STANDARD.write(sink, 0x1A0A1B2C3D4E5FL));
+        for (Executable unwritable : List.<Executable>of(() -> Inet6AddressFormat.STANDARD.write(sink, scoped),
+                () -> HostPortFormat.STANDARD.write(sink, 0xC6336407, 99999),
+                () -> CidrInet4NetworkFormat.STANDARD.write(sink, 0xC6336400, 40),
+                () -> MacAddressFormat.STANDARD.write(sink, new byte[7]))) {
+            Throwable refused = assertThrows(IllegalArgumentException.class, unwritable);
+            assertEquals(-1, refused.getClass().getMethod("index").invoke(refused), refused::toString);
+        }
         assertEquals(0, sink.length(), "a refused write appends nothing");
     }
 

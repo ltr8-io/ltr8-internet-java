@@ -123,7 +123,7 @@ final class ThrowingRefusal {
 
         @Override
         public Object constraint(CharSequence text, int from, int to,
-                HostPortConstraintException.Constraint constraint) {
+                HostPortConstraintException.Constraint constraint, int port) {
             throw new HostPortConstraintException(constraint);
         }
     };

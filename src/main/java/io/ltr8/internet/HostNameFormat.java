@@ -215,6 +215,14 @@ public final class HostNameFormat {
     }
 
     /**
+     * Whether {@link #write(StringBuilder, String)} would write {@code text}: as {@link #isValid(CharSequence)}
+     * answers, but false for null. It never throws, and calls neither refusal.
+     */
+    public boolean isWritable(CharSequence text) {
+        return text != null && isValid(text);
+    }
+
+    /**
      * Appends {@link HostName#unicode()} of {@code name}, its canonical text, which {@link #readHostName} reads back to
      * an equal name.
      *
@@ -226,7 +234,7 @@ public final class HostNameFormat {
         Formats.sink(sink);
         Objects.requireNonNull(name, "name");
         if (name.isIdn() && !parser.allowIdn()) {
-            throw writeRefusal.constraint(name, this, Constraint.ALLOW_IDN);
+            throw writeRefusal.constraint(name.unicode(), this, Constraint.ALLOW_IDN);
         }
         sink.append(name.unicode());
     }
@@ -249,9 +257,12 @@ public final class HostNameFormat {
      * What a read of a {@link HostNameFormat} throws in place of a name it refuses: the format is built with one, and
      * throws what it answers, so that the caller owns the refusal's type and its wording. Each method is given what the
      * read was, the sequence and the range, the format that refused, and why it refused, and answers the exception to
-     * throw, which must not be null. It is called only where a read refuses, and never by a {@code tryRead} or
-     * {@link #isValid}. The sequence must not be retained past the call. No method has a default, so that a refusal
-     * answers each kind itself.
+     * throw, which must not be null. It is called only where a read refuses, and never by a {@code tryRead} or {@link
+     * #isValid}. The sequence must not be retained past the call. A read hands it the very sequence the read was given,
+     * the same reference, with the range, so that a caller may know its call by it. A read of a {@code byte[]} hands a
+     * {@link CharSequence} view of the octets, one character for each octet, made only for the refusal: one small
+     * object over the array, which copies none of it. No method has a default, so that a refusal answers each kind
+     * itself.
      */
     public interface ReadRefusal {
 
@@ -278,9 +289,13 @@ public final class HostNameFormat {
     /**
      * What a write of a {@link HostNameFormat} throws in place of a value it refuses: the format is built with one, and
      * throws what it answers, which must not be null. A write refuses where the format's read would refuse the text it
-     * would write. Each method is handed what the write was asked to write, the name or the text, then the format that
-     * refused, then why it refused. It is called only where a write refuses, and the sink is then as it was. No method
-     * has a default, so that a refusal answers each kind itself.
+     * would write. Each method is handed the text of what the write was asked to write, then the format that refused,
+     * then why it refused. It is called only where a write refuses, and the sink is then as it was. No method has a
+     * default, so that a refusal answers each kind itself.
+     *
+     * <p>A write of a {@code String} hands the caller's own {@code String}. A write of a {@link HostName} hands the text
+     * the write would have appended, {@link HostName#unicode()}, which the name holds, so nothing is made for it; every
+     * name has that text, so it is refused only for a constraint.
      */
     public interface WriteRefusal {
 
@@ -290,10 +305,10 @@ public final class HostNameFormat {
          */
         RuntimeException syntax(CharSequence text, HostNameFormat format, Reason reason, int index);
 
-        /** The exception for {@code name}, a write of a name, which breaks {@code constraint}. */
-        RuntimeException constraint(HostName name, HostNameFormat format, Constraint constraint);
-
-        /** The exception for {@code text}, a {@code String} written that names a host name, which breaks the constraint. */
+        /**
+         * The exception for {@code text}, a {@code String} written or the text of a name written, which names a host
+         * name that breaks {@code constraint}.
+         */
         RuntimeException constraint(CharSequence text, HostNameFormat format, Constraint constraint);
 
         /**
