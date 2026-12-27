@@ -34,16 +34,11 @@ is this port's own.
 - **A value with no text is refused at `unwritable`, not with an `IllegalArgumentException`.** An IPv6 address with
   a scope, written by `Inet6AddressFormat`, `HostFormat` or `HostPortFormat`, a prefix length outside 0 to the width,
   a port outside -1 to 65535, and an EUI of another width are refused through the `WriteRefusal`'s new
-  `unwritable(format, reason)`, handed the format and a reason of the format's syntax exception and nothing of the
-  value. The library's own exception is that syntax exception, with the index -1. `isWritable` answers false for each.
-  `MacAddressFormat.WriteRefusal` and `HostFormat.WriteRefusal` are no longer functional interfaces.
-- **An unwritable value's reason is the library's own, a change a caller sees.** Every `unwritable` is
-  `unwritable(format, InternetTextException.Reason reason)`, in place of the syntax `Reason` above, and the default
-  refusal throws the new `InternetTextException` of that reason, with no index and no cause, in place of the syntax
-  exception of index -1: `SCOPED_ADDRESS` in `Inet6AddressFormat`, `HostFormat` and `HostPortFormat` alike, where it
-  was `UNEXPECTED_CHARACTER`, `ZONE_IDENTIFIER` and `HOST`; `EUI_WIDTH` for `LENGTH`; `PREFIX_LENGTH` for
-  `PREFIX_LENGTH` and `PREFIX_ABOVE_WIDTH`; and `PORT` for `PORT_RANGE`. The syntax reasons stay, each one a read
-  gives.
+  `unwritable(format, InternetTextException.Reason reason)`, handed the format and a reason and nothing of the value.
+  The reason is the library's own: `SCOPED_ADDRESS` in all three formats alike, `EUI_WIDTH`, `PREFIX_LENGTH` and
+  `PORT`. The library's own refusal throws the new `InternetTextException` of that reason, with no index and no cause.
+  `isWritable` answers false for each. `MacAddressFormat.WriteRefusal` and `HostFormat.WriteRefusal` are no longer
+  functional interfaces.
 - **A network's host bits are refused at `hostBits`, with its prefix length.** Both network formats' `ReadRefusal`
   and `WriteRefusal` gain `hostBits(text, from, to, format, prefixLength)` and `hostBits(text, format, prefixLength)`,
   which every read and write of a network or its parts with host bits set reaches, handed the text as `constraint` is;
