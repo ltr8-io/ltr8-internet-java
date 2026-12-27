@@ -1,14 +1,14 @@
 package io.ltr8.internet;
 
 /**
- * A refusal of a mailbox by {@link Mailbox}'s reads and a {@link MailboxParser}'s: a {@link MailboxSyntaxException} where
- * the text is not a mailbox, or a {@link MailboxConstraintException} where a parser's options do not admit it. A caller
- * catches this one type and switches over it, and the switch needs no {@code default}, as the permitted kinds are all there
- * are:
+ * A refusal of a mailbox by a read or a write of {@link MailboxFormat} with its default refusal: a
+ * {@link MailboxSyntaxException} where the text is not a mailbox, or a {@link MailboxConstraintException} where a
+ * format's options do not admit it. A caller catches this one type and switches over it, and the switch needs no
+ * {@code default}, as the permitted kinds are all there are:
  *
  * <pre>{@code
  * try {
- *     return parser.parse(text);
+ *     return format.readMailbox(text);
  * } catch (MailboxParserException e) {
  *     throw switch (e) {
  *         case MailboxSyntaxException s -> new BadRequest("not a mailbox: " + s.reason());

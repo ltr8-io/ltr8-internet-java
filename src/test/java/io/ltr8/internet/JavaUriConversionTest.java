@@ -21,6 +21,16 @@ import org.junit.jupiter.api.Test;
  */
 class JavaUriConversionTest {
 
+    private static final IriFormat URI_FORMAT = IriFormat.builder().grammar(Iri.Grammar.URI).build();
+
+    /** The format of {@code grammar}, with no option set. */
+    private static IriFormat format(Iri.Grammar grammar) {
+        return switch (grammar) {
+            case URI -> URI_FORMAT;
+            case IRI -> IriFormat.STANDARD;
+        };
+    }
+
     private static final List<String> TABLE = List.of(
             "https://example.com/a/b?x=1#frag", "urn:isbn:0451450523", "/local/orders.tn", "", "#", "?q",
             "mailto:a@example.com", "http://[::1]:8080/", "http://u:p@h:80/p",
@@ -89,7 +99,7 @@ class JavaUriConversionTest {
         List<String> texts = new ArrayList<>(TABLE);
         texts.addAll(IriEquivalenceTest.KNOWN);
         for (String text : texts) {
-            Optional<Iri> value = Iri.tryParse(text, Iri.Grammar.URI);
+            Optional<Iri> value = URI_FORMAT.tryReadIri(text);
             if (value.isPresent()) {
                 assertEquals(legacy(LegacyJavaUri::uriGrammar, value.get()),
                         legacy(LegacyJavaUri::iriGrammar, value.get()), text);
@@ -99,7 +109,7 @@ class JavaUriConversionTest {
 
     @Test
     void aRefusalCarriesTheReferenceAndWhatJavaNetUriSaid() {
-        Iri value = Iri.parse("http://[v7.abc]/\u3000", Iri.Grammar.IRI);
+        Iri value = IriFormat.STANDARD.readIri("http://[v7.abc]/\u3000");
         JavaUriConversionException refused = assertThrows(JavaUriConversionException.class, value::toJavaUri);
         assertEquals("Malformed IPv6 address", refused.reason());
         // in "http://[v7.abc]/%E3%80%80", the text java.net.URI was given
@@ -112,10 +122,10 @@ class JavaUriConversionTest {
 
     @Test
     void aValueWithNoSpaceUcscharIsGivenToJavaNetUriAsWritten() {
-        Iri value = Iri.parse("https://\u4F8B\u3048.test/\u6CE8\u6587.tn", Iri.Grammar.IRI);
+        Iri value = IriFormat.STANDARD.readIri("https://\u4F8B\u3048.test/\u6CE8\u6587.tn");
         assertEquals(value.text(), value.toJavaUri().toString());
         assertEquals("https://example.com/a%C2%A0b%E2%80%A8",
-                Iri.parse("https://example.com/a\u00A0b\u2028", Iri.Grammar.IRI).toJavaUri().toString());
+                IriFormat.STANDARD.readIri("https://example.com/a\u00A0b\u2028").toJavaUri().toString());
     }
 
     private static void agree(String text) {
@@ -124,7 +134,7 @@ class JavaUriConversionTest {
     }
 
     private static void agree(String text, Iri.Grammar grammar, Function<Iri, URI> oracle) {
-        Optional<Iri> read = Iri.tryParse(text, grammar);
+        Optional<Iri> read = format(grammar).tryReadIri(text);
         if (read.isEmpty()) {
             return;
         }

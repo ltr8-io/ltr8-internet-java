@@ -60,7 +60,7 @@ public final class MacAddressSyntaxException extends IllegalArgumentException {
 
     /**
      * The index, from 0, the {@link Reason} names. The text is the range read, and the index counts from the start of
-     * the sequence given, so a ranged parse's index is into the caller's own buffer and the text's end is the range's.
+     * the sequence given, so a ranged read's index is into the caller's own buffer and the text's end is the range's.
      * Every character of the text before the index is ASCII, so its offset into the text is the same counted in
      * UTF-16 units, code points or UTF-8 octets.
      */

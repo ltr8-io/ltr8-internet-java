@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.ltr8.internet.MacAddressFormat.Width;
 import io.ltr8.internet.MacAddressSyntaxException.Reason;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -16,37 +17,39 @@ class MacAddressTest {
 
     private static final String BEFORE = "mac ";
     private static final String AFTER = "-0";
+    private static final MacAddressFormat EUI48 = MacAddressFormat.STANDARD;
+    private static final MacAddressFormat EUI64 = MacAddressFormat.builder().width(Width.EUI_64).build();
 
     private static void refuses(String text, Reason reason, int index) {
         MacAddressSyntaxException thrown = assertThrows(MacAddressSyntaxException.class,
-                () -> MacAddress.parseEui48(text));
+                () -> EUI48.readBytes(text));
         assertEquals(List.of(reason, index), List.of(thrown.reason(), thrown.index()), text);
-        assertFalse(MacAddress.isEui48(text), text);
-        assertTrue(MacAddress.tryParseEui48(text).isEmpty(), text);
+        assertFalse(EUI48.isValid(text), text);
+        assertTrue(EUI48.tryReadBytes(text).isEmpty(), text);
         String buffer = BEFORE + text + AFTER;
         int from = BEFORE.length();
         int to = from + text.length();
         MacAddressSyntaxException ranged = assertThrows(MacAddressSyntaxException.class,
-                () -> MacAddress.parseEui48(buffer, from, to));
+                () -> EUI48.readBytes(buffer, from, to));
         assertEquals(List.of(reason, index + from), List.of(ranged.reason(), ranged.index()), text);
-        assertFalse(MacAddress.isEui48(buffer, from, to), text);
-        assertTrue(MacAddress.tryParseEui48(buffer, from, to).isEmpty(), text);
+        assertFalse(EUI48.isValid(buffer, from, to), text);
+        assertTrue(EUI48.tryReadBytes(buffer, from, to).isEmpty(), text);
     }
 
     private static void refuses64(String text, Reason reason, int index) {
         MacAddressSyntaxException thrown = assertThrows(MacAddressSyntaxException.class,
-                () -> MacAddress.parseEui64(text));
+                () -> EUI64.readBytes(text));
         assertEquals(List.of(reason, index), List.of(thrown.reason(), thrown.index()), text);
-        assertFalse(MacAddress.isEui64(text), text);
-        assertTrue(MacAddress.tryParseEui64(text).isEmpty(), text);
+        assertFalse(EUI64.isValid(text), text);
+        assertTrue(EUI64.tryReadBytes(text).isEmpty(), text);
         String buffer = BEFORE + text + AFTER;
         int from = BEFORE.length();
         int to = from + text.length();
         MacAddressSyntaxException ranged = assertThrows(MacAddressSyntaxException.class,
-                () -> MacAddress.parseEui64(buffer, from, to));
+                () -> EUI64.readBytes(buffer, from, to));
         assertEquals(List.of(reason, index + from), List.of(ranged.reason(), ranged.index()), text);
-        assertFalse(MacAddress.isEui64(buffer, from, to), text);
-        assertTrue(MacAddress.tryParseEui64(buffer, from, to).isEmpty(), text);
+        assertFalse(EUI64.isValid(buffer, from, to), text);
+        assertTrue(EUI64.tryReadBytes(buffer, from, to).isEmpty(), text);
     }
 
     @Test
@@ -98,16 +101,16 @@ class MacAddressTest {
     void theFormsThatDoNotThrowReadTheSameOctets() {
         byte[] expected = {0x00, 0x1B, 0x63, (byte) 0x84, 0x45, (byte) 0xE6};
         for (String text : List.of("00-1B-63-84-45-E6", "00:1b:63:84:45:e6", "00:1B:63:84:45:e6")) {
-            assertArrayEquals(expected, MacAddress.parseEui48(text), text);
-            assertArrayEquals(expected, MacAddress.tryParseEui48(text).orElseThrow(), text);
-            assertTrue(MacAddress.isEui48(text), text);
+            assertArrayEquals(expected, EUI48.readBytes(text), text);
+            assertArrayEquals(expected, EUI48.tryReadBytes(text).orElseThrow(), text);
+            assertTrue(EUI48.isValid(text), text);
             String buffer = BEFORE + text + AFTER;
             int to = BEFORE.length() + text.length();
-            assertArrayEquals(expected, MacAddress.parseEui48(buffer, BEFORE.length(), to), text);
-            assertArrayEquals(expected, MacAddress.tryParseEui48(buffer, BEFORE.length(), to).orElseThrow(), text);
-            assertTrue(MacAddress.isEui48(buffer, BEFORE.length(), to), text);
+            assertArrayEquals(expected, EUI48.readBytes(buffer, BEFORE.length(), to), text);
+            assertArrayEquals(expected, EUI48.tryReadBytes(buffer, BEFORE.length(), to).orElseThrow(), text);
+            assertTrue(EUI48.isValid(buffer, BEFORE.length(), to), text);
         }
-        assertArrayEquals(new byte[] {-1, -1, -1, -1, -1, -1}, MacAddress.parseEui48("ff-ff-ff-ff-ff-ff"));
+        assertArrayEquals(new byte[] {-1, -1, -1, -1, -1, -1}, EUI48.readBytes("ff-ff-ff-ff-ff-ff"));
     }
 
     /** RFC 9542 §2.2.1's examples are hyphenated; the colon spelling reads to the same octets. */
@@ -115,35 +118,35 @@ class MacAddressTest {
     void theEui64FormsThatDoNotThrowReadTheSameOctets() {
         byte[] expected = {0x02, 0x00, 0x5E, 0x10, 0x00, 0x00, 0x00, (byte) 0xAB};
         for (String text : List.of("02-00-5E-10-00-00-00-AB", "02:00:5e:10:00:00:00:ab", "02:00:5E:10:00:00:00:aB")) {
-            assertArrayEquals(expected, MacAddress.parseEui64(text), text);
-            assertArrayEquals(expected, MacAddress.tryParseEui64(text).orElseThrow(), text);
-            assertTrue(MacAddress.isEui64(text), text);
+            assertArrayEquals(expected, EUI64.readBytes(text), text);
+            assertArrayEquals(expected, EUI64.tryReadBytes(text).orElseThrow(), text);
+            assertTrue(EUI64.isValid(text), text);
             String buffer = BEFORE + text + AFTER;
             int to = BEFORE.length() + text.length();
-            assertArrayEquals(expected, MacAddress.parseEui64(buffer, BEFORE.length(), to), text);
-            assertArrayEquals(expected, MacAddress.tryParseEui64(buffer, BEFORE.length(), to).orElseThrow(), text);
-            assertTrue(MacAddress.isEui64(buffer, BEFORE.length(), to), text);
+            assertArrayEquals(expected, EUI64.readBytes(buffer, BEFORE.length(), to), text);
+            assertArrayEquals(expected, EUI64.tryReadBytes(buffer, BEFORE.length(), to).orElseThrow(), text);
+            assertTrue(EUI64.isValid(buffer, BEFORE.length(), to), text);
         }
         assertArrayEquals(new byte[] {-1, -1, -1, -1, -1, -1, -1, -1},
-                MacAddress.parseEui64("ff-ff-ff-ff-ff-ff-ff-ff"));
+                EUI64.readBytes("ff-ff-ff-ff-ff-ff-ff-ff"));
     }
 
     @Test
     void theMessageNamesTheWidth() {
         assertEquals("not an EUI-64 address: expected 23 characters at index 17",
-                assertThrows(MacAddressSyntaxException.class, () -> MacAddress.parseEui64("00-1B-63-84-45-E6"))
+                assertThrows(MacAddressSyntaxException.class, () -> EUI64.readBytes("00-1B-63-84-45-E6"))
                         .getMessage());
         assertEquals("not an EUI-48 address: expected 17 characters at index 17",
-                assertThrows(MacAddressSyntaxException.class, () -> MacAddress.parseEui48("02-00-5E-10-00-00-00-01"))
+                assertThrows(MacAddressSyntaxException.class, () -> EUI48.readBytes("02-00-5E-10-00-00-00-01"))
                         .getMessage());
     }
 
     @Test
     void nullIsRefusedAtEntry() {
-        assertThrows(NullPointerException.class, () -> MacAddress.parseEui48(null));
-        assertThrows(NullPointerException.class, () -> MacAddress.isEui48(null));
-        assertThrows(NullPointerException.class, () -> MacAddress.parseEui64(null));
-        assertThrows(NullPointerException.class, () -> MacAddress.tryParseEui64(null));
-        assertThrows(NullPointerException.class, () -> MacAddress.isEui64(null));
+        assertThrows(NullPointerException.class, () -> EUI48.readBytes(null));
+        assertThrows(NullPointerException.class, () -> EUI48.isValid(null));
+        assertThrows(NullPointerException.class, () -> EUI64.readBytes(null));
+        assertThrows(NullPointerException.class, () -> EUI64.tryReadBytes(null));
+        assertThrows(NullPointerException.class, () -> EUI64.isValid(null));
     }
 }

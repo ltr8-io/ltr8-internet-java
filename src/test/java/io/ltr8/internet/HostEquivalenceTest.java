@@ -67,15 +67,15 @@ class HostEquivalenceTest {
         try {
             expected = LegacyHostName.parse(text);
         } catch (LegacyHostName.Refused refused) {
-            HostSyntaxException thrown = refusal(text, () -> HostName.parse(text));
+            HostSyntaxException thrown = refusal(text, () -> HostNameFormat.STANDARD.readHostName(text));
             assertEquals(refused.getMessage(), thrown.detail(), text);
-            assertEquals(false, HostName.isValid(text), text);
+            assertEquals(false, HostNameFormat.STANDARD.isValid(text), text);
             return;
         }
-        HostName name = HostName.parse(text);
+        HostName name = HostNameFormat.STANDARD.readHostName(text);
         assertEquals(List.of(expected.unicode(), expected.ascii(), expected.idn()),
                 List.of(name.unicode(), name.ascii(), name.isIdn()), text);
-        assertEquals(name, HostName.tryParse(text).orElseThrow(), text);
+        assertEquals(name, HostNameFormat.STANDARD.tryReadHostName(text).orElseThrow(), text);
     }
 
     private static void agreeHost(String text) {
@@ -83,19 +83,19 @@ class HostEquivalenceTest {
         try {
             expected = LegacyHostName.parseHost(text);
         } catch (LegacyHostName.Refused refused) {
-            HostSyntaxException thrown = refusal(text, () -> Host.parse(text));
+            HostSyntaxException thrown = refusal(text, () -> HostFormat.STANDARD.readHost(text));
             assertEquals(refused.getMessage(), thrown.detail(), text);
-            assertEquals(false, Host.isValid(text), text);
+            assertEquals(false, HostFormat.STANDARD.isValid(text), text);
             return;
         }
-        Host host = Host.parse(text);
+        Host host = HostFormat.STANDARD.readHost(text);
         if (expected instanceof InetAddress address) {
             assertEquals(new Host.Address(address), host, text);
         } else {
             LegacyHostName.Name name = (LegacyHostName.Name) expected;
             assertEquals(name.ascii(), assertInstanceOf(HostName.class, host, text).ascii(), text);
         }
-        assertEquals(host, Host.tryParse(text).orElseThrow(), text);
+        assertEquals(host, HostFormat.STANDARD.tryReadHost(text).orElseThrow(), text);
     }
 
     private static HostSyntaxException refusal(String text, Runnable parse) {

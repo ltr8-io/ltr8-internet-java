@@ -6,7 +6,6 @@ import io.ltr8.unicode.units.CodePoints;
 import io.ltr8.unicode.units.Utf8;
 
 import java.util.Locale;
-import java.util.Optional;
 
 /**
  * A domain name as a host names it: labels of letters, digits and hyphens (RFC 1123 §2.1), or internationalized
@@ -35,8 +34,8 @@ import java.util.Optional;
  * and copied only where a label is internationalized or a refusal is worded. A name whose labels are letters,
  * digits and hyphens is judged without copying, and its value holds the text's {@code String} where that is the
  * whole text and already lowercase, which is safe to share since a {@code String} cannot change; any other name's
- * value holds names the parse builds. It must not change during a call, and nothing else retains it after the call
- * returns. A {@link HostNameParser} reads octets too.
+ * value holds names the read builds. It must not change during a call, and nothing else retains it after the call
+ * returns. {@link HostNameFormat} reads a name, from text or octets, and writes it.
  */
 public final class HostName implements Host {
 
@@ -49,7 +48,7 @@ public final class HostName implements Host {
     /** Read once: {@code values()} copies the array on every call. */
     static final Reason[] REASONS = Reason.values();
 
-    /** The value function of {@link #parse}: a parser given it builds the name itself, and judges it once. */
+    /** The value function of a format's read: a parser given it builds the name itself, and judges it once. */
     static final HostNameValue<HostName> NEW = HostName::of;
 
     private final String unicode;
@@ -62,58 +61,17 @@ public final class HostName implements Host {
         this.idn = idn;
     }
 
-    /**
-     * The host name {@code text} spells, in any spelling of it.
-     *
-     * @throws HostSyntaxException if it is not a host name
-     * @throws NullPointerException if {@code text} is null
-     */
-    public static HostName parse(CharSequence text) {
-        return HostNameParser.ANY.parse(text);
+    /** A builder of the engine of {@link HostNameFormat}. */
+    static HostNameParser.Builder parser() {
+        return new HostNameParser.Builder();
     }
 
     /**
-     * The host name {@code text} spells over {@code [from, to)}.
-     *
-     * @throws HostSyntaxException if it is not a host name
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if {@code text} is null
-     */
-    public static HostName parse(CharSequence text, int from, int to) {
-        return HostNameParser.ANY.parse(text, from, to);
-    }
-
-    public static Optional<HostName> tryParse(CharSequence text) {
-        return HostNameParser.ANY.tryParse(text);
-    }
-
-    public static Optional<HostName> tryParse(CharSequence text, int from, int to) {
-        return HostNameParser.ANY.tryParse(text, from, to);
-    }
-
-    /** Whether {@code text} is a host name; allocates nothing for a name of letters, digits and hyphens. */
-    public static boolean isValid(CharSequence text) {
-        return HostNameParser.ANY.isValid(text);
-    }
-
-    public static boolean isValid(CharSequence text, int from, int to) {
-        return HostNameParser.ANY.isValid(text, from, to);
-    }
-
-    /**
-     * A builder of a parser of host names that may refuse an internationalized one: a parser built from it makes a
-     * {@code HostName} with {@link #value()} and throws a refusal, until {@link HostNameParser.Builder#reading} is
-     * given other functions.
-     */
-    public static HostNameParser.Builder<HostName> parser() {
-        return new HostNameParser.Builder<>(NEW, HostNameRefusal.throwing());
-    }
-
-    /**
-     * The value function {@link #parse} makes its value with, for a parser that reads {@code HostName} values with a
-     * refusal of its own: a parser given it builds the name it has judged. Called directly, it judges the text over
-     * {@code [from, to)} as {@code parse} does, a sequence a parse of octets hands it read as UTF-8, and throws an
-     * {@link IllegalArgumentException} where that is not a host name whose {@link #isIdn()} is {@code idn}.
+     * The value function {@link HostNameFormat#readHostName(CharSequence)} makes its value with, for a read that
+     * builds {@code HostName} values beside other kinds, as {@link HostValue#of} binds it: a read given it builds the
+     * name it has judged. Called directly, it judges the text over {@code [from, to)} as a read does, a sequence a
+     * read of octets hands it read as UTF-8, and throws an {@link IllegalArgumentException} where that is not a host
+     * name whose {@link #isIdn()} is {@code idn}.
      */
     public static HostNameValue<HostName> value() {
         return NEW;

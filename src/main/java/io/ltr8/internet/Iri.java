@@ -8,18 +8,20 @@ import java.util.Optional;
 
 /**
  * A URI-reference (RFC 3986 §4.1) or IRI-reference (RFC 3987 §2.2), held as the text it was written as and split into
- * its components, each the substring the text holds. Every instance a parse returns is a reference the grammar it was
+ * its components, each the substring the text holds. Every instance a read returns is a reference the grammar it was
  * read under admits; the canonical constructor, which a record cannot hide, checks only that no component is null,
- * so a value from elsewhere is judged by parsing its text.
+ * so a value from elsewhere is judged by reading its text.
  *
  * <p>Two values are equal exactly when their texts are: the components are a function of the text, and the
  * comparison RFC 3986 §6.2.1 calls simple string comparison is the one every rule built on this needs. A
  * component is absent when the text has no delimiter for it, and present but empty when it has the delimiter and
  * nothing after it -- {@code a:?} has an empty query and {@code a:} none, which RFC 3986 §5.3 says are different.
  *
- * <p>Text to parse is any {@link CharSequence}, read in place; {@link IriReferenceParser} also reads a range of one
- * or of octets. It must not change during a call, and only the value, which holds the text as a {@code String},
- * outlives the call: a whole {@code String} is held as itself.
+ * <p>{@link IriFormat} reads a reference under one grammar and writes it: {@link IriFormat#STANDARD} reads an
+ * IRI-reference, and {@link IriFormat.Builder#grammar} sets {@link Grammar#URI} for a URI-reference. Text to read is
+ * any {@link CharSequence}, read in place, a range of one, or a range of octets. It must not change during a call,
+ * and only the value, which holds the text as a {@code String}, outlives the call: a whole {@code String} is held as
+ * itself.
  *
  * @param text      the reference as written
  * @param scheme    the scheme, without its {@code :}
@@ -44,7 +46,7 @@ public record Iri(String text, Optional<String> scheme, Optional<Authority> auth
 
     private static final String HEX_DIGITS = "0123456789ABCDEF";
 
-    /** The value function of {@link IriReferenceParser#parse(CharSequence)}, which a read builds directly. */
+    /** The value function of {@link IriFormat#readIri(CharSequence)}, which a read builds directly. */
     static final IriValue<Iri> NEW = Iri::of;
 
     public Iri {
@@ -57,30 +59,9 @@ public record Iri(String text, Optional<String> scheme, Optional<Authority> auth
     }
 
     /**
-     * {@code text} as a reference under {@code grammar}, as {@link IriReferenceParser#URI_REFERENCE} or
-     * {@link IriReferenceParser#IRI_REFERENCE} reads it: a text of up to 8,192 code points.
-     *
-     * @throws IriSyntaxException if the grammar does not admit it
-     * @throws IriConstraintException if it is longer
-     * @throws NullPointerException if {@code text} or {@code grammar} is null
-     */
-    public static Iri parse(CharSequence text, Grammar grammar) {
-        return parser(grammar).parse(text);
-    }
-
-    public static Optional<Iri> tryParse(CharSequence text, Grammar grammar) {
-        return parser(grammar).tryParse(text);
-    }
-
-    /** Whether {@link #parse} would return a reference; allocates nothing. */
-    public static boolean isValid(CharSequence text, Grammar grammar) {
-        return parser(grammar).isValid(text);
-    }
-
-    /**
      * The reference {@code text} is over {@code [from, to)}, split at the boundaries {@link IriValue#of} receives:
-     * the value function a caller binds to a parser to build an {@code Iri}. Like the canonical constructor it trusts
-     * what it is given, so the boundaries must be ones a parse found.
+     * the value function a caller gives {@link IriFormat#readValue(CharSequence, IriValue)} to build an {@code Iri}.
+     * Like the canonical constructor it trusts what it is given, so the boundaries must be ones a read found.
      *
      * @throws IndexOutOfBoundsException if a component's range is not within {@code text}
      * @throws NullPointerException if {@code text} is null
@@ -110,26 +91,14 @@ public record Iri(String text, Optional<String> scheme, Optional<Authority> auth
                 fragmentAt >= 0 ? Optional.of(Octets.string(text, fragmentAt + 1, to)) : Optional.empty());
     }
 
-    /**
-     * A builder of a parser of URI-references (RFC 3986) that may refuse a length, a relative one, a scheme or a
-     * fragment: a parser built from it makes an {@code Iri} with {@link #of} and throws a refusal, until
-     * {@link IriReferenceParser.Builder#reading} is given other functions.
-     */
-    public static IriReferenceParser.Builder<Iri> uriParser() {
-        return new IriReferenceParser.Builder<>(Grammar.URI, NEW, IriRefusal.throwing(Grammar.URI));
+    /** A builder of the engine of an {@link IriFormat} of URI-references (RFC 3986). */
+    static IriReferenceParser.Builder uriParser() {
+        return new IriReferenceParser.Builder(Grammar.URI);
     }
 
-    /**
-     * A builder of a parser of IRI-references (RFC 3987) that may refuse a length, a relative one, a scheme or a
-     * fragment, as {@link #uriParser()} makes one of URI-references.
-     */
-    public static IriReferenceParser.Builder<Iri> iriParser() {
-        return new IriReferenceParser.Builder<>(Grammar.IRI, NEW, IriRefusal.throwing(Grammar.IRI));
-    }
-
-    private static IriReferenceParser<Iri> parser(Grammar grammar) {
-        return Objects.requireNonNull(grammar, "grammar") == Grammar.IRI ? IriReferenceParser.IRI_REFERENCE
-                : IriReferenceParser.URI_REFERENCE;
+    /** A builder of the engine of an {@link IriFormat} of IRI-references (RFC 3987). */
+    static IriReferenceParser.Builder iriParser() {
+        return new IriReferenceParser.Builder(Grammar.IRI);
     }
 
     /** Whether this is a relative reference (RFC 3986 §4.2): one with no scheme. */
@@ -144,6 +113,11 @@ public record Iri(String text, Optional<String> scheme, Optional<Authority> auth
      * U+200A, U+2028, U+3000 and their kin): those are percent-encoded as UTF-8, and the {@code URI}'s
      * {@link URI#toString()} is otherwise this text. A reference read under {@link Grammar#URI} is US-ASCII, so its
      * text is given to {@code URI} unchanged.
+     *
+     * <p>It judges nothing of this reference, which a format admitted when it read it, and takes no format: no
+     * {@code maxLength} applies. An {@code Iri} longer than a format's {@code maxLength} exists only where a format of
+     * a larger maximum read it, and its {@code URI} does not come back through the narrower format by
+     * {@link #fromJavaUri(URI, IriFormat)}, which refuses it as that format refuses any text of its length.
      *
      * @throws JavaUriConversionException if {@code java.net.URI} cannot hold this reference
      */
@@ -169,47 +143,75 @@ public record Iri(String text, Optional<String> scheme, Optional<Authority> auth
     }
 
     /**
-     * The reference {@code uri} holds, under {@code grammar}: the {@code Iri} whose text is {@code uri}'s
-     * {@link URI#toString()}, whose {@link #toJavaUri()} is a {@code URI} equal to {@code uri}.
+     * The reference {@code uri} holds, as {@code format} reads it: {@code format}'s {@link IriFormat#readIri} of
+     * {@code uri}'s {@link URI#toString()}, so that the format's grammar, its options and its refusals apply, as to any
+     * text it reads. Where it admits the text, the {@code Iri}'s {@link #toJavaUri()} is a {@code URI} equal to
+     * {@code uri}, but in one case.
+     *
+     * <p>That case is a {@code URI} with no scheme whose path's first segment holds a colon, as
+     * {@link URI#relativize} gives ({@code http://h/} relativizing {@code http://h/a:b} is {@code a:b}): its text
+     * read as written is a reference of the scheme {@code a}, another reference. RFC 3986 §4.2 writes a relative-path
+     * reference whose first segment holds a colon with {@code ./} before it, and so it is read: the {@code Iri} is
+     * {@code ./a:b}, the relative reference {@code uri} was, and its {@code toJavaUri()} is the {@code URI}
+     * {@code ./a:b}, which {@code URI.equals} holds apart from {@code uri}. By RFC 3986 §5.2 the two resolve to one
+     * target against every base, since the {@code ./} is removed there as a dot segment. {@link URI#resolve} agrees
+     * against every hierarchical base with a scheme ({@code http://h/x/}, {@code file:/p}), but not against an opaque
+     * base ({@code urn:x}), against which it answers each reference unchanged, nor against some relative ones
+     * ({@code a}, the empty {@code URI}).
+     *
+     * <p>It is a read of that text, and bounded as one: a text longer than the format's {@link IriFormat#maxLength()}
+     * is refused, as {@link IriFormat#readIri} refuses it. The {@code ./} added is part of the text read. It counts
+     * toward {@code maxLength}, so that such a {@code URI} of 8,191 code points is refused under
+     * {@link IriFormat#STANDARD}, whose maximum is 8,192. A refusal's index, and the text a caller's
+     * {@link IriFormat.ReadRefusal} is handed, are of the text with it: {@code é:x} under {@link Grammar#URI} is
+     * refused as {@code NON_ASCII} at 2, the index in {@code ./é:x}. So a {@code URI} from the {@code toJavaUri()} of
+     * an {@code Iri} that a format of a larger maximum read is refused by a format of a smaller one.
      *
      * <p>{@code URI.equals} holds a character beyond US-ASCII and its escaped octets apart, so the percent-encoding
      * {@link URI#toASCIIString()} gives reads back to another {@code URI}: one holding such a character has no text
      * under {@link Grammar#URI}, and is refused there. For the same reason an escaped octet stays escaped, and is not
-     * escaped again.
+     * escaped again. RFC 2396, which {@code URI} implements, admits what RFC 3986 does not: a host's zone identifier
+     * ({@code http://[fe80::1%eth0]/}), a port that is not digits ({@code http://a:b/}) and a bracket in the query,
+     * which every format refuses.
      *
-     * @throws IriConversionException if {@code grammar} does not admit the reference: under {@link Grammar#URI} one
-     *         with a character beyond US-ASCII, and under either one RFC 3986 does not write, as a zone identifier
-     *         ({@code http://[fe80::1%eth0]/}), a port that is not digits ({@code http://a:b/}) or a bracket in the
-     *         query
-     * @throws NullPointerException if {@code uri} or {@code grammar} is null
+     * @throws RuntimeException what {@code format}'s {@link IriFormat.ReadRefusal} answers, by default an
+     *         {@link IriSyntaxException} or an {@link IriConstraintException}, where the format refuses the text
+     * @throws NullPointerException if {@code uri} or {@code format} is null
      */
-    public static Iri fromJavaUri(URI uri, Grammar grammar) {
-        return fromJavaUri(uri, grammar, NEW, grammar == Grammar.URI ? URI_CONVERSION : IRI_CONVERSION);
+    public static Iri fromJavaUri(URI uri, IriFormat format) {
+        Objects.requireNonNull(format, "format");
+        return format.readIri(referenceText(Objects.requireNonNull(uri, "uri")));
     }
 
-    private static final IriRefusal<Iri> URI_CONVERSION = conversion(Grammar.URI);
-    private static final IriRefusal<Iri> IRI_CONVERSION = conversion(Grammar.IRI);
-
-    /** {@link #fromJavaUri}'s refusal, which reads with no option, so refuses no length and no reference. */
-    private static IriRefusal<Iri> conversion(Grammar grammar) {
-        return IriRefusal.of((text, from, to, reason, index) -> {
-            throw new IriConversionException(grammar, IriSyntaxException.of(text, from, to, grammar, reason, index));
-        }, (text, from, to, constraint, bound) -> {
-            throw new IllegalStateException("a java.net.URI refused for its length");
-        }, (text, from, to, constraint, schemeEnd) -> {
-            throw new IllegalStateException("a java.net.URI refused by an option");
-        });
+    /**
+     * {@link #fromJavaUri(URI, IriFormat)}, empty where {@code format} refuses the text {@code uri} holds, one longer
+     * than its {@link IriFormat#maxLength()} among them; the refusal is not called.
+     *
+     * @throws NullPointerException if {@code uri} or {@code format} is null
+     */
+    public static Optional<Iri> tryFromJavaUri(URI uri, IriFormat format) {
+        Objects.requireNonNull(format, "format");
+        return format.tryReadIri(referenceText(Objects.requireNonNull(uri, "uri")));
     }
 
-    /** {@link #fromJavaUri}, empty where {@code grammar} does not admit the reference {@code uri} holds. */
-    public static Optional<Iri> tryFromJavaUri(URI uri, Grammar grammar) {
-        return fromJavaUri(uri, grammar, IriReferenceParser.PRESENT, Answer.<Iri>empty());
-    }
-
-    /** A {@code URI} is a value and not a text to read, so its length is not bounded, as {@link #toJavaUri} has none. */
-    private static <T> T fromJavaUri(URI uri, Grammar grammar, Object value, Object refusal) {
-        String text = Objects.requireNonNull(uri, "uri").toString();
-        return IriGrammar.read(text, 0, text.length(), parser(grammar), value, refusal);
+    /**
+     * {@code uri}'s text as a reference: as written, but with {@code ./} before a path with no scheme whose first
+     * segment holds a colon, which {@code URI} holds as a relative path and its text would name as a scheme.
+     */
+    private static String referenceText(URI uri) {
+        String text = uri.toString();
+        if (uri.getScheme() == null) {
+            for (int i = 0; i < text.length(); i++) {
+                char c = text.charAt(i);
+                if (c == ':') {
+                    return "./" + text;
+                }
+                if (c == '/' || c == '?' || c == '#') {
+                    break;
+                }
+            }
+        }
+        return text;
     }
 
     private static String javaUriText(String text) {
@@ -277,7 +279,9 @@ public record Iri(String text, Optional<String> scheme, Optional<Authority> auth
     }
 
     /**
-     * RFC 3986 §3.2.2's host.
+     * RFC 3986 §3.2.2's host. A registered name is judged as {@code reg-name} is, and not as a host name, so
+     * {@code a_b.example} is one though {@link HostFormat} refuses it; {@link HostNameFormat} judges {@link #text()}
+     * as a host name where a caller needs one.
      *
      * @param kind which of the four forms it is
      * @param text the host as written, an IP literal without its brackets

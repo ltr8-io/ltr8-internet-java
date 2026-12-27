@@ -1,6 +1,7 @@
 package io.ltr8.internet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.ltr8.unicode.units.CodePoints;
 import io.ltr8.unicode.units.Utf8;
@@ -63,19 +64,18 @@ class OctetsTest {
             text[illFormed.length + 1] = '@';
             text[illFormed.length + 2] = 'b';
             int to = illFormed.length + 1;
-            assertEquals(List.of(MailboxSyntaxException.Reason.CHARACTER, 1), Mailbox.parser()
-                    .allowInternationalized(true).reading((t, from, end, at) -> List.of(),
-                            SyntaxRefusals.mailbox((t, from, end, reason, index) -> List.of(reason, index))).build()
-                    .parse(text, 0, text.length));
-            assertEquals(List.of(IriSyntaxException.Reason.NOT_UCSCHAR, 1), Iri.iriParser().reading(
-                    (t, from, end, schemeEnd, userinfoEnd, hostFrom, hostTo, kind, portAt, pathFrom, queryAt,
-                            fragmentAt) -> List.of(),
-                    SyntaxRefusals.iri((t, from, end, reason, index) -> List.of(reason, index))).build()
-                    .parse(text, 0, to));
-            assertEquals(List.of(HostSyntaxException.Reason.CHARACTER_NOT_PERMITTED, 1), HostName.parser().reading(
-                    (t, from, end, idn) -> List.of(),
-                    SyntaxRefusals.hostName((t, from, end, reason, index) -> List.of(reason, index))).build()
-                    .parse(text, 0, to));
+            MailboxFormat mailbox = MailboxFormat.builder().allowInternationalized(true).build();
+            MailboxSyntaxException byMailbox = assertThrows(MailboxSyntaxException.class,
+                    () -> mailbox.readMailbox(text, 0, text.length));
+            assertEquals(List.of(MailboxSyntaxException.Reason.CHARACTER, 1),
+                    List.of(byMailbox.reason(), byMailbox.index()));
+            IriSyntaxException byIri = assertThrows(IriSyntaxException.class,
+                    () -> IriFormat.STANDARD.readIri(text, 0, to));
+            assertEquals(List.of(IriSyntaxException.Reason.NOT_UCSCHAR, 1), List.of(byIri.reason(), byIri.index()));
+            HostSyntaxException byHostName = assertThrows(HostSyntaxException.class,
+                    () -> HostNameFormat.STANDARD.readHostName(text, 0, to));
+            assertEquals(List.of(HostSyntaxException.Reason.CHARACTER_NOT_PERMITTED, 1),
+                    List.of(byHostName.reason(), byHostName.index()));
         }
     }
 

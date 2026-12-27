@@ -4,13 +4,11 @@ import io.ltr8.internet.MailboxConstraintException.Constraint;
 import io.ltr8.internet.MailboxSyntaxException.Reason;
 import io.ltr8.unicode.units.CodePoints;
 import io.ltr8.unicode.units.Utf8;
-import java.util.Objects;
-import java.util.Optional;
 import java.util.OptionalInt;
 
 /**
- * Reads a {@link Mailbox} under its options, and answers with the value function and the refusal it was built with:
- * from {@link Mailbox#parser()}. Immutable, and safe to share between threads where those two functions are.
+ * Reads a {@link Mailbox} under its options: the engine of {@link MailboxFormat}, from {@link Mailbox#parser()}.
+ * Immutable, and safe to share between threads.
  *
  * <p>With no option set, a mailbox is RFC 5321 §4.1.2's {@code Mailbox} with a {@code Dot-string} local part: the
  * local part RFC 5322 §3.2.3's {@code dot-atom-text} of at most 64 octets (RFC 5321 §4.5.3.1.1), and the domain a host
@@ -31,23 +29,15 @@ import java.util.OptionalInt;
  *
  * <p>The judging order {@link MailboxSyntaxException} gives decides the reason where text breaks two rules.
  *
- * <p>The caller decides what a parse builds, once, on the builder: {@link Builder#reading} takes the function that
- * makes the value from the range and the {@code @}'s index and the one that answers a refusal, and a parser built
- * without it makes the value with {@link Mailbox#value()} and refuses with {@link MailboxRefusal#throwing()}.
- * {@code parse} answers through the two; {@code tryParse} makes its value with the value function and answers a
- * refusal itself; {@code isValid} consults neither.
+ * <p>{@link #read} is handed the value function and the refusal of each call: the format's read passes its own, and its
+ * {@code tryRead} and {@code isValid} pass an {@link Answer}, which builds no refusal.
  *
- * <p>Text is any {@link CharSequence}, read in place by {@code charAt}, taken whole or as a range {@code [from, to)},
- * or a range of octets in a {@code byte[]}, read as UTF-8. It must not change during a call, and only a value built
- * from it outlives the call.
- *
- * @param <T> the value a parse returns
+ * <p>Text is any {@link CharSequence}, read in place by {@code charAt}, taken as a range {@code [from, to)}, or a range
+ * of octets in a {@code byte[]}, read as UTF-8: an index a function is handed counts octets into {@code text}, as the
+ * local part's bound does, and octets that are not well-formed UTF-8 are no {@code atext}. It must not change during a
+ * call, and only a value built from it outlives the call.
  */
-public final class MailboxParser<T> {
-
-    private static final MailboxValue<Optional<Mailbox>> PRESENT = (text, from, to, at) -> Optional.of(
-            Mailbox.build(Octets.source(text), from, to, at));
-    private static final MailboxValue<Boolean> ADMITTED = (text, from, to, at) -> Boolean.TRUE;
+final class MailboxParser {
 
     private static final Reason[] REASONS = Reason.values();
 
@@ -56,101 +46,17 @@ public final class MailboxParser<T> {
 
     private static final int LOCAL_PART_OCTETS = 64;
 
-    // After every static their construction reads, which is null until its own declaration has run.
-    /** The parser of RFC 5321's mailbox: no option set, and the value and refusal {@link Mailbox#parse} has. */
-    public static final MailboxParser<Mailbox> SMTP = Mailbox.parser().build();
-
     private final boolean allowDotAtomDomain;
     private final boolean allowInternationalized;
     /** Read only where {@link #allowDotAtomDomain} is set. */
     private final int minLength;
     private final int maxLength;
-    private final MailboxValue<T> value;
-    private final MailboxRefusal<T> refusal;
-    /** {@code value} under {@code tryParse}, made once here so that a call captures nothing. */
-    private final MailboxValue<Optional<T>> present;
 
-    @SuppressWarnings("unchecked") // Mailbox.NEW is a MailboxValue<Mailbox>, so T is Mailbox
-    private MailboxParser(Builder<T> builder) {
+    private MailboxParser(Builder builder) {
         this.allowDotAtomDomain = builder.allowDotAtomDomain;
         this.allowInternationalized = builder.allowInternationalized;
         this.minLength = builder.minLength();
         this.maxLength = builder.maxLength();
-        MailboxValue<T> value = builder.value;
-        this.value = value;
-        this.refusal = builder.refusal;
-        this.present = value == Mailbox.NEW ? (MailboxValue<Optional<T>>) (Object) PRESENT
-                : (text, from, to, at) -> Optional.ofNullable(value.of(text, from, to, at));
-    }
-
-    /**
-     * What the value function makes of the mailbox {@code text} holds, and otherwise what the refusal answers.
-     * Whatever either function returns or throws, null included, is the parse's. With the builder's defaults it is
-     * the mailbox, and a refusal throws.
-     *
-     * @throws MailboxSyntaxException with the default refusal, if it is not a mailbox under the options
-     * @throws MailboxConstraintException with the default refusal, if an option refuses its length
-     * @throws NullPointerException if {@code text} is null
-     */
-    public T parse(CharSequence text) {
-        return parse(text, 0, AddressGrammar.length(text));
-    }
-
-    /**
-     * {@link #parse(CharSequence)} of the text {@code text} holds over {@code [from, to)}.
-     *
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if {@code text} is null
-     */
-    public T parse(CharSequence text, int from, int to) {
-        return read(text, from, to, value, refusal);
-    }
-
-    /**
-     * {@link #parse(CharSequence)} of the octets of {@code text} over {@code [from, to)}, read in place as UTF-8. An
-     * index a function is handed counts octets into {@code text}, as the local part's bound does, and the functions
-     * are handed the octets as a {@link CharSequence} whose every character is the octet of its value. Octets that
-     * are not well-formed UTF-8 are no {@code atext}.
-     *
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if {@code text} is null
-     */
-    public T parse(byte[] text, int from, int to) {
-        return read(text, from, to, value, refusal);
-    }
-
-    /**
-     * What the value function makes of the mailbox {@code text} holds, or empty if it is not one under the options.
-     * The parser's refusal is never called: a refusal is answered empty. A value function that returns null is
-     * answered empty too.
-     *
-     * @throws NullPointerException if {@code text} is null
-     */
-    public Optional<T> tryParse(CharSequence text) {
-        return tryParse(text, 0, AddressGrammar.length(text));
-    }
-
-    /**
-     * {@link #tryParse(CharSequence)} of the text {@code text} holds over {@code [from, to)}.
-     *
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if {@code text} is null
-     */
-    public Optional<T> tryParse(CharSequence text, int from, int to) {
-        return read(text, from, to, present, Answer.empty());
-    }
-
-    /**
-     * Whether {@code text} is a mailbox under the options; neither the value function nor the refusal is called, and
-     * it allocates nothing but for an internationalized host name.
-     */
-    public boolean isValid(CharSequence text) {
-        return isValid(text, 0, AddressGrammar.length(text));
-    }
-
-    /** {@link #isValid(CharSequence)} of the text {@code text} holds over {@code [from, to)}. */
-    public boolean isValid(CharSequence text, int from, int to) {
-        return read(text, from, to, ADMITTED, Answer.REFUSED);
     }
 
     public boolean allowDotAtomDomain() {
@@ -333,42 +239,16 @@ public final class MailboxParser<T> {
         return mask;
     }
 
-    /**
-     * The options of a {@link MailboxParser}, and the value function and refusal it answers with, each off, unset or at
-     * its default until given; one given twice is the second.
-     *
-     * @param <T> the value a parse of the parser built returns
-     */
-    public static final class Builder<T> {
+    /** The options of a {@link MailboxParser}, each off or unset until given; one given twice is the second. */
+    public static final class Builder {
 
         private boolean allowDotAtomDomain;
         private boolean allowInternationalized;
         /** Null where unset: a parser whose domain is a host name takes neither. */
         private Integer minLength;
         private Integer maxLength;
-        private final MailboxValue<T> value;
-        private final MailboxRefusal<T> refusal;
 
-        Builder(MailboxValue<T> value, MailboxRefusal<T> refusal) {
-            this.value = value;
-            this.refusal = refusal;
-        }
-
-        /**
-         * A builder of these options whose parser makes a value with {@code value} and answers a refusal with
-         * {@code refusal}, in place of {@link Mailbox#value()} and {@link MailboxRefusal#throwing()}. This builder is
-         * left as it was, so that no reference to it holds a parser of another value than its type says.
-         *
-         * @throws NullPointerException if an argument is null
-         */
-        public <U> Builder<U> reading(MailboxValue<U> value, MailboxRefusal<U> refusal) {
-            Builder<U> reading = new Builder<>(Objects.requireNonNull(value, "value"),
-                    Objects.requireNonNull(refusal, "refusal"));
-            reading.allowDotAtomDomain = allowDotAtomDomain;
-            reading.allowInternationalized = allowInternationalized;
-            reading.minLength = minLength;
-            reading.maxLength = maxLength;
-            return reading;
+        Builder() {
         }
 
         /**
@@ -376,7 +256,7 @@ public final class MailboxParser<T> {
          * otherwise required, with no bound of its own on either side; false by default. The whole text is then held to
          * {@code maxLength}.
          */
-        public Builder<T> allowDotAtomDomain(boolean allow) {
+        public Builder allowDotAtomDomain(boolean allow) {
             allowDotAtomDomain = allow;
             return this;
         }
@@ -385,7 +265,7 @@ public final class MailboxParser<T> {
          * Whether a mailbox may be internationalized (RFC 6531): {@code atext} also any character beyond US-ASCII,
          * and a host-name domain's labels U-labels as well as A-labels; false by default.
          */
-        public Builder<T> allowInternationalized(boolean allow) {
+        public Builder allowInternationalized(boolean allow) {
             allowInternationalized = allow;
             return this;
         }
@@ -394,7 +274,7 @@ public final class MailboxParser<T> {
          * The least length of a text, in code points; 0, which is none, by default. Only a parser with
          * {@code allowDotAtomDomain} has the option.
          */
-        public Builder<T> minLength(int minLength) {
+        public Builder minLength(int minLength) {
             this.minLength = minLength;
             return this;
         }
@@ -403,7 +283,7 @@ public final class MailboxParser<T> {
          * The greatest length of a text, in code points, 1 to 8,192; 1,024 by default. Only a parser with
          * {@code allowDotAtomDomain} has the option.
          */
-        public Builder<T> maxLength(int maxLength) {
+        public Builder maxLength(int maxLength) {
             this.maxLength = maxLength;
             return this;
         }
@@ -423,13 +303,13 @@ public final class MailboxParser<T> {
          *         {@code allowDotAtomDomain} is not true; where {@code minLength} is negative or above {@code maxLength};
          *         or where {@code maxLength} is outside 1 to 8,192
          */
-        public MailboxParser<T> build() {
+        public MailboxParser build() {
             if (!allowDotAtomDomain && (minLength != null || maxLength != null)) {
                 throw new IllegalArgumentException((minLength != null ? "minLength" : "maxLength") + " is set without "
                         + "allowDotAtomDomain, where each side of the '@' has its own bound");
             }
             LengthBound.check(minLength(), maxLength(), 1, LengthBound.MAILBOX);
-            return new MailboxParser<>(this);
+            return new MailboxParser(this);
         }
     }
 }

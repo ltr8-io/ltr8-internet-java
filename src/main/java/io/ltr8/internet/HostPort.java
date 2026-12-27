@@ -2,7 +2,6 @@ package io.ltr8.internet;
 
 import java.net.Inet6Address;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.OptionalInt;
 
 /**
@@ -19,16 +18,16 @@ import java.util.OptionalInt;
  * empty port is no port (RFC 3986 §6.2.3), so {@code example.com:} and {@code example.com} are one value.
  * {@link #text()} is the canonical text: the host's, an IPv6 address bracketed, and {@code :port} where present.
  *
- * <p>Text is any {@link CharSequence}, read in place as {@link Host} reads it, taken whole or as a range
- * {@code [from, to)}; a {@link HostPortParser} reads octets too. It must not change during a call, and nothing
- * retains it after the call returns.
+ * <p>{@link HostPortFormat} reads a host and port and writes it. Text is any {@link CharSequence}, read in place as
+ * {@link HostFormat} reads it, taken whole or as a range {@code [from, to)}, or a range of octets. It must not change
+ * during a call, and nothing retains it after the call returns.
  *
  * @param host the host
  * @param port the port, from 0 to 65535, or empty
  */
 public record HostPort(Host host, OptionalInt port) {
 
-    /** The value function of {@link #parse}: a parse given it builds the value itself, and judges the host once. */
+    /** The value function of a format's read: a read given it builds the value itself, and judges the host once. */
     static final HostPortValue<HostPort> NEW = new HostPortValue<>() {
         @Override
         public HostPort name(CharSequence text, int from, int to, boolean idn, int port) {
@@ -83,57 +82,16 @@ public record HostPort(Host host, OptionalInt port) {
         return new HostPort(host, OptionalInt.empty());
     }
 
-    /**
-     * The host and port {@code text} names, as {@link HostPortParser#ANY} reads it.
-     *
-     * @throws HostPortSyntaxException if it is not one
-     * @throws NullPointerException if {@code text} is null
-     */
-    public static HostPort parse(CharSequence text) {
-        return HostPortParser.ANY.parse(text);
+    /** A builder of the engine of {@link HostPortFormat}. */
+    static HostPortParser.Builder parser() {
+        return new HostPortParser.Builder();
     }
 
     /**
-     * The host and port {@code text} names over {@code [from, to)}, as {@link HostPortParser#ANY} reads it.
-     *
-     * @throws HostPortSyntaxException if it is not one
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if {@code text} is null
-     */
-    public static HostPort parse(CharSequence text, int from, int to) {
-        return HostPortParser.ANY.parse(text, from, to);
-    }
-
-    public static Optional<HostPort> tryParse(CharSequence text) {
-        return HostPortParser.ANY.tryParse(text);
-    }
-
-    public static Optional<HostPort> tryParse(CharSequence text, int from, int to) {
-        return HostPortParser.ANY.tryParse(text, from, to);
-    }
-
-    /** Whether {@code text} is a host and port; allocates nothing for a host name of letters, digits and hyphens. */
-    public static boolean isValid(CharSequence text) {
-        return HostPortParser.ANY.isValid(text);
-    }
-
-    public static boolean isValid(CharSequence text, int from, int to) {
-        return HostPortParser.ANY.isValid(text, from, to);
-    }
-
-    /**
-     * A builder of a parser that may refuse an internationalized host name, a missing port, or a port's value: a parser
-     * built from it makes a {@code HostPort} with {@link #value()} and throws a refusal, until
-     * {@link HostPortParser.Builder#reading} is given other functions.
-     */
-    public static HostPortParser.Builder<HostPort> parser() {
-        return new HostPortParser.Builder<>(NEW, HostPortRefusal.throwing());
-    }
-
-    /**
-     * The value function {@link #parse} makes its value with: a parse given it builds the value it has judged. Called
-     * directly, its {@code name} judges the text over {@code [from, to)} as {@link HostName#value()} does, and each
-     * method throws an {@link IllegalArgumentException} where the port is outside -1 to 65535.
+     * The value function {@link HostPortFormat#readHostPort(CharSequence)} makes its value with: a read given it
+     * builds the value it has judged. Called directly, its {@code name} judges the text over {@code [from, to)} as
+     * {@link HostName#value()} does, and each method throws an {@link IllegalArgumentException} where the port is
+     * outside -1 to 65535.
      */
     public static HostPortValue<HostPort> value() {
         return NEW;
@@ -143,7 +101,11 @@ public record HostPort(Host host, OptionalInt port) {
         return new HostPort(host, port == -1 ? OptionalInt.empty() : OptionalInt.of(port));
     }
 
-    /** The canonical text: the host's, an IPv6 address in brackets, then {@code :port} where there is one. */
+    /**
+     * The canonical text: the host's, an IPv6 address in brackets, then {@code :port} where there is one. A host that is
+     * an IPv6 address with a scope is written without it, as {@link Host.Address#text()} writes it, so
+     * {@code [fe80::1]:80}: no format writes such a value, since a read of the text gives an address with no scope.
+     */
     public String text() {
         String written = host instanceof Host.Address address && address.address() instanceof Inet6Address
                 ? "[" + host.text() + "]" : host.text();

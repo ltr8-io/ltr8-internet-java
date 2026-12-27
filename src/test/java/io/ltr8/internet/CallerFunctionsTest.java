@@ -1,51 +1,32 @@
 package io.ltr8.internet;
 
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
-import java.net.Inet4Address;
-import java.net.Inet6Address;
+import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.BiFunction;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 /**
- * A parser built with the caller's functions: with the value's own factory and the format's {@code throwing()} refusal
- * it is the default parse, to the exception's message, whether the text is a sequence, a range of one or octets; each
- * function is handed what the exception carries; {@code tryParse} makes its value with the bound value function and
- * never calls the bound refusal, and {@code isValid} calls neither; and {@code reading} copies its builder, takes no
- * null and no function of the other family. {@link AdmitOracleTest} holds what an address's functions are handed.
+ * A format read with the caller's functions: with the value's own factory as the value function and the format's
+ * {@code throwing()} refusal it is the default read, to the exception's message, whether the text is a sequence, a
+ * range of one or octets; each method of a refusal is handed what the exception carries, and the read throws what it
+ * answers; {@code tryReadValue} makes its value with the value function and never calls the refusal, and
+ * {@code isValid} calls none. {@link AdmitOracleTest} holds what an address's functions are handed.
  */
 class CallerFunctionsTest {
 
-    private static final InternetAddressParser.Builder<Inet4Address, CidrInet4Network, Inet4Address> V4 =
-            InternetAddress.ipv4Parser().within(List.of(CidrInet4Network.parse("192.0.2.0/24")));
-    private static final InternetAddressParser.Builder<Inet6Address, CidrInet6Network, Inet6Address> V6 =
-            InternetAddress.ipv6Parser().excluding(List.of(CidrInet6Network.parse("2001:db8::/32")));
-    private static final CidrNetworkParser.Builder<CidrInet4Network, CidrInet4Network> NET4 =
-            CidrInet4Network.parser().maxPrefix(24);
-    private static final CidrNetworkParser.Builder<CidrInet6Network, CidrInet6Network> NET6 =
-            CidrInet6Network.parser().minPrefix(16);
-    private static final HostNameParser.Builder<HostName> NO_IDN = HostName.parser().allowIdn(false);
-    private static final IriReferenceParser.Builder<Iri> WEB = Iri.uriParser().schemes(List.of("https"))
-            .allowRelative(false).allowFragment(false).maxLength(64);
-    private static final MailboxParser.Builder<Mailbox> DOT_ATOM = Mailbox.parser().allowDotAtomDomain(true)
-            .allowInternationalized(true).minLength(4);
-    private static final HostPortParser.Builder<HostPort> LISTENER = HostPort.parser().minPort(1024);
-    private static final UriTemplateParser.Builder<UriTemplate> LEVEL_TWO = UriTemplate.parser().maxLevel(2)
-            .maxLength(64);
     private static final HostValue<Object> HOST = HostValue.of(HostName.value(),
             address -> new Host.Address(InternetAddress.inet4Address(address)),
             (high, low) -> new Host.Address(InternetAddress.inet6Address(high, low)));
@@ -72,175 +53,388 @@ class CallerFunctionsTest {
     private static final List<String> TEMPLATES = List.of("/a/{b}", "{+path}/x", "{/a*}", "{a", "/a}",
             "x".repeat(65));
 
+    private static Inet4AddressFormat.Builder v4() {
+        return Inet4AddressFormat.builder().within(List.of(CidrInet4Network.parse("192.0.2.0/24")));
+    }
+
+    private static Inet6AddressFormat.Builder v6() {
+        return Inet6AddressFormat.builder().excluding(List.of(CidrInet6Network.parse("2001:db8::/32")));
+    }
+
+    private static CidrInet4NetworkFormat.Builder net4() {
+        return CidrInet4NetworkFormat.builder().maxPrefix(24);
+    }
+
+    private static CidrInet6NetworkFormat.Builder net6() {
+        return CidrInet6NetworkFormat.builder().minPrefix(16);
+    }
+
+    private static HostNameFormat.Builder noIdn() {
+        return HostNameFormat.builder().allowIdn(false);
+    }
+
+    private static IriFormat.Builder uri() {
+        return IriFormat.builder().grammar(Iri.Grammar.URI);
+    }
+
+    private static IriFormat.Builder web() {
+        return uri().schemes(List.of("https")).allowRelative(false).allowFragment(false).maxLength(64);
+    }
+
+    private static MailboxFormat.Builder dotAtom() {
+        return MailboxFormat.builder().allowDotAtomDomain(true).allowInternationalized(true).minLength(4);
+    }
+
+    private static HostPortFormat.Builder listener() {
+        return HostPortFormat.builder().minPort(1024);
+    }
+
+    private static UriTemplateFormat.Builder levelTwo() {
+        return UriTemplateFormat.builder().maxLevel(2).maxLength(64);
+    }
+
     @Test
-    void withTheFactoryAndTheThrowingRefusalItIsTheDefaultParse() {
+    void withTheFactoryAndTheThrowingRefusalAReadOfTheValueIsTheDefaultRead() {
+        Inet4AddressFormat v4 = v4().build();
+        Inet4AddressFormat v4Bound = v4().readRefusal(Inet4AddressFormat.ReadRefusal.throwing()).build();
         for (String text : V4_TEXTS) {
-            InternetAddressParser<?, ?, ?> bound = V4.reading(InternetAddress::inet4Address,
-                    Inet4AddressRefusal.throwing()).build();
-            same(() -> V4.build().parse(text), () -> bound.parse(text));
-            byte[] octets = text.getBytes(StandardCharsets.US_ASCII);
-            same(() -> V4.build().parse(text), () -> bound.parse(octets, 0, octets.length));
+            same(() -> v4.readInet4Address(text), () -> v4Bound.readValue(text, InternetAddress::inet4Address));
+            byte[] octets = ascii(text);
+            same(() -> v4.readInet4Address(text), () -> v4Bound.readValue(octets, 0, octets.length,
+                    InternetAddress::inet4Address));
         }
+        Inet6AddressFormat v6 = v6().build();
+        Inet6AddressFormat v6Bound = v6().readRefusal(Inet6AddressFormat.ReadRefusal.throwing()).build();
         for (String text : V6_TEXTS) {
-            InternetAddressParser<?, ?, ?> bound = V6.reading(InternetAddress::inet6Address,
-                    Inet6AddressRefusal.throwing()).build();
-            same(() -> V6.build().parse(text), () -> bound.parse(text));
-            byte[] octets = text.getBytes(StandardCharsets.US_ASCII);
-            same(() -> V6.build().parse(text), () -> bound.parse(octets, 0, octets.length));
+            same(() -> v6.readInet6Address(text), () -> v6Bound.readValue(text, InternetAddress::inet6Address));
+            byte[] octets = ascii(text);
+            same(() -> v6.readInet6Address(text), () -> v6Bound.readValue(octets, 0, octets.length,
+                    InternetAddress::inet6Address));
         }
+        CidrInet4NetworkFormat net4 = net4().build();
+        CidrInet4NetworkFormat net4Bound = net4().readRefusal(CidrInet4NetworkFormat.ReadRefusal.throwing()).build();
         for (String text : NET4_TEXTS) {
-            same(() -> NET4.build().parse(text), () -> NET4.reading(CidrInet4Network::of,
-                    CidrInet4NetworkRefusal.throwing()).build().parse(text));
+            same(() -> net4.readCidrInet4Network(text), () -> net4Bound.readValue(text, CidrInet4Network::of));
         }
+        CidrInet6NetworkFormat net6 = net6().build();
+        CidrInet6NetworkFormat net6Bound = net6().readRefusal(CidrInet6NetworkFormat.ReadRefusal.throwing()).build();
         for (String text : NET6_TEXTS) {
-            same(() -> NET6.build().parse(text), () -> NET6.reading(CidrInet6Network::of,
-                    CidrInet6NetworkRefusal.throwing()).build().parse(text));
+            same(() -> net6.readCidrInet6Network(text), () -> net6Bound.readValue(text, CidrInet6Network::of));
         }
+        MacAddressFormat eui48 = MacAddressFormat.builder().readRefusal(MacAddressFormat.ReadRefusal.throwing()).build();
+        MacAddressFormat eui64 = MacAddressFormat.builder().width(MacAddressFormat.Width.EUI_64).build();
+        MacAddressFormat eui64Bound = MacAddressFormat.builder().width(MacAddressFormat.Width.EUI_64)
+                .readRefusal(MacAddressFormat.ReadRefusal.throwing()).build();
         for (String text : EUIS) {
-            same(() -> MacAddress.parseEui48(text), () -> MacAddress.eui48Parser().reading(address ->
-                    Networks.octets(0, address, 6), MacAddressRefusal.throwing()).build().parse(text));
-            same(() -> MacAddress.parseEui64(text + ":00:00"), () -> MacAddress.eui64Parser().reading(address ->
-                    Networks.octets(0, address, 8), MacAddressRefusal.throwing()).build().parse(text + ":00:00"));
+            same(() -> MacAddressFormat.STANDARD.readBytes(text), () -> eui48.readValue(text,
+                    address -> octets(address, 6)));
+            same(() -> eui64.readBytes(text + ":00:00"), () -> eui64Bound.readValue(text + ":00:00",
+                    address -> octets(address, 8)));
         }
     }
 
     @Test
-    void forTheNamesTooTheFactoryAndTheThrowingRefusalAreTheDefaultParse() {
+    void forTheNamesTooTheFactoryAndTheThrowingRefusalAreTheDefaultRead() {
         for (String text : NAMES) {
-            for (HostNameParser.Builder<HostName> builder : List.of(HostName.parser(), NO_IDN)) {
-                HostNameParser<HostName> parser = builder.build();
-                HostNameParser<HostName> bound = builder.reading(HostName.value(), HostNameRefusal.throwing()).build();
-                same(() -> parser.parse(text), () -> bound.parse(text));
-                assertEquals(shifted(outcome(() -> parser.parse(text)), 1), outcome(() -> bound.parse(
-                        "<" + text + ">", 1, text.length() + 1)));
+            for (boolean allowIdn : List.of(true, false)) {
+                HostNameFormat format = HostNameFormat.builder().allowIdn(allowIdn).build();
+                HostNameFormat bound = HostNameFormat.builder().allowIdn(allowIdn)
+                        .readRefusal(HostNameFormat.ReadRefusal.throwing()).build();
+                same(() -> format.readHostName(text), () -> bound.readValue(text, HostName.value()));
+                assertEquals(shifted(outcome(() -> format.readHostName(text)), 1), outcome(() -> bound.readValue(
+                        "<" + text + ">", 1, text.length() + 1, HostName.value())));
                 if (text.chars().allMatch(c -> c < 0x80)) {
                     byte[] octets = text.getBytes(StandardCharsets.UTF_8);
-                    same(() -> parser.parse(text), () -> bound.parse(octets, 0, octets.length));
+                    same(() -> format.readHostName(text), () -> bound.readValue(octets, 0, octets.length,
+                            HostName.value()));
                 }
             }
         }
-        HostParser<Object> host = Host.parser().reading(HOST, HostRefusal.throwing()).build();
+        HostFormat host = HostFormat.builder().readRefusal(HostFormat.ReadRefusal.throwing()).build();
         for (String text : HOSTS) {
-            same(() -> Host.parse(text), () -> host.parse(text));
-            same(() -> Host.parse(text), () -> Host.parser().build().parse(text));
+            same(() -> HostFormat.STANDARD.readHost(text), () -> host.readValue(text, HOST));
         }
+        List<Supplier<IriFormat.Builder>> references = List.of(CallerFunctionsTest::uri, IriFormat::builder,
+                CallerFunctionsTest::web);
         for (String text : REFERENCES) {
-            for (IriReferenceParser.Builder<Iri> builder : List.of(Iri.uriParser(), Iri.iriParser(), WEB)) {
-                IriReferenceParser<Iri> parser = builder.build();
-                IriReferenceParser<Iri> bound = builder.reading(Iri::of, IriRefusal.throwing(parser.grammar()))
-                        .build();
-                same(() -> parser.parse(text), () -> bound.parse(text));
+            for (Supplier<IriFormat.Builder> builder : references) {
+                IriFormat format = builder.get().build();
+                IriFormat bound = builder.get().readRefusal(IriFormat.ReadRefusal.throwing()).build();
+                same(() -> format.readIri(text), () -> bound.readValue(text, Iri::of));
                 if (text.chars().allMatch(c -> c < 0x80)) {
                     byte[] octets = text.getBytes(StandardCharsets.UTF_8);
-                    same(() -> parser.parse(text), () -> bound.parse(octets, 0, octets.length));
+                    same(() -> format.readIri(text), () -> bound.readValue(octets, 0, octets.length, Iri::of));
                 }
             }
         }
+        List<Supplier<MailboxFormat.Builder>> mailboxes = List.of(MailboxFormat::builder,
+                CallerFunctionsTest::dotAtom);
         for (String text : MAILBOXES) {
-            for (MailboxParser.Builder<Mailbox> builder : List.of(Mailbox.parser(), DOT_ATOM)) {
-                same(() -> builder.build().parse(text), () -> builder.reading(Mailbox.value(),
-                        MailboxRefusal.throwing()).build().parse(text));
+            for (Supplier<MailboxFormat.Builder> builder : mailboxes) {
+                same(() -> builder.get().build().readMailbox(text), () -> builder.get()
+                        .readRefusal(MailboxFormat.ReadRefusal.throwing()).build().readValue(text, Mailbox.value()));
             }
         }
+        UriTemplateFormat template = levelTwo().readRefusal(UriTemplateFormat.ReadRefusal.throwing()).build();
         for (String text : TEMPLATES) {
-            same(() -> LEVEL_TWO.build().parse(text), () -> LEVEL_TWO.reading((sequence, from, to, level) ->
-                    UriTemplate.parse(sequence, from, to), UriTemplateRefusal.throwing()).build().parse(text));
+            same(() -> levelTwo().build().readUriTemplate(text), () -> template.readValue(text,
+                    (sequence, from, to, level) -> UriTemplateFormat.STANDARD.readUriTemplate(sequence, from, to)));
         }
     }
 
     /**
-     * The value function given the library's own factory makes the default parse's value of what it is handed, and the
-     * refusal is handed the exception's reason or constraint and index, whole, over a range of a larger text, and over
-     * octets, each index counted into what the parse was given.
+     * The value function given the library's own factory makes the default read's value of what it is handed, and
+     * the refusal is handed the exception's reason or constraint and index, whole, over a range of a larger text, and
+     * over octets, each index counted into what the read was given.
      */
     @Test
-    void theBoundFunctionsReceiveWhatTheExceptionCarries() {
-        for (Format format : formats()) {
-            for (String text : format.texts) {
-                String expected = format.expected(text);
-                assertEquals(expected, normal(format.whole(text)), () -> format.name + " " + text);
-                assertEquals(expected, normal(format.ranged("<" + text + ">", 1, text.length() + 1)),
-                        () -> format.name + " ranged " + text);
-                if (format.readsOctets && text.chars().allMatch(c -> c < 0x80)) {
+    void theRefusalIsHandedWhatTheExceptionCarries() {
+        for (Kind kind : kinds()) {
+            for (String text : kind.texts) {
+                String expected = kind.expected(text);
+                assertEquals(expected, normal(answer(() -> kind.whole(text))), () -> kind.name + " " + text);
+                assertEquals(expected, normal(answer(() -> kind.ranged("<" + text + ">", 1, text.length() + 1))),
+                        () -> kind.name + " ranged " + text);
+                if (kind.readsOctets && text.chars().allMatch(c -> c < 0x80)) {
                     byte[] octets = ("<<" + text + ">").getBytes(StandardCharsets.US_ASCII);
-                    assertEquals(expected, normal(format.octets(octets, 2, text.length() + 2)),
-                            () -> format.name + " octets " + text);
+                    assertEquals(expected, normal(answer(() -> kind.octets(octets, 2, text.length() + 2))),
+                            () -> kind.name + " octets " + text);
                 }
             }
         }
     }
 
     @Test
-    void tryParseMakesItsValueWithTheBoundFunctionAndNeverCallsTheBoundRefusal() {
-        for (Format format : formats()) {
-            for (String text : format.texts) {
-                String expected = format.expected(text);
-                Optional<?> tried = format.tryParse(text);
+    void tryReadValueMakesItsValueWithTheValueFunctionAndNeverCallsTheRefusal() {
+        for (Kind kind : kinds()) {
+            for (String text : kind.texts) {
+                String expected = kind.expected(text);
+                Optional<?> tried = kind.tryRead(text);
                 assertEquals(expected.startsWith("value ") ? expected : "empty",
-                        tried.map(CallerFunctionsTest::normal).orElse("empty"), () -> format.name + " " + text);
+                        tried.map(CallerFunctionsTest::normal).orElse("empty"), () -> kind.name + " " + text);
             }
         }
     }
 
     @Test
-    void isValidCallsNeitherFunction() {
-        for (Format format : formats()) {
-            for (String text : format.texts) {
-                assertEquals(format.expected(text).startsWith("value "), format.isValid(text),
-                        () -> format.name + " " + text);
+    void isValidCallsNoRefusal() {
+        for (Kind kind : kinds()) {
+            for (String text : kind.texts) {
+                assertEquals(kind.expected(text).startsWith("value "), kind.isValid(text),
+                        () -> kind.name + " " + text);
             }
         }
     }
 
+    /**
+     * A value function that answers null is refused by {@code readValue} and {@code tryReadValue} alike, with a
+     * {@link NullPointerException} that names the function; a text the read refuses is still empty to
+     * {@code tryReadValue}, which then calls no function.
+     */
     @Test
-    void aValueFunctionReturningNullIsNullToParseAndEmptyToTryParse() {
-        HostNameParser<Object> name = HostName.parser().reading((text, from, to, idn) -> null,
-                HostNameRefusal.throwing()).build();
-        assertNull(name.parse("example.com"));
-        assertEquals(Optional.empty(), name.tryParse("example.com"));
-        InternetAddressParser<?, ?, Object> address = InternetAddress.ipv6Parser().reading((high, low) -> null,
-                Inet6AddressRefusal.throwing()).build();
-        assertNull(address.parse("::1"));
-        assertEquals(Optional.empty(), address.tryParse("::1"));
-        IriReferenceParser<Object> reference = Iri.uriParser().reading((text, from, to, schemeEnd, userinfoEnd,
-                hostFrom, hostTo, kind, portAt, pathFrom, queryAt, fragmentAt) -> null,
-                IriRefusal.throwing(Iri.Grammar.URI)).build();
-        assertNull(reference.parse("https://example.com/"));
-        assertEquals(Optional.empty(), reference.tryParse("https://example.com/"));
-        UriTemplateParser<Object> template = UriTemplate.parser().reading((text, from, to, level) -> null,
-                UriTemplateRefusal.throwing()).build();
-        assertNull(template.parse("/{a}"));
-        assertEquals(Optional.empty(), template.tryParse("/{a}"));
+    void aValueFunctionThatAnswersNullIsANullPointerExceptionNamingIt() {
+        nullIsRefused("MacAddressValue", "00-00-5E-00-53-01", "00-00-5E-00-53-0G", MacAddressFormat.STANDARD::readValue,
+                MacAddressFormat.STANDARD::tryReadValue,
+                MacAddressFormat.STANDARD::readValue, MacAddressFormat.STANDARD::tryReadValue,
+                (MacAddressValue<Object>) address -> null);
+        nullIsRefused("Inet4AddressValue", "192.0.2.1", "192.0.2.256", Inet4AddressFormat.STANDARD::readValue,
+                Inet4AddressFormat.STANDARD::tryReadValue,
+                Inet4AddressFormat.STANDARD::readValue, Inet4AddressFormat.STANDARD::tryReadValue,
+                (Inet4AddressValue<Object>) address -> null);
+        nullIsRefused("Inet6AddressValue", "::1", "1::2::3", Inet6AddressFormat.STANDARD::readValue,
+                Inet6AddressFormat.STANDARD::tryReadValue,
+                Inet6AddressFormat.STANDARD::readValue, Inet6AddressFormat.STANDARD::tryReadValue,
+                (Inet6AddressValue<Object>) (high, low) -> null);
+        nullIsRefused("CidrInet4NetworkValue", "10.0.0.0/8", "10.0.0.0", CidrInet4NetworkFormat.STANDARD::readValue,
+                CidrInet4NetworkFormat.STANDARD::tryReadValue,
+                CidrInet4NetworkFormat.STANDARD::readValue, CidrInet4NetworkFormat.STANDARD::tryReadValue,
+                (CidrInet4NetworkValue<Object>) (address, prefixLength) -> null);
+        nullIsRefused("CidrInet6NetworkValue", "2001:db8::/32", "::/129", CidrInet6NetworkFormat.STANDARD::readValue,
+                CidrInet6NetworkFormat.STANDARD::tryReadValue,
+                CidrInet6NetworkFormat.STANDARD::readValue, CidrInet6NetworkFormat.STANDARD::tryReadValue,
+                (CidrInet6NetworkValue<Object>) (high, low, prefixLength) -> null);
+        nullIsRefused("HostNameValue", "example.com", "a..b", HostNameFormat.STANDARD::readValue,
+                HostNameFormat.STANDARD::tryReadValue,
+                HostNameFormat.STANDARD::readValue, HostNameFormat.STANDARD::tryReadValue,
+                (HostNameValue<Object>) (text, from, to, idn) -> null);
+        nullIsRefused("HostValue", "[::1]", "[::1", HostFormat.STANDARD::readValue, HostFormat.STANDARD::tryReadValue,
+                HostFormat.STANDARD::readValue, HostFormat.STANDARD::tryReadValue,
+                HostValue.<Object>of((text, from, to, idn) -> null, address -> null, (high, low) -> null));
+        nullIsRefused("HostPortValue", "example.com:80", "a:b:c", HostPortFormat.STANDARD::readValue,
+                HostPortFormat.STANDARD::tryReadValue,
+                HostPortFormat.STANDARD::readValue, HostPortFormat.STANDARD::tryReadValue, new HostPortValue<Object>() {
+                    @Override
+                    public Object name(CharSequence text, int from, int to, boolean idn, int port) {
+                        return null;
+                    }
+
+                    @Override
+                    public Object ipv4(int address, int port) {
+                        return null;
+                    }
+
+                    @Override
+                    public Object ipv6(long high, long low, int port) {
+                        return null;
+                    }
+                });
+        nullIsRefused("MailboxValue", "ada@example.com", "a@b@c", MailboxFormat.STANDARD::readValue,
+                MailboxFormat.STANDARD::tryReadValue,
+                MailboxFormat.STANDARD::readValue, MailboxFormat.STANDARD::tryReadValue,
+                (MailboxValue<Object>) (text, from, to, at) -> null);
+        nullIsRefused("IriValue", "https://example.com/", "%zz", IriFormat.STANDARD::readValue,
+                IriFormat.STANDARD::tryReadValue,
+                IriFormat.STANDARD::readValue, IriFormat.STANDARD::tryReadValue,
+                (IriValue<Object>) (text, from, to, schemeEnd, userinfoEnd, hostFrom, hostTo, kind, portAt, pathFrom,
+                        queryAt, fragmentAt) -> null);
+        nullIsRefused("UriTemplateValue", "/{a}", "{a", UriTemplateFormat.STANDARD::readValue,
+                UriTemplateFormat.STANDARD::tryReadValue,
+                null, null, (UriTemplateValue<Object>) (text, from, to, level) -> null);
     }
 
-    /** What a caller would write to ask why without an exception: true where valid, else false and the reason kept. */
+    /** A {@code readValue} of octets over a range. */
+    private interface ReadOfOctets<F> {
+        Object read(byte[] text, int from, int to, F value);
+    }
+
+    /** A {@code tryReadValue} of octets over a range. */
+    private interface TryReadOfOctets<F> {
+        Optional<?> read(byte[] text, int from, int to, F value);
+    }
+
+    /**
+     * {@code read} and {@code tryRead} of characters, and {@code readOctets} and {@code tryReadOctets} of the texts'
+     * UTF-8 octets where the format reads octets, each refuse the function's null with the one message.
+     */
+    private static <F> void nullIsRefused(String function, String admitted, String refused,
+            BiFunction<CharSequence, F, Object> read, BiFunction<CharSequence, F, Optional<?>> tryRead,
+            ReadOfOctets<F> readOctets, TryReadOfOctets<F> tryReadOctets, F value) {
+        String message = function + " answered null, which no read answers";
+        assertEquals(message, assertThrows(NullPointerException.class, () -> read.apply(admitted, value)).getMessage());
+        assertEquals(message, assertThrows(NullPointerException.class, () -> tryRead.apply(admitted, value))
+                .getMessage());
+        assertEquals(Optional.empty(), tryRead.apply(refused, value), function);
+        if (readOctets == null) {
+            return;
+        }
+        byte[] octets = admitted.getBytes(StandardCharsets.UTF_8);
+        byte[] refusedOctets = refused.getBytes(StandardCharsets.UTF_8);
+        assertEquals(message, assertThrows(NullPointerException.class,
+                () -> readOctets.read(octets, 0, octets.length, value)).getMessage(), function + " of octets");
+        assertEquals(message, assertThrows(NullPointerException.class,
+                () -> tryReadOctets.read(octets, 0, octets.length, value)).getMessage(), function + " of octets");
+        assertEquals(Optional.empty(), tryReadOctets.read(refusedOctets, 0, refusedOctets.length, value),
+                function + " of octets");
+    }
+
+    /** Each read refusal is handed the very format that refused, so that it can read the options back from it. */
     @Test
-    void aBooleanParserValidatesAndItsRefusalKeepsTheReasonAndIndex() {
+    void aReadRefusalIsHandedTheFormatThatRefused() {
+        List<Object> handed = new ArrayList<>();
+        handedFormat(handed, MacAddressFormat.builder()
+                .readRefusal(keeping(MacAddressFormat.ReadRefusal.class, handed)).build(), f -> f.readBytes("00"));
+        handedFormat(handed, v4().readRefusal(keeping(Inet4AddressFormat.ReadRefusal.class, handed)).build(),
+                f -> f.readInet4Address("198.51.100.1"));
+        handedFormat(handed, v6().readRefusal(keeping(Inet6AddressFormat.ReadRefusal.class, handed)).build(),
+                f -> f.readInet6Address("2001:db8::1"));
+        handedFormat(handed, net4().readRefusal(keeping(CidrInet4NetworkFormat.ReadRefusal.class, handed)).build(),
+                f -> f.readCidrInet4Network("10.0.0.0/25"));
+        handedFormat(handed, net6().readRefusal(keeping(CidrInet6NetworkFormat.ReadRefusal.class, handed)).build(),
+                f -> f.readCidrInet6Network("2000::/8"));
+        handedFormat(handed, noIdn().readRefusal(keeping(HostNameFormat.ReadRefusal.class, handed)).build(),
+                f -> f.readHostName("bücher.example"));
+        handedFormat(handed, HostFormat.builder().readRefusal(keeping(HostFormat.ReadRefusal.class, handed)).build(),
+                f -> f.readHost("[::1"));
+        handedFormat(handed, listener().readRefusal(keeping(HostPortFormat.ReadRefusal.class, handed)).build(),
+                f -> f.readHostPort("a.example:80"));
+        handedFormat(handed, dotAtom().readRefusal(keeping(MailboxFormat.ReadRefusal.class, handed)).build(),
+                f -> f.readMailbox("a@b"));
+        handedFormat(handed, web().readRefusal(keeping(IriFormat.ReadRefusal.class, handed)).build(),
+                f -> f.readIri("http://example.com/"));
+        handedFormat(handed, levelTwo().readRefusal(keeping(UriTemplateFormat.ReadRefusal.class, handed)).build(),
+                f -> f.readUriTemplate("{/a}"));
+    }
+
+    /** A refusal that keeps the format it is handed, the fourth argument of every read refusal's method. */
+    private static <R> R keeping(Class<R> type, List<Object> handed) {
+        return refusal(type, (method, a) -> {
+            handed.add(a[3]);
+            return new Answered(method);
+        });
+    }
+
+    private static <F> void handedFormat(List<Object> handed, F format, Function<F, Object> read) {
+        handed.clear();
+        answer(() -> read.apply(format));
+        assertEquals(1, handed.size(), format::toString);
+        assertTrue(handed.get(0) == format, format::toString);
+    }
+
+    /**
+     * What a caller would write to ask why: a refusal that keeps the reason and the index, and answers an exception
+     * the caller catches; {@code isValid} answers whether alone.
+     */
+    @Test
+    void aRefusalThatKeepsTheReasonAndIndexAnswersWhy() {
         List<Object> why = new ArrayList<>();
-        HostNameParser<Boolean> names = HostName.parser().allowIdn(false).reading((text, from, to, idn) -> Boolean.TRUE,
-                HostNameRefusal.of((text, from, to, reason, index) -> {
-                    why.add(List.of(reason, index));
-                    return Boolean.FALSE;
-                }, (text, from, to, constraint) -> {
-                    why.add(constraint);
-                    return Boolean.FALSE;
-                })).build();
-        assertEquals(List.of(true, false, false), List.of(names.parse("example.com"), names.parse("a..b"),
-                names.parse("bücher.example")));
+        HostNameFormat names = noIdn().readRefusal(new HostNameFormat.ReadRefusal() {
+            @Override
+            public RuntimeException syntax(CharSequence text, int from, int to, HostNameFormat format,
+                    HostSyntaxException.Reason reason, int index) {
+                why.add(List.of(reason, index));
+                return new Answered(Boolean.FALSE);
+            }
+
+            @Override
+            public RuntimeException constraint(CharSequence text, int from, int to, HostNameFormat format,
+                    HostNameConstraintException.Constraint constraint) {
+                why.add(constraint);
+                return new Answered(Boolean.FALSE);
+            }
+        }).build();
+        HostNameValue<Object> admitted = (text, from, to, idn) -> Boolean.TRUE;
+        assertEquals(List.of(true, false, false), List.of(answer(() -> names.readValue("example.com", admitted)),
+                answer(() -> names.readValue("a..b", admitted)), answer(() -> names.readValue("bücher.example",
+                        admitted))));
         assertEquals(List.of(List.of(HostSyntaxException.Reason.EMPTY_LABEL, 2),
                 HostNameConstraintException.Constraint.ALLOW_IDN), why);
+        assertEquals(List.of(true, false, false), List.of(names.isValid("example.com"), names.isValid("a..b"),
+                names.isValid("bücher.example")));
         why.clear();
-        CidrNetworkParser<CidrInet4Network, Boolean> networks = CidrInet4Network.parser().maxPrefix(24).reading(
-                (address, prefixLength) -> Boolean.TRUE, CidrInet4NetworkRefusal.of((text, from, to, reason, index) -> {
-                    why.add(List.of(reason, index));
-                    return Boolean.FALSE;
-                }, (text, from, to, constraint, address, prefixLength) -> {
-                    why.add(constraint);
-                    return Boolean.FALSE;
-                })).build();
+        CidrInet4NetworkFormat networks = net4().readRefusal(new CidrInet4NetworkFormat.ReadRefusal() {
+            @Override
+            public RuntimeException syntax(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+                    CidrSyntaxException.Reason reason, int index) {
+                why.add(List.of(reason, index));
+                return new Answered(Boolean.FALSE);
+            }
+
+            @Override
+            public RuntimeException constraint(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+                    CidrConstraintException.Constraint constraint) {
+                why.add(constraint);
+                return new Answered(Boolean.FALSE);
+            }
+
+            @Override
+            public RuntimeException hostBits(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+                    long prefixLength) {
+                why.add(CidrConstraintException.Constraint.ZERO_HOST_BITS);
+                return new Answered(Boolean.FALSE);
+            }
+
+            @Override
+            public RuntimeException bound(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+                    CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
+                why.add(constraint);
+                return new Answered(Boolean.FALSE);
+            }
+        }).build();
+        CidrInet4NetworkValue<Object> network = (address, prefixLength) -> Boolean.TRUE;
         byte[] octets = "10.0.0.0/25".getBytes(StandardCharsets.US_ASCII);
-        assertEquals(List.of(true, false, false), List.of(networks.parse("10.0.0.0/8"), networks.parse("10.0.0.0"),
-                networks.parse(octets, 0, octets.length)));
+        assertEquals(List.of(true, false, false), List.of(answer(() -> networks.readValue("10.0.0.0/8", network)),
+                answer(() -> networks.readValue("10.0.0.0", network)),
+                answer(() -> networks.readValue(octets, 0, octets.length, network))));
         assertEquals(List.of(List.of(CidrSyntaxException.Reason.SLASH, 8), CidrConstraintException.Constraint.MAX_PREFIX),
                 why);
     }
@@ -249,29 +443,28 @@ class CallerFunctionsTest {
     @Test
     void octetsAreReadAsUtf8AndCountedInOctets() {
         byte[] name = "<Bücher.example>".getBytes(StandardCharsets.UTF_8);
-        assertEquals(HostName.parse("bücher.example"), HostNameParser.ANY.parse(name, 1, name.length - 1));
-        assertEquals(List.of(1, 16, true), HostName.parser().reading((text, from, to, idn) -> List.of(from, to, idn),
-                SyntaxRefusals.hostName((text, from, to, reason, index) -> List.of())).build()
-                .parse(name, 1, name.length - 1));
+        assertEquals(HostNameFormat.STANDARD.readHostName("bücher.example"),
+                HostNameFormat.STANDARD.readHostName(name, 1, name.length - 1));
+        assertEquals(List.of(1, 16, true), HostNameFormat.builder()
+                .readRefusal(reasons(HostNameFormat.ReadRefusal.class)).build()
+                .readValue(name, 1, name.length - 1, (text, from, to, idn) -> List.of(from, to, idn)));
         byte[] reference = "https://ü.example/pé?q#f".getBytes(StandardCharsets.UTF_8);
-        Iri iri = IriReferenceParser.IRI_REFERENCE.parse(reference, 0, reference.length);
-        assertEquals(Iri.parse("https://ü.example/pé?q#f", Iri.Grammar.IRI), iri);
+        Iri iri = IriFormat.STANDARD.readIri(reference, 0, reference.length);
+        assertEquals(IriFormat.STANDARD.readIri("https://ü.example/pé?q#f"), iri);
         assertEquals("pé", iri.path().substring(1));
-        assertEquals(List.of(IriSyntaxException.Reason.NON_ASCII, 8), Iri.uriParser().reading(
-                (text, from, to, schemeEnd, userinfoEnd, hostFrom, hostTo, kind, portAt, pathFrom, queryAt,
-                        fragmentAt) -> List.of(),
-                SyntaxRefusals.iri((text, from, to, reason, index) -> List.of(reason, index))).build()
-                .parse(reference, 0, reference.length));
-        assertEquals(List.of(18, 22, 24), Iri.iriParser().reading((text, from, to, schemeEnd, userinfoEnd, hostFrom,
-                hostTo, kind, portAt, pathFrom, queryAt, fragmentAt) -> List.of(pathFrom, queryAt, fragmentAt),
-                SyntaxRefusals.iri((text, from, to, reason, index) -> List.of())).build()
-                .parse(reference, 0, reference.length));
+        assertEquals(List.of(IriSyntaxException.Reason.NON_ASCII, 8), answer(() -> uri()
+                .readRefusal(reasons(IriFormat.ReadRefusal.class)).build().readValue(reference, 0, reference.length,
+                        (text, from, to, schemeEnd, userinfoEnd, hostFrom, hostTo, kind, portAt, pathFrom, queryAt,
+                                fragmentAt) -> List.of())));
+        assertEquals(List.of(18, 22, 24), IriFormat.builder().readRefusal(reasons(IriFormat.ReadRefusal.class))
+                .build().readValue(reference, 0, reference.length, (text, from, to, schemeEnd, userinfoEnd, hostFrom,
+                        hostTo, kind, portAt, pathFrom, queryAt, fragmentAt) -> List.of(pathFrom, queryAt, fragmentAt)));
         byte[] illFormed = {'a', ':', (byte) 0xFF};
-        IriSyntaxException thrown = assertThrows(IriSyntaxException.class, () -> IriReferenceParser.IRI_REFERENCE
-                .parse(illFormed, 0, 3));
+        IriSyntaxException thrown = assertThrows(IriSyntaxException.class, () -> IriFormat.STANDARD
+                .readIri(illFormed, 0, 3));
         assertEquals(List.of(IriSyntaxException.Reason.NOT_UCSCHAR, 2), List.of(thrown.reason(), thrown.index()));
         byte[] host = "[2001:db8::1]".getBytes(StandardCharsets.US_ASCII);
-        assertEquals(Host.parse("[2001:db8::1]"), Host.parser().build().parse(host, 0, host.length));
+        assertEquals(HostFormat.STANDARD.readHost("[2001:db8::1]"), HostFormat.STANDARD.readHost(host, 0, host.length));
     }
 
     /** The refusal stands after a character beyond US-ASCII, so that an index counted in characters is another. */
@@ -300,218 +493,284 @@ class CallerFunctionsTest {
     }
 
     private static Object nameRefusal(String text, int from, int to) {
-        return HostName.parser().reading((read, start, end, idn) -> "accepted",
-                SyntaxRefusals.hostName((read, start, end, reason, index) -> List.of(reason, index))).build()
-                .parse(text.getBytes(StandardCharsets.UTF_8), from, to);
+        HostNameFormat format = HostNameFormat.builder().readRefusal(reasons(HostNameFormat.ReadRefusal.class)).build();
+        return answer(() -> format.readValue(text.getBytes(StandardCharsets.UTF_8), from, to,
+                (read, start, end, idn) -> "accepted"));
     }
 
     private static Object referenceRefusal(String text, int from, int to) {
-        return Iri.iriParser().reading((read, start, end, schemeEnd, userinfoEnd, hostFrom, hostTo, kind, portAt,
-                pathFrom, queryAt, fragmentAt) -> "accepted",
-                SyntaxRefusals.iri((read, start, end, reason, index) -> List.of(reason, index))).build()
-                .parse(text.getBytes(StandardCharsets.UTF_8), from, to);
+        IriFormat format = IriFormat.builder().readRefusal(reasons(IriFormat.ReadRefusal.class)).build();
+        return answer(() -> format.readValue(text.getBytes(StandardCharsets.UTF_8), from, to, (read, start, end,
+                schemeEnd, userinfoEnd, hostFrom, hostTo, kind, portAt, pathFrom, queryAt, fragmentAt) -> "accepted"));
     }
 
-    /** Each method of a refusal made by {@code of} calls its own function, and none throws of its own accord. */
+    /** Each kind of refusal reaches its own method of the format's refusal, and the read throws what it answers. */
     @Test
-    void ofRoutesEachRefusalToItsOwnFunction() {
-        HostNameRefusal<Object> name = HostNameRefusal.of((text, from, to, reason, index) -> "syntax " + reason,
-                (text, from, to, constraint) -> "constraint " + constraint);
-        HostNameParser<Object> noIdn = NO_IDN.reading(HostName.value()::of, name).build();
-        assertEquals("syntax EMPTY_LABEL", noIdn.parse("a..b"));
-        assertEquals("constraint ALLOW_IDN", noIdn.parse("bücher.example"));
+    void eachKindOfRefusalReachesItsOwnMethod() {
+        HostNameFormat noIdn = noIdn().readRefusal(new HostNameFormat.ReadRefusal() {
+            @Override
+            public RuntimeException syntax(CharSequence text, int from, int to, HostNameFormat format,
+                    HostSyntaxException.Reason reason, int index) {
+                return new Answered("syntax " + reason);
+            }
 
-        IriRefusal<Object> reference = IriRefusal.of((text, from, to, reason, index) -> "syntax " + reason,
-                (text, from, to, constraint, bound) -> "length " + constraint + " " + bound,
-                (text, from, to, constraint, schemeEnd) -> "constraint " + constraint + " " + schemeEnd);
-        IriReferenceParser<Object> web = WEB.reading(Iri::of, reference).build();
-        assertEquals("syntax PORT", web.parse("http://a:b/"));
-        assertEquals("constraint SCHEMES 4", web.parse("http://example.com/"));
-        assertEquals("constraint ALLOW_FRAGMENT 5", web.parse("https://example.com/#f"));
-        assertEquals("length MAX_LENGTH 8192", Iri.uriParser().reading(Iri::of, reference).build()
-                .parse("a".repeat(8_193)));
+            @Override
+            public RuntimeException constraint(CharSequence text, int from, int to, HostNameFormat format,
+                    HostNameConstraintException.Constraint constraint) {
+                return new Answered("constraint " + constraint);
+            }
+        }).build();
+        assertEquals("syntax EMPTY_LABEL", answer(() -> noIdn.readHostName("a..b")));
+        assertEquals("constraint ALLOW_IDN", answer(() -> noIdn.readHostName("bücher.example")));
 
-        MailboxRefusal<Object> mailbox = MailboxRefusal.of((text, from, to, reason, index) -> "syntax " + reason,
-                (text, from, to, constraint, bound) -> "length " + constraint + " " + bound);
-        MailboxParser<Object> dotAtom = Mailbox.parser().allowDotAtomDomain(true).minLength(4)
-                .reading((text, from, to, at) -> "read", mailbox).build();
-        assertEquals("syntax MISSING_AT", dotAtom.parse("abcde"));
-        assertEquals("length MIN_LENGTH 4", dotAtom.parse("a@b"));
+        IriFormat.ReadRefusal reference = new IriFormat.ReadRefusal() {
+            @Override
+            public RuntimeException syntax(CharSequence text, int from, int to, IriFormat format,
+                    IriSyntaxException.Reason reason, int index) {
+                return new Answered("syntax " + reason);
+            }
+
+            @Override
+            public RuntimeException length(CharSequence text, int from, int to, IriFormat format,
+                    IriConstraintException.Constraint constraint, long count, long bound) {
+                return new Answered("length " + constraint + " " + count + " of " + bound);
+            }
+
+            @Override
+            public RuntimeException constraint(CharSequence text, int from, int to, IriFormat format,
+                    IriConstraintException.Constraint constraint, int schemeEnd) {
+                return new Answered("constraint " + constraint + " " + schemeEnd);
+            }
+        };
+        IriFormat web = web().readRefusal(reference).build();
+        assertEquals("syntax PORT", answer(() -> web.readIri("http://a:b/")));
+        assertEquals("constraint SCHEMES 4", answer(() -> web.readIri("http://example.com/")));
+        assertEquals("constraint ALLOW_FRAGMENT 5", answer(() -> web.readIri("https://example.com/#f")));
+        assertEquals("length MAX_LENGTH 8193 of 8192", answer(() -> uri().readRefusal(reference).build()
+                .readIri("a".repeat(8_193))));
+
+        MailboxFormat dotAtom = MailboxFormat.builder().allowDotAtomDomain(true).minLength(4)
+                .readRefusal(new MailboxFormat.ReadRefusal() {
+                    @Override
+                    public RuntimeException syntax(CharSequence text, int from, int to, MailboxFormat format,
+                            MailboxSyntaxException.Reason reason, int index) {
+                        return new Answered("syntax " + reason);
+                    }
+
+                    @Override
+                    public RuntimeException length(CharSequence text, int from, int to, MailboxFormat format,
+                            MailboxConstraintException.Constraint constraint, long count, long bound) {
+                        return new Answered("length " + constraint + " " + count + " of " + bound);
+                    }
+                }).build();
+        assertEquals("syntax MISSING_AT", answer(() -> dotAtom.readMailbox("abcde")));
+        assertEquals("length MIN_LENGTH 3 of 4", answer(() -> dotAtom.readMailbox("a@b")));
 
         List<String> answered = new ArrayList<>();
-        HostPortRefusal<Boolean> hostPort = HostPortRefusal.of((text, from, to, reason, index) -> {
-            answered.add("syntax " + reason);
-            return false;
-        }, (text, from, to, constraint) -> {
-            answered.add("constraint " + constraint);
-            return false;
-        });
-        HostPortParser<Boolean> listener = LISTENER.reading(HostPortParser.ADMITTED, hostPort).build();
-        listener.parse("a.example:8a");
-        listener.parse("a.example:80");
-        assertEquals(List.of("syntax PORT", "constraint MIN_PORT"), answered);
+        HostPortFormat listener = listener().readRefusal(new HostPortFormat.ReadRefusal() {
+            @Override
+            public RuntimeException syntax(CharSequence text, int from, int to, HostPortFormat format,
+                    HostPortSyntaxException.Reason reason, int index) {
+                answered.add("syntax " + reason);
+                return new Answered(false);
+            }
 
-        Inet4AddressRefusal<Object> v4 = Inet4AddressRefusal.of((text, from, to, reason, index) -> "syntax " + reason,
-                (text, from, to, constraint, address) -> "constraint " + constraint + " " + Integer.toHexString(address));
-        InternetAddressParser<?, ?, Object> within = V4.reading(address -> address, v4).build();
-        assertEquals("syntax LEADING_ZERO", within.parse("01.2.3.4"));
-        assertEquals("constraint WITHIN c6336401", within.parse("198.51.100.1"));
-        Inet6AddressRefusal<Object> v6 = Inet6AddressRefusal.of((text, from, to, reason, index) -> "syntax " + reason,
-                (text, from, to, constraint, high, low) -> "constraint " + constraint);
-        assertEquals("syntax GROUP_TOO_LONG", V6.reading((high, low) -> high, v6).build().parse("::12345"));
+            @Override
+            public RuntimeException constraint(CharSequence text, int from, int to, HostPortFormat format,
+                    HostPortConstraintException.Constraint constraint) {
+                answered.add("constraint " + constraint);
+                return new Answered(false);
+            }
 
-        CidrInet4NetworkRefusal<Object> net4 = CidrInet4NetworkRefusal.of(
-                (text, from, to, reason, index) -> "syntax " + reason,
-                (text, from, to, constraint, address, prefixLength) -> "constraint " + constraint + " " + prefixLength);
-        assertEquals("syntax SLASH", NET4.reading((address, prefixLength) -> address, net4).build()
-                .parse("192.0.2.0"));
-        CidrInet6NetworkRefusal<Object> net6 = CidrInet6NetworkRefusal.of(
-                (text, from, to, reason, index) -> "syntax " + reason,
-                (text, from, to, constraint, high, low, prefixLength) -> "constraint " + constraint + " "
-                        + prefixLength);
-        CidrNetworkParser<?, Object> wide = NET6.reading((high, low, prefixLength) -> high, net6).build();
-        assertEquals("syntax PREFIX_ABOVE_WIDTH", wide.parse("2001:db8::/129"));
-        assertEquals("constraint MIN_PREFIX 8", wide.parse("2000::/8"));
+            @Override
+            public RuntimeException bound(CharSequence text, int from, int to, HostPortFormat format,
+                    HostPortConstraintException.Constraint constraint, int port, int bound) {
+                answered.add("bound " + constraint + " " + port + " of " + bound);
+                return new Answered(false);
+            }
+        }).build();
+        answer(() -> listener.readHostPort("a.example:8a"));
+        answer(() -> listener.readHostPort("a.example:80"));
+        assertEquals(List.of("syntax PORT", "bound MIN_PORT 80 of 1024"), answered);
 
-        UriTemplateRefusal<Object> template = UriTemplateRefusal.of(
-                (text, from, to, reason, index) -> "syntax " + reason + " " + index,
-                (text, from, to, constraint, bound) -> "length " + constraint + " " + bound,
-                (text, from, to, constraint, level) -> "constraint " + constraint + " " + level);
-        UriTemplateParser<Object> levelTwo = LEVEL_TWO.reading((text, from, to, level) -> "read", template).build();
-        assertEquals("syntax UNCLOSED_EXPRESSION 0", levelTwo.parse("{a"));
-        assertEquals("length MAX_LENGTH 64", levelTwo.parse("x".repeat(65)));
-        assertEquals("constraint MAX_LEVEL 3", levelTwo.parse("{/a}"));
+        Inet4AddressFormat within = v4().readRefusal(new Inet4AddressFormat.ReadRefusal() {
+            @Override
+            public RuntimeException syntax(CharSequence text, int from, int to, Inet4AddressFormat format,
+                    InternetAddressSyntaxException.Reason reason, int index) {
+                return new Answered("syntax " + reason);
+            }
+
+            @Override
+            public RuntimeException constraint(CharSequence text, int from, int to, Inet4AddressFormat format,
+                    InternetAddressConstraintException.Constraint constraint) {
+                return new Answered("constraint " + constraint);
+            }
+        }).build();
+        assertEquals("syntax LEADING_ZERO", answer(() -> within.readInet4Address("01.2.3.4")));
+        assertEquals("constraint WITHIN", answer(() -> within.readInet4Address("198.51.100.1")));
+        Inet6AddressFormat v6 = v6().readRefusal(new Inet6AddressFormat.ReadRefusal() {
+            @Override
+            public RuntimeException syntax(CharSequence text, int from, int to, Inet6AddressFormat format,
+                    InternetAddressSyntaxException.Reason reason, int index) {
+                return new Answered("syntax " + reason);
+            }
+
+            @Override
+            public RuntimeException constraint(CharSequence text, int from, int to, Inet6AddressFormat format,
+                    InternetAddressConstraintException.Constraint constraint) {
+                return new Answered("constraint " + constraint);
+            }
+        }).build();
+        assertEquals("syntax GROUP_TOO_LONG", answer(() -> v6.readInet6Address("::12345")));
+
+        CidrInet4NetworkFormat net4 = net4().readRefusal(new CidrInet4NetworkFormat.ReadRefusal() {
+            @Override
+            public RuntimeException syntax(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+                    CidrSyntaxException.Reason reason, int index) {
+                return new Answered("syntax " + reason);
+            }
+
+            @Override
+            public RuntimeException constraint(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+                    CidrConstraintException.Constraint constraint) {
+                return new Answered("constraint " + constraint);
+            }
+
+            @Override
+            public RuntimeException hostBits(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+                    long prefixLength) {
+                return new Answered("constraint " + CidrConstraintException.Constraint.ZERO_HOST_BITS);
+            }
+
+            @Override
+            public RuntimeException bound(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+                    CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
+                return new Answered("bound " + constraint + " " + prefixLength + " of " + bound);
+            }
+        }).build();
+        assertEquals("syntax SLASH", answer(() -> net4.readCidrInet4Network("192.0.2.0")));
+        CidrInet6NetworkFormat wide = net6().readRefusal(new CidrInet6NetworkFormat.ReadRefusal() {
+            @Override
+            public RuntimeException syntax(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
+                    CidrSyntaxException.Reason reason, int index) {
+                return new Answered("syntax " + reason);
+            }
+
+            @Override
+            public RuntimeException constraint(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
+                    CidrConstraintException.Constraint constraint) {
+                return new Answered("constraint " + constraint);
+            }
+
+            @Override
+            public RuntimeException hostBits(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
+                    long prefixLength) {
+                return new Answered("constraint " + CidrConstraintException.Constraint.ZERO_HOST_BITS);
+            }
+
+            @Override
+            public RuntimeException bound(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
+                    CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
+                return new Answered("bound " + constraint + " " + prefixLength + " of " + bound);
+            }
+        }).build();
+        assertEquals("syntax PREFIX_ABOVE_WIDTH", answer(() -> wide.readCidrInet6Network("2001:db8::/129")));
+        assertEquals("bound MIN_PREFIX 8 of 16", answer(() -> wide.readCidrInet6Network("2000::/8")));
+
+        UriTemplateFormat template = levelTwo().readRefusal(new UriTemplateFormat.ReadRefusal() {
+            @Override
+            public RuntimeException syntax(CharSequence text, int from, int to, UriTemplateFormat format,
+                    UriTemplateSyntaxException.Reason reason, int index) {
+                return new Answered("syntax " + reason + " " + index);
+            }
+
+            @Override
+            public RuntimeException length(CharSequence text, int from, int to, UriTemplateFormat format,
+                    UriTemplateConstraintException.Constraint constraint, long count, long bound) {
+                return new Answered("length " + constraint + " " + count + " of " + bound);
+            }
+
+            @Override
+            public RuntimeException bound(CharSequence text, int from, int to, UriTemplateFormat format,
+                    UriTemplateConstraintException.Constraint constraint, long level, long bound) {
+                return new Answered("bound " + constraint + " " + level + " of " + bound);
+            }
+        }).build();
+        assertEquals("syntax UNCLOSED_EXPRESSION 0", answer(() -> template.readUriTemplate("{a")));
+        assertEquals("length MAX_LENGTH 65 of 64", answer(() -> template.readUriTemplate("x".repeat(65))));
+        assertEquals("bound MAX_LEVEL 3 of 2", answer(() -> template.readUriTemplate("{/a}")));
     }
 
     /**
-     * The library's template refusal names the maximum of the parser it is bound to, which its arguments do not hold:
-     * bound by {@code reading} or by default, its message is the default parse's.
+     * The library's template refusal names the maximum it is made for, which its arguments do not hold: given on the
+     * builder or by default, its message is the default read's.
      */
     @Test
-    void theThrowingTemplateRefusalNamesItsParsersMaximum() {
+    void theThrowingTemplateRefusalNamesItsFormatsMaximum() {
         UriTemplateConstraintException thrown = assertThrows(UriTemplateConstraintException.class,
-                () -> LEVEL_TWO.reading((text, from, to, level) -> level, UriTemplateRefusal.throwing()).build()
-                        .parse("{/a}"));
+                () -> levelTwo().readRefusal(UriTemplateFormat.ReadRefusal.throwing()).build()
+                        .readValue("{/a}", (text, from, to, level) -> level));
         assertEquals("the template is a Level 3 template, above the maximum, 2", thrown.getMessage());
         assertEquals(thrown.getMessage(), assertThrows(UriTemplateConstraintException.class,
-                () -> LEVEL_TWO.build().parse("{/a}")).getMessage());
+                () -> levelTwo().build().readUriTemplate("{/a}")).getMessage());
     }
 
     /**
-     * A text past the default maximum length is answered by the refusal's own {@code length} function: a refusal
-     * whose functions answer and never throw is never thrown past.
+     * A text past the default maximum length is answered by the refusal's own {@code length} method: the read throws
+     * what it answers, and nothing of its own.
      */
     @Test
-    void aRefusalMadeByOfNeverThrowsForALongText() {
+    void aTextPastTheMaximumLengthIsAnsweredByTheRefusalsLengthMethod() {
         String longReference = "https://example.com/" + "a".repeat(LengthBound.REFERENCE);
-        IriRefusal<Object> reference = IriRefusal.of((text, from, to, reason, index) -> null,
-                (text, from, to, constraint, bound) -> null, (text, from, to, constraint, schemeEnd) -> null);
-        assertNull(Iri.uriParser().reading(Iri::of, reference).build().parse(longReference));
+        IriFormat.ReadRefusal named = named(IriFormat.ReadRefusal.class);
+        assertEquals("length", answer(() -> uri().readRefusal(named).build().readIri(longReference)));
         byte[] octets = longReference.getBytes(StandardCharsets.US_ASCII);
-        assertNull(Iri.iriParser().reading(Iri::of, reference).build().parse(octets, 0, octets.length));
+        assertEquals("length", answer(() -> IriFormat.builder().readRefusal(named).build()
+                .readIri(octets, 0, octets.length)));
         String longMailbox = "a@" + "b".repeat(LengthBound.MAILBOX);
-        MailboxRefusal<Object> mailbox = MailboxRefusal.of((text, from, to, reason, index) -> null,
-                (text, from, to, constraint, bound) -> null);
-        MailboxParser<Object> dotAtom = Mailbox.parser().allowDotAtomDomain(true)
-                .reading((text, from, to, at) -> "read", mailbox).build();
-        assertNull(dotAtom.parse(longMailbox));
+        MailboxFormat dotAtom = MailboxFormat.builder().allowDotAtomDomain(true)
+                .readRefusal(named(MailboxFormat.ReadRefusal.class)).build();
+        assertEquals("length", answer(() -> dotAtom.readMailbox(longMailbox)));
         byte[] mailboxOctets = longMailbox.getBytes(StandardCharsets.US_ASCII);
-        assertNull(dotAtom.parse(mailboxOctets, 0, mailboxOctets.length));
-        UriTemplateRefusal<Object> template = UriTemplateRefusal.of((text, from, to, reason, index) -> null,
-                (text, from, to, constraint, bound) -> null, (text, from, to, constraint, level) -> null);
-        assertNull(UriTemplate.parser().reading((text, from, to, level) -> "read", template).build()
-                .parse("x".repeat(LengthBound.TEMPLATE + 1)));
+        assertEquals("length", answer(() -> dotAtom.readMailbox(mailboxOctets, 0, mailboxOctets.length)));
+        assertEquals("length", answer(() -> UriTemplateFormat.builder()
+                .readRefusal(named(UriTemplateFormat.ReadRefusal.class)).build()
+                .readUriTemplate("x".repeat(LengthBound.TEMPLATE + 1))));
     }
 
     @Test
-    void aFunctionOfTheOtherFamilyIsRefusedWhereItIsBound() {
-        assertThrows(IllegalArgumentException.class, () -> V4.reading((high, low) -> high,
-                SyntaxRefusals.inet6((text, from, to, reason, index) -> 0L)));
-        assertThrows(IllegalArgumentException.class, () -> V6.reading(address -> address,
-                SyntaxRefusals.inet4((text, from, to, reason, index) -> 0)));
-        assertThrows(IllegalArgumentException.class, () -> NET4.reading((high, low, prefixLength) -> high,
-                SyntaxRefusals.cidr6((text, from, to, reason, index) -> 0L)));
-        assertThrows(IllegalArgumentException.class, () -> NET6.reading((address, prefixLength) -> address,
-                SyntaxRefusals.cidr4((text, from, to, reason, index) -> 0)));
-    }
-
-    @Test
-    void readingTakesNoNullFunction() {
-        assertThrows(NullPointerException.class, () -> V4.reading((Inet4AddressValue<Object>) null,
-                SyntaxRefusals.inet4((text, from, to, reason, index) -> 0)));
-        assertThrows(NullPointerException.class, () -> V4.reading(address -> address, null));
-        assertThrows(NullPointerException.class, () -> V6.reading((Inet6AddressValue<Object>) null,
-                Inet6AddressRefusal.throwing()));
-        assertThrows(NullPointerException.class, () -> NET4.reading((CidrInet4NetworkValue<Object>) null,
-                CidrInet4NetworkRefusal.throwing()));
-        assertThrows(NullPointerException.class, () -> NET6.reading((high, low, prefixLength) -> high, null));
-        assertThrows(NullPointerException.class, () -> MacAddress.eui48Parser().reading(null,
-                (text, from, to, bits, reason, index) -> 0L));
-        assertThrows(NullPointerException.class, () -> MacAddress.eui64Parser().reading(address -> address, null));
-        assertThrows(NullPointerException.class, () -> HostName.parser().reading(HostName.value(), null));
-        assertThrows(NullPointerException.class, () -> HostName.parser().reading(null, HostNameRefusal.throwing()));
-        assertThrows(NullPointerException.class, () -> Host.parser().reading(null, HostRefusal.throwing()));
-        assertThrows(NullPointerException.class, () -> Host.parser().reading(HOST, null));
-        assertThrows(NullPointerException.class, () -> Iri.iriParser().reading(Iri::of, null));
-        assertThrows(NullPointerException.class, () -> Iri.uriParser().reading(null, IriRefusal.throwing(
-                Iri.Grammar.URI)));
-        assertThrows(NullPointerException.class, () -> Mailbox.parser().reading(null, MailboxRefusal.throwing()));
-        assertThrows(NullPointerException.class, () -> Mailbox.parser().reading(Mailbox.value(), null));
-        assertThrows(NullPointerException.class, () -> HostPort.parser().reading(null, HostPortRefusal.throwing()));
-        assertThrows(NullPointerException.class, () -> HostPort.parser().reading(HostPort.value(), null));
-        assertThrows(NullPointerException.class, () -> UriTemplate.parser().reading(null,
-                UriTemplateRefusal.throwing()));
-        assertThrows(NullPointerException.class, () -> UriTemplate.parser().reading((text, from, to, level) -> level,
-                null));
+    void aReadTakesNoNullValueFunctionAndABuilderNoNullRefusal() {
+        assertThrows(NullPointerException.class, () -> v4().build().readValue("192.0.2.1", null));
+        assertThrows(NullPointerException.class, () -> v6().build().readValue("::1", null));
+        assertThrows(NullPointerException.class, () -> net4().build().readValue("10.0.0.0/8", null));
+        assertThrows(NullPointerException.class, () -> net6().build().readValue("2001::/16", null));
+        assertThrows(NullPointerException.class, () -> MacAddressFormat.STANDARD.readValue("00:00:5e:00:53:01", null));
+        assertThrows(NullPointerException.class, () -> HostNameFormat.STANDARD.readValue("example.com", null));
+        assertThrows(NullPointerException.class, () -> HostFormat.STANDARD.readValue("example.com", null));
+        assertThrows(NullPointerException.class, () -> IriFormat.STANDARD.readValue("https://example.com/", null));
+        assertThrows(NullPointerException.class, () -> MailboxFormat.STANDARD.readValue("ada@example.com", null));
+        assertThrows(NullPointerException.class, () -> HostPortFormat.STANDARD.readValue("example.com:80", null));
+        assertThrows(NullPointerException.class, () -> UriTemplateFormat.STANDARD.readValue("/{a}", null));
+        assertThrows(NullPointerException.class, () -> v4().readRefusal(null));
+        assertThrows(NullPointerException.class, () -> v6().readRefusal(null));
+        assertThrows(NullPointerException.class, () -> net4().readRefusal(null));
+        assertThrows(NullPointerException.class, () -> net6().readRefusal(null));
+        assertThrows(NullPointerException.class, () -> MacAddressFormat.builder().readRefusal(null));
+        assertThrows(NullPointerException.class, () -> HostNameFormat.builder().readRefusal(null));
+        assertThrows(NullPointerException.class, () -> HostFormat.builder().readRefusal(null));
+        assertThrows(NullPointerException.class, () -> IriFormat.builder().readRefusal(null));
+        assertThrows(NullPointerException.class, () -> MailboxFormat.builder().readRefusal(null));
+        assertThrows(NullPointerException.class, () -> HostPortFormat.builder().readRefusal(null));
+        assertThrows(NullPointerException.class, () -> UriTemplateFormat.builder().readRefusal(null));
         assertThrows(NullPointerException.class, () -> HostValue.of(HostName.value(), null, (high, low) -> null));
     }
 
-    /**
-     * {@code reading} makes a builder of its own, with the options given before it and the form the builder was made
-     * for: the builder it is called on still builds the parser of its own value, and an option given to one is not
-     * given to the other.
-     */
+    /** A format holds nothing that changes: every field of every format is final. */
     @Test
-    void readingLeavesTheBuilderItIsCalledOnAsItWas() {
-        HostNameParser.Builder<HostName> names = HostName.parser().allowIdn(false);
-        HostNameParser.Builder<Boolean> valid = names.reading((text, from, to, idn) -> Boolean.TRUE,
-                SyntaxRefusals.hostName((text, from, to, reason, index) -> Boolean.FALSE));
-        names.allowIdn(true);
-        assertEquals(HostName.parse("example.com"), names.build().parse("example.com"));
-        assertTrue(names.build().allowIdn());
-        assertFalse(valid.build().allowIdn());
-        assertThrows(HostNameConstraintException.class, () -> HostName.parser().allowIdn(false)
-                .reading(HostName.value(), HostNameRefusal.throwing()).build().parse("bücher.example"));
-
-        IriReferenceParser.Builder<Iri> iri = Iri.iriParser().schemes(List.of("https")).maxLength(100);
-        IriReferenceParser<Boolean> bound = iri.reading((text, from, to, schemeEnd, userinfoEnd, hostFrom, hostTo,
-                kind, portAt, pathFrom, queryAt, fragmentAt) -> Boolean.TRUE,
-                SyntaxRefusals.iri((text, from, to, reason, index) -> Boolean.FALSE)).build();
-        assertEquals(List.of(Iri.Grammar.IRI, List.of("https"), 100), List.of(bound.grammar(), bound.schemes(),
-                bound.maxLength()));
-        assertEquals(Iri.parse("https://ü.example/", Iri.Grammar.IRI), iri.build().parse("https://ü.example/"));
-
-        CidrNetworkParser.Builder<CidrInet6Network, CidrInet6Network> six = CidrInet6Network.parser().minPrefix(16)
-                .excluding(List.of(CidrInet6Network.parse("2001:db8::/32")));
-        CidrNetworkParser<CidrInet6Network, Long> sixBound = six.reading((high, low, prefixLength) -> high,
-                CidrInet6NetworkRefusal.throwing()).build();
-        assertEquals(List.of(16, List.of(CidrInet6Network.parse("2001:db8::/32"))), List.of(
-                sixBound.minPrefix().getAsInt(), sixBound.excluding()));
-        assertEquals(CidrInet6Network.parse("2002::/16"), six.build().parse("2002::/16"));
-        MacAddressParser.Builder<byte[]> eui48 = MacAddress.eui48Parser();
-        assertEquals(0x00005E005301L, eui48.reading(address -> address, MacAddressRefusal.throwing()).build()
-                .parse("00:00:5e:00:53:01"));
-        assertArrayEquals(MacAddress.parseEui48("00:00:5e:00:53:01"), eui48.build().parse("00:00:5e:00:53:01"));
-        assertThrows(MacAddressSyntaxException.class, () -> MacAddress.eui64Parser().reading(address -> address,
-                MacAddressRefusal.throwing()).build().parse("00:00:5e:00:53:01"));
-    }
-
-    /** A parser holds nothing that changes: every field of every parser and its builder's copy is final. */
-    @Test
-    void aParserIsImmutableByConstruction() {
-        for (Class<?> type : List.of(InternetAddressParser.class, CidrNetworkParser.class, MacAddressParser.class,
-                HostNameParser.class, HostParser.class, IriReferenceParser.class, MailboxParser.class,
-                HostPortParser.class, UriTemplateParser.class)) {
+    void aFormatIsImmutableByConstruction() {
+        for (Class<?> type : List.of(Inet4AddressFormat.class, Inet6AddressFormat.class, CidrInet4NetworkFormat.class,
+                CidrInet6NetworkFormat.class, MacAddressFormat.class, HostNameFormat.class, HostFormat.class,
+                IriFormat.class, MailboxFormat.class, HostPortFormat.class, UriTemplateFormat.class)) {
             for (Field field : type.getDeclaredFields()) {
                 assertTrue(Modifier.isFinal(field.getModifiers()), field::toString);
             }
@@ -519,39 +778,29 @@ class CallerFunctionsTest {
     }
 
     @Test
-    void aNullTextIsRefusedWhateverTheParser() {
-        HostNameParser<Boolean> valid = HostName.parser().reading((text, from, to, idn) -> Boolean.TRUE,
-                SyntaxRefusals.hostName((text, from, to, reason, index) -> Boolean.FALSE)).build();
-        assertThrows(NullPointerException.class, () -> valid.parse((CharSequence) null));
-        assertThrows(NullPointerException.class, () -> valid.parse((byte[]) null, 0, 0));
-        assertThrows(NullPointerException.class, () -> valid.tryParse(null));
-        assertThrows(NullPointerException.class, () -> Host.parser().build().parse((CharSequence) null));
-        assertThrows(NullPointerException.class, () -> MacAddress.eui48Parser().build().isValid(null));
-        assertThrows(NullPointerException.class, () -> UriTemplateParser.ANY.tryParse(null));
-    }
-
-    @Test
-    void theThrowingRefusalIsOneInstanceForEveryValue() {
-        assertSame(Inet4AddressRefusal.<String>throwing(), Inet4AddressRefusal.<Integer>throwing());
-        assertSame(CidrInet6NetworkRefusal.<String>throwing(), CidrInet6NetworkRefusal.<Integer>throwing());
-        assertSame(MacAddressRefusal.<String>throwing(), MacAddressRefusal.<Integer>throwing());
-        assertSame(HostNameRefusal.<String>throwing(), HostRefusal.<Integer>throwing());
-        assertSame(IriRefusal.<String>throwing(Iri.Grammar.IRI), IriRefusal.<Integer>throwing(Iri.Grammar.IRI));
-        assertSame(MailboxRefusal.<String>throwing(), MailboxRefusal.<Integer>throwing());
-        assertSame(UriTemplateRefusal.<String>throwing(), UriTemplateRefusal.<Integer>throwing());
+    void aNullTextIsRefusedWhateverTheFormat() {
+        HostNameValue<Object> admitted = (text, from, to, idn) -> Boolean.TRUE;
+        assertThrows(NullPointerException.class, () -> HostNameFormat.STANDARD.readValue((CharSequence) null,
+                admitted));
+        assertThrows(NullPointerException.class, () -> HostNameFormat.STANDARD.readValue((byte[]) null, 0, 0,
+                admitted));
+        assertThrows(NullPointerException.class, () -> HostNameFormat.STANDARD.tryReadValue(null, admitted));
+        assertThrows(NullPointerException.class, () -> HostFormat.STANDARD.readHost((CharSequence) null));
+        assertThrows(NullPointerException.class, () -> MacAddressFormat.STANDARD.isValid(null));
+        assertThrows(NullPointerException.class, () -> UriTemplateFormat.STANDARD.tryReadUriTemplate(null));
     }
 
     /**
-     * One format's parsers, each of the same options: one bound to the library's factory and a refusal that records
-     * what it is handed, one to the factory and a refusal that fails, and one to functions that both fail.
+     * One kind of value's formats, each of the same options: one with a refusal that records what it is handed, one
+     * with a refusal that fails, and one with the library's refusal, the default read.
      */
-    private abstract static class Format {
+    private abstract static class Kind {
 
         final String name;
         final List<String> texts;
         final boolean readsOctets;
 
-        Format(String name, List<String> texts, boolean readsOctets) {
+        Kind(String name, List<String> texts, boolean readsOctets) {
             this.name = name;
             this.texts = texts;
             this.readsOctets = readsOctets;
@@ -565,239 +814,262 @@ class CallerFunctionsTest {
             throw new UnsupportedOperationException(name);
         }
 
-        abstract Optional<?> tryParse(String text);
+        abstract Optional<?> tryRead(String text);
 
         abstract boolean isValid(String text);
 
-        /** The default parser's outcome: its value, or what its exception carries. */
-        abstract Object defaultParse(String text);
+        /** The default read's outcome: its value, or what its exception carries. */
+        abstract Object defaultRead(String text);
 
         final String expected(String text) {
             try {
-                return normal(defaultParse(text));
+                return normal(defaultRead(text));
             } catch (IllegalArgumentException e) {
                 return refused(e);
             }
         }
     }
 
-    private static List<Format> formats() {
-        List<Format> formats = new ArrayList<>();
-        InternetAddressParser<?, ?, Object> v4 = V4.<Object>reading(InternetAddress::inet4Address, Inet4AddressRefusal.of(
-                (text, from, to, reason, index) -> syntax(text, from, to, reason, index),
-                (text, from, to, constraint, address) -> constraint(text, from, to, constraint))).build();
-        InternetAddressParser<?, ?, Object> v4Try = V4.<Object>reading(InternetAddress::inet4Address,
-                Inet4AddressRefusal.of(CallerFunctionsTest::fail, CallerFunctionsTest::fail)).build();
-        InternetAddressParser<?, ?, Object> v4Valid = V4.<Object>reading(address -> fail(),
-                Inet4AddressRefusal.of(CallerFunctionsTest::fail, CallerFunctionsTest::fail)).build();
-        formats.add(new Format("ipv4", V4_TEXTS, true) {
-            Object whole(String text) { return v4.parse(text); }
-            Object ranged(CharSequence text, int from, int to) { return v4.parse(text, from, to); }
-            Object octets(byte[] text, int from, int to) { return v4.parse(text, from, to); }
-            Optional<?> tryParse(String text) { return v4Try.tryParse(text); }
-            boolean isValid(String text) { return v4Valid.isValid(text); }
-            Object defaultParse(String text) { return V4.build().parse(text); }
-        });
-        InternetAddressParser<?, ?, Object> v6 = V6.<Object>reading(InternetAddress::inet6Address, Inet6AddressRefusal.of(
-                (text, from, to, reason, index) -> syntax(text, from, to, reason, index),
-                (text, from, to, constraint, high, low) -> constraint(text, from, to, constraint))).build();
-        InternetAddressParser<?, ?, Object> v6Try = V6.<Object>reading(InternetAddress::inet6Address,
-                Inet6AddressRefusal.of(CallerFunctionsTest::fail, CallerFunctionsTest::fail)).build();
-        InternetAddressParser<?, ?, Object> v6Valid = V6.<Object>reading((high, low) -> fail(),
-                Inet6AddressRefusal.of(CallerFunctionsTest::fail, CallerFunctionsTest::fail)).build();
-        formats.add(new Format("ipv6", V6_TEXTS, true) {
-            Object whole(String text) { return v6.parse(text); }
-            Object ranged(CharSequence text, int from, int to) { return v6.parse(text, from, to); }
-            Object octets(byte[] text, int from, int to) { return v6.parse(text, from, to); }
-            Optional<?> tryParse(String text) { return v6Try.tryParse(text); }
-            boolean isValid(String text) { return v6Valid.isValid(text); }
-            Object defaultParse(String text) { return V6.build().parse(text); }
-        });
-        CidrNetworkParser<?, Object> net4 = NET4.<Object>reading(CidrInet4Network::of, CidrInet4NetworkRefusal.of(
-                (text, from, to, reason, index) -> syntax(text, from, to, reason, index),
-                (text, from, to, constraint, address, prefixLength) -> constraint(text, from, to, constraint))).build();
-        CidrNetworkParser<?, Object> net4Try = NET4.<Object>reading(CidrInet4Network::of,
-                CidrInet4NetworkRefusal.of(CallerFunctionsTest::fail, CallerFunctionsTest::fail)).build();
-        CidrNetworkParser<?, Object> net4Valid = NET4.<Object>reading((address, prefixLength) -> fail(),
-                CidrInet4NetworkRefusal.of(CallerFunctionsTest::fail, CallerFunctionsTest::fail)).build();
-        formats.add(new Format("ipv4 network", NET4_TEXTS, true) {
-            Object whole(String text) { return net4.parse(text); }
-            Object ranged(CharSequence text, int from, int to) { return net4.parse(text, from, to); }
-            Object octets(byte[] text, int from, int to) { return net4.parse(text, from, to); }
-            Optional<?> tryParse(String text) { return net4Try.tryParse(text); }
-            boolean isValid(String text) { return net4Valid.isValid(text); }
-            Object defaultParse(String text) { return NET4.build().parse(text); }
-        });
-        CidrNetworkParser<?, Object> net6 = NET6.<Object>reading(CidrInet6Network::of, CidrInet6NetworkRefusal.of(
-                (text, from, to, reason, index) -> syntax(text, from, to, reason, index),
-                (text, from, to, constraint, high, low, prefixLength) -> constraint(text, from, to, constraint)))
-                .build();
-        CidrNetworkParser<?, Object> net6Try = NET6.<Object>reading(CidrInet6Network::of,
-                CidrInet6NetworkRefusal.of(CallerFunctionsTest::fail, CallerFunctionsTest::fail)).build();
-        CidrNetworkParser<?, Object> net6Valid = NET6.<Object>reading((high, low, prefixLength) -> fail(),
-                CidrInet6NetworkRefusal.of(CallerFunctionsTest::fail, CallerFunctionsTest::fail)).build();
-        formats.add(new Format("ipv6 network", NET6_TEXTS, true) {
-            Object whole(String text) { return net6.parse(text); }
-            Object ranged(CharSequence text, int from, int to) { return net6.parse(text, from, to); }
-            Object octets(byte[] text, int from, int to) { return net6.parse(text, from, to); }
-            Optional<?> tryParse(String text) { return net6Try.tryParse(text); }
-            boolean isValid(String text) { return net6Valid.isValid(text); }
-            Object defaultParse(String text) { return NET6.build().parse(text); }
-        });
-        MacAddressParser<Object> eui = MacAddress.eui48Parser().<Object>reading(address -> Networks.octets(0, address, 6),
-                (MacAddressRefusal<Object>) (text, from, to, bits, reason, index) -> {
-                    assertEquals(48, bits);
-                    return syntax(text, from, to, reason, index);
-                }).build();
-        MacAddressParser<Object> euiTry = MacAddress.eui48Parser().<Object>reading(address -> Networks.octets(0, address, 6),
-                (text, from, to, bits, reason, index) -> fail()).build();
-        MacAddressParser<Object> euiValid = MacAddress.eui48Parser().<Object>reading(address -> fail(),
-                (text, from, to, bits, reason, index) -> fail()).build();
-        formats.add(new Format("eui-48", EUIS, true) {
-            Object whole(String text) { return eui.parse(text); }
-            Object ranged(CharSequence text, int from, int to) { return eui.parse(text, from, to); }
-            Object octets(byte[] text, int from, int to) { return eui.parse(text, from, to); }
-            Optional<?> tryParse(String text) { return euiTry.tryParse(text); }
-            boolean isValid(String text) { return euiValid.isValid(text); }
-            Object defaultParse(String text) { return MacAddress.parseEui48(text); }
-        });
-        HostNameParser<Object> names = NO_IDN.<Object>reading(HostName.value()::of, HostNameRefusal.of(
-                (text, from, to, reason, index) -> syntax(text, from, to, reason, index),
-                (text, from, to, constraint) -> constraint(text, from, to, constraint))).build();
-        HostNameParser<Object> nameTry = NO_IDN.<Object>reading(HostName.value()::of,
-                HostNameRefusal.of(CallerFunctionsTest::fail, CallerFunctionsTest::fail)).build();
-        HostNameParser<Object> nameValid = NO_IDN.<Object>reading((text, from, to, idn) -> fail(),
-                HostNameRefusal.of(CallerFunctionsTest::fail, CallerFunctionsTest::fail)).build();
-        formats.add(new Format("host name", NAMES, true) {
-            Object whole(String text) { return names.parse(text); }
-            Object ranged(CharSequence text, int from, int to) { return names.parse(text, from, to); }
-            Object octets(byte[] text, int from, int to) { return names.parse(text, from, to); }
-            Optional<?> tryParse(String text) { return nameTry.tryParse(text); }
-            boolean isValid(String text) { return nameValid.isValid(text); }
-            Object defaultParse(String text) { return NO_IDN.build().parse(text); }
-        });
-        HostParser<Object> host = Host.parser().<Object>reading(HOST, (text, from, to, reason, index) ->
-                syntax(text, from, to, reason, index)).build();
-        HostParser<Object> hostTry = Host.parser().<Object>reading(HOST, CallerFunctionsTest::fail).build();
-        HostParser<Object> hostValid = Host.parser().<Object>reading(HostValue.of((text, from, to, idn) -> fail(),
-                address -> fail(), (high, low) -> fail()), CallerFunctionsTest::fail).build();
-        formats.add(new Format("host", HOSTS, true) {
-            Object whole(String text) { return host.parse(text); }
-            Object ranged(CharSequence text, int from, int to) { return host.parse(text, from, to); }
-            Object octets(byte[] text, int from, int to) { return host.parse(text, from, to); }
-            Optional<?> tryParse(String text) { return hostTry.tryParse(text); }
-            boolean isValid(String text) { return hostValid.isValid(text); }
-            Object defaultParse(String text) { return Host.parse(text); }
-        });
-        IriReferenceParser<Object> web = WEB.<Object>reading(Iri::of, IriRefusal.of(
-                (text, from, to, reason, index) -> syntax(text, from, to, reason, index),
-                (text, from, to, constraint, bound) -> constraint(text, from, to, constraint),
-                (text, from, to, constraint, schemeEnd) -> constraint(text, from, to, constraint))).build();
-        IriReferenceParser<Object> webTry = WEB.<Object>reading(Iri::of, IriRefusal.of(CallerFunctionsTest::fail,
-                CallerFunctionsTest::fail, CallerFunctionsTest::fail)).build();
-        IriReferenceParser<Object> webValid = WEB.<Object>reading((text, from, to, schemeEnd, userinfoEnd, hostFrom, hostTo,
-                kind, portAt, pathFrom, queryAt, fragmentAt) -> fail(), IriRefusal.of(CallerFunctionsTest::fail,
-                CallerFunctionsTest::fail, CallerFunctionsTest::fail)).build();
-        formats.add(new Format("reference", REFERENCES, true) {
-            Object whole(String text) { return web.parse(text); }
-            Object ranged(CharSequence text, int from, int to) { return web.parse(text, from, to); }
-            Object octets(byte[] text, int from, int to) { return web.parse(text, from, to); }
-            Optional<?> tryParse(String text) { return webTry.tryParse(text); }
-            boolean isValid(String text) { return webValid.isValid(text); }
-            Object defaultParse(String text) { return WEB.build().parse(text); }
-        });
-        MailboxParser<Object> mailbox = DOT_ATOM.<Object>reading(Mailbox.value()::of, MailboxRefusal.of(
-                (text, from, to, reason, index) -> syntax(text, from, to, reason, index),
-                (text, from, to, constraint, bound) -> constraint(text, from, to, constraint))).build();
-        MailboxParser<Object> mailboxTry = DOT_ATOM.<Object>reading(Mailbox.value()::of,
-                MailboxRefusal.of(CallerFunctionsTest::fail, CallerFunctionsTest::fail)).build();
-        MailboxParser<Object> mailboxValid = DOT_ATOM.<Object>reading((text, from, to, at) -> fail(),
-                MailboxRefusal.of(CallerFunctionsTest::fail, CallerFunctionsTest::fail)).build();
-        formats.add(new Format("mailbox", MAILBOXES, true) {
-            Object whole(String text) { return mailbox.parse(text); }
-            Object ranged(CharSequence text, int from, int to) { return mailbox.parse(text, from, to); }
-            Object octets(byte[] text, int from, int to) { return mailbox.parse(text, from, to); }
-            Optional<?> tryParse(String text) { return mailboxTry.tryParse(text); }
-            boolean isValid(String text) { return mailboxValid.isValid(text); }
-            Object defaultParse(String text) { return DOT_ATOM.build().parse(text); }
-        });
-        HostPortParser<Object> hostPort = LISTENER.<Object>reading(objects(HostPort.value()), HostPortRefusal.of(
-                (text, from, to, reason, index) -> syntax(text, from, to, reason, index),
-                (text, from, to, constraint) -> constraint(text, from, to, constraint))).build();
-        HostPortParser<Object> hostPortTry = LISTENER.<Object>reading(objects(HostPort.value()),
-                HostPortRefusal.of(CallerFunctionsTest::fail, CallerFunctionsTest::fail)).build();
-        HostPortParser<Object> hostPortValid = LISTENER.<Object>reading(new HostPortValue<Object>() {
-            @Override
-            public Object name(CharSequence text, int from, int to, boolean idn, int port) {
-                return fail();
+    private static List<Kind> kinds() {
+        List<Kind> kinds = new ArrayList<>();
+        Inet4AddressFormat v4 = v4().readRefusal(recording(Inet4AddressFormat.ReadRefusal.class)).build();
+        Inet4AddressFormat v4Try = v4().readRefusal(failing(Inet4AddressFormat.ReadRefusal.class)).build();
+        Inet4AddressFormat v4Default = v4().build();
+        kinds.add(new Kind("ipv4", V4_TEXTS, true) {
+            Object whole(String text) { return v4.readValue(text, InternetAddress::inet4Address); }
+            Object ranged(CharSequence text, int from, int to) {
+                return v4.readValue(text, from, to, InternetAddress::inet4Address);
             }
-
-            @Override
-            public Object ipv4(int address, int port) {
-                return fail();
+            Object octets(byte[] text, int from, int to) {
+                return v4.readValue(text, from, to, InternetAddress::inet4Address);
             }
-
-            @Override
-            public Object ipv6(long high, long low, int port) {
-                return fail();
+            Optional<?> tryRead(String text) { return v4Try.tryReadValue(text, InternetAddress::inet4Address); }
+            boolean isValid(String text) { return v4Try.isValid(text); }
+            Object defaultRead(String text) { return v4Default.readInet4Address(text); }
+        });
+        Inet6AddressFormat v6 = v6().readRefusal(recording(Inet6AddressFormat.ReadRefusal.class)).build();
+        Inet6AddressFormat v6Try = v6().readRefusal(failing(Inet6AddressFormat.ReadRefusal.class)).build();
+        Inet6AddressFormat v6Default = v6().build();
+        kinds.add(new Kind("ipv6", V6_TEXTS, true) {
+            Object whole(String text) { return v6.readValue(text, InternetAddress::inet6Address); }
+            Object ranged(CharSequence text, int from, int to) {
+                return v6.readValue(text, from, to, InternetAddress::inet6Address);
             }
-        }, HostPortRefusal.of(CallerFunctionsTest::fail, CallerFunctionsTest::fail)).build();
-        formats.add(new Format("host and port", HOST_PORTS, true) {
-            Object whole(String text) { return hostPort.parse(text); }
-            Object ranged(CharSequence text, int from, int to) { return hostPort.parse(text, from, to); }
-            Object octets(byte[] text, int from, int to) { return hostPort.parse(text, from, to); }
-            Optional<?> tryParse(String text) { return hostPortTry.tryParse(text); }
-            boolean isValid(String text) { return hostPortValid.isValid(text); }
-            Object defaultParse(String text) { return LISTENER.build().parse(text); }
+            Object octets(byte[] text, int from, int to) {
+                return v6.readValue(text, from, to, InternetAddress::inet6Address);
+            }
+            Optional<?> tryRead(String text) { return v6Try.tryReadValue(text, InternetAddress::inet6Address); }
+            boolean isValid(String text) { return v6Try.isValid(text); }
+            Object defaultRead(String text) { return v6Default.readInet6Address(text); }
         });
-        UriTemplateParser<Object> template = LEVEL_TWO.<Object>reading(CallerFunctionsTest::template, UriTemplateRefusal.of(
-                (text, from, to, reason, index) -> syntax(text, from, to, reason, index),
-                (text, from, to, constraint, bound) -> constraint(text, from, to, constraint),
-                (text, from, to, constraint, level) -> constraint(text, from, to, constraint))).build();
-        UriTemplateParser<Object> templateTry = LEVEL_TWO.<Object>reading(CallerFunctionsTest::template,
-                UriTemplateRefusal.of(CallerFunctionsTest::fail, CallerFunctionsTest::fail, CallerFunctionsTest::fail))
-                .build();
-        UriTemplateParser<Object> templateValid = LEVEL_TWO.<Object>reading((text, from, to, level) -> fail(),
-                UriTemplateRefusal.of(CallerFunctionsTest::fail, CallerFunctionsTest::fail, CallerFunctionsTest::fail))
-                .build();
-        formats.add(new Format("template", TEMPLATES, false) {
-            Object whole(String text) { return template.parse(text); }
-            Object ranged(CharSequence text, int from, int to) { return template.parse(text, from, to); }
-            Optional<?> tryParse(String text) { return templateTry.tryParse(text); }
-            boolean isValid(String text) { return templateValid.isValid(text); }
-            Object defaultParse(String text) { return LEVEL_TWO.build().parse(text); }
+        CidrInet4NetworkFormat net4 = net4().readRefusal(recording(CidrInet4NetworkFormat.ReadRefusal.class)).build();
+        CidrInet4NetworkFormat net4Try = net4().readRefusal(failing(CidrInet4NetworkFormat.ReadRefusal.class)).build();
+        CidrInet4NetworkFormat net4Default = net4().build();
+        kinds.add(new Kind("ipv4 network", NET4_TEXTS, true) {
+            Object whole(String text) { return net4.readValue(text, CidrInet4Network::of); }
+            Object ranged(CharSequence text, int from, int to) {
+                return net4.readValue(text, from, to, CidrInet4Network::of);
+            }
+            Object octets(byte[] text, int from, int to) { return net4.readValue(text, from, to, CidrInet4Network::of); }
+            Optional<?> tryRead(String text) { return net4Try.tryReadValue(text, CidrInet4Network::of); }
+            boolean isValid(String text) { return net4Try.isValid(text); }
+            Object defaultRead(String text) { return net4Default.readCidrInet4Network(text); }
         });
-        return formats;
+        CidrInet6NetworkFormat net6 = net6().readRefusal(recording(CidrInet6NetworkFormat.ReadRefusal.class)).build();
+        CidrInet6NetworkFormat net6Try = net6().readRefusal(failing(CidrInet6NetworkFormat.ReadRefusal.class)).build();
+        CidrInet6NetworkFormat net6Default = net6().build();
+        kinds.add(new Kind("ipv6 network", NET6_TEXTS, true) {
+            Object whole(String text) { return net6.readValue(text, CidrInet6Network::of); }
+            Object ranged(CharSequence text, int from, int to) {
+                return net6.readValue(text, from, to, CidrInet6Network::of);
+            }
+            Object octets(byte[] text, int from, int to) { return net6.readValue(text, from, to, CidrInet6Network::of); }
+            Optional<?> tryRead(String text) { return net6Try.tryReadValue(text, CidrInet6Network::of); }
+            boolean isValid(String text) { return net6Try.isValid(text); }
+            Object defaultRead(String text) { return net6Default.readCidrInet6Network(text); }
+        });
+        MacAddressValue<byte[]> eui48 = address -> octets(address, 6);
+        MacAddressFormat eui = MacAddressFormat.builder().readRefusal((text, from, to, format, reason, index) -> {
+            assertEquals(48, format.width().bits());
+            return new Answered(syntax(text, from, to, reason, index));
+        }).build();
+        MacAddressFormat euiTry = MacAddressFormat.builder()
+                .readRefusal((text, from, to, format, reason, index) -> fail(text, from, to, format, reason, index))
+                .build();
+        kinds.add(new Kind("eui-48", EUIS, true) {
+            Object whole(String text) { return eui.readValue(text, eui48); }
+            Object ranged(CharSequence text, int from, int to) { return eui.readValue(text, from, to, eui48); }
+            Object octets(byte[] text, int from, int to) { return eui.readValue(text, from, to, eui48); }
+            Optional<?> tryRead(String text) { return euiTry.tryReadValue(text, eui48); }
+            boolean isValid(String text) { return euiTry.isValid(text); }
+            Object defaultRead(String text) { return MacAddressFormat.STANDARD.readBytes(text); }
+        });
+        HostNameFormat names = noIdn().readRefusal(recording(HostNameFormat.ReadRefusal.class)).build();
+        HostNameFormat nameTry = noIdn().readRefusal(failing(HostNameFormat.ReadRefusal.class)).build();
+        HostNameFormat nameDefault = noIdn().build();
+        kinds.add(new Kind("host name", NAMES, true) {
+            Object whole(String text) { return names.readValue(text, HostName.value()); }
+            Object ranged(CharSequence text, int from, int to) {
+                return names.readValue(text, from, to, HostName.value());
+            }
+            Object octets(byte[] text, int from, int to) { return names.readValue(text, from, to, HostName.value()); }
+            Optional<?> tryRead(String text) { return nameTry.tryReadValue(text, HostName.value()); }
+            boolean isValid(String text) { return nameTry.isValid(text); }
+            Object defaultRead(String text) { return nameDefault.readHostName(text); }
+        });
+        HostFormat host = HostFormat.builder().readRefusal((text, from, to, format, reason, index) ->
+                new Answered(syntax(text, from, to, reason, index))).build();
+        HostFormat hostTry = HostFormat.builder()
+                .readRefusal((text, from, to, format, reason, index) -> fail(text, from, to, format, reason, index))
+                .build();
+        kinds.add(new Kind("host", HOSTS, true) {
+            Object whole(String text) { return host.readValue(text, HOST); }
+            Object ranged(CharSequence text, int from, int to) { return host.readValue(text, from, to, HOST); }
+            Object octets(byte[] text, int from, int to) { return host.readValue(text, from, to, HOST); }
+            Optional<?> tryRead(String text) { return hostTry.tryReadValue(text, HOST); }
+            boolean isValid(String text) { return hostTry.isValid(text); }
+            Object defaultRead(String text) { return HostFormat.STANDARD.readHost(text); }
+        });
+        IriFormat web = web().readRefusal(recording(IriFormat.ReadRefusal.class)).build();
+        IriFormat webTry = web().readRefusal(failing(IriFormat.ReadRefusal.class)).build();
+        IriFormat webDefault = web().build();
+        kinds.add(new Kind("reference", REFERENCES, true) {
+            Object whole(String text) { return web.readValue(text, Iri::of); }
+            Object ranged(CharSequence text, int from, int to) { return web.readValue(text, from, to, Iri::of); }
+            Object octets(byte[] text, int from, int to) { return web.readValue(text, from, to, Iri::of); }
+            Optional<?> tryRead(String text) { return webTry.tryReadValue(text, Iri::of); }
+            boolean isValid(String text) { return webTry.isValid(text); }
+            Object defaultRead(String text) { return webDefault.readIri(text); }
+        });
+        MailboxFormat mailbox = dotAtom().readRefusal(recording(MailboxFormat.ReadRefusal.class)).build();
+        MailboxFormat mailboxTry = dotAtom().readRefusal(failing(MailboxFormat.ReadRefusal.class)).build();
+        MailboxFormat mailboxDefault = dotAtom().build();
+        kinds.add(new Kind("mailbox", MAILBOXES, true) {
+            Object whole(String text) { return mailbox.readValue(text, Mailbox.value()); }
+            Object ranged(CharSequence text, int from, int to) {
+                return mailbox.readValue(text, from, to, Mailbox.value());
+            }
+            Object octets(byte[] text, int from, int to) { return mailbox.readValue(text, from, to, Mailbox.value()); }
+            Optional<?> tryRead(String text) { return mailboxTry.tryReadValue(text, Mailbox.value()); }
+            boolean isValid(String text) { return mailboxTry.isValid(text); }
+            Object defaultRead(String text) { return mailboxDefault.readMailbox(text); }
+        });
+        HostPortFormat hostPort = listener().readRefusal(recording(HostPortFormat.ReadRefusal.class)).build();
+        HostPortFormat hostPortTry = listener().readRefusal(failing(HostPortFormat.ReadRefusal.class)).build();
+        HostPortFormat hostPortDefault = listener().build();
+        kinds.add(new Kind("host and port", HOST_PORTS, true) {
+            Object whole(String text) { return hostPort.readValue(text, HostPort.value()); }
+            Object ranged(CharSequence text, int from, int to) {
+                return hostPort.readValue(text, from, to, HostPort.value());
+            }
+            Object octets(byte[] text, int from, int to) {
+                return hostPort.readValue(text, from, to, HostPort.value());
+            }
+            Optional<?> tryRead(String text) { return hostPortTry.tryReadValue(text, HostPort.value()); }
+            boolean isValid(String text) { return hostPortTry.isValid(text); }
+            Object defaultRead(String text) { return hostPortDefault.readHostPort(text); }
+        });
+        UriTemplateFormat template = levelTwo().readRefusal(recording(UriTemplateFormat.ReadRefusal.class)).build();
+        UriTemplateFormat templateTry = levelTwo().readRefusal(failing(UriTemplateFormat.ReadRefusal.class)).build();
+        UriTemplateFormat templateDefault = levelTwo().build();
+        kinds.add(new Kind("template", TEMPLATES, false) {
+            Object whole(String text) { return template.readValue(text, CallerFunctionsTest::template); }
+            Object ranged(CharSequence text, int from, int to) {
+                return template.readValue(text, from, to, CallerFunctionsTest::template);
+            }
+            Optional<?> tryRead(String text) { return templateTry.tryReadValue(text, CallerFunctionsTest::template); }
+            boolean isValid(String text) { return templateTry.isValid(text); }
+            Object defaultRead(String text) { return templateDefault.readUriTemplate(text); }
+        });
+        return kinds;
     }
 
-    /** {@link HostPort#value()} as a value function of {@code Object}, which {@code reading} binds at its type. */
-    private static HostPortValue<Object> objects(HostPortValue<HostPort> value) {
-        return new HostPortValue<>() {
-            @Override
-            public Object name(CharSequence text, int from, int to, boolean idn, int port) {
-                return value.name(text, from, to, idn, port);
-            }
+    /** What a test's refusal answers, for the read to throw: it carries what the refusal made of its arguments. */
+    private static final class Answered extends RuntimeException {
 
-            @Override
-            public Object ipv4(int address, int port) {
-                return value.ipv4(address, port);
-            }
+        private final Object answer;
 
-            @Override
-            public Object ipv6(long high, long low, int port) {
-                return value.ipv6(high, low, port);
-            }
-        };
+        Answered(Object answer) {
+            super(null, null, false, false);
+            this.answer = answer;
+        }
+    }
+
+    /** What {@code read} answers, or what the refusal it threw carries. */
+    private static Object answer(Supplier<Object> read) {
+        try {
+            return read.get();
+        } catch (Answered answered) {
+            return answered.answer;
+        }
+    }
+
+    /**
+     * A refusal of the interface {@code type}, whose every method answers what {@code answer} makes of its name and
+     * its arguments. Each method of a format's read refusal is handed the text, the range, the format and then what is
+     * wrong, and a syntax method's last two arguments are the reason and the index.
+     */
+    private static <R> R refusal(Class<R> type, BiFunction<String, Object[], RuntimeException> answer) {
+        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type},
+                (proxy, method, arguments) -> {
+                    if (method.getDeclaringClass() == Object.class) {
+                        throw new UnsupportedOperationException(method.getName());
+                    }
+                    return answer.apply(method.getName(), arguments);
+                }));
+    }
+
+    /**
+     * A refusal that answers what its arguments carry, as {@link #syntax} and {@link #constraint} state it, once it has
+     * checked that it is handed a format of the type it refuses for, after the text and the range.
+     */
+    private static <R> R recording(Class<R> type) {
+        return refusal(type, (method, a) -> {
+            assertEquals(type.getEnclosingClass(), a[3].getClass(), method);
+            return new Answered(method.equals("syntax")
+                    ? syntax((CharSequence) a[0], (int) a[1], (int) a[2], a[a.length - 2], (int) a[a.length - 1])
+                    : constraint((CharSequence) a[0], (int) a[1], (int) a[2], method.equals("hostBits")
+                            ? CidrConstraintException.Constraint.ZERO_HOST_BITS : a[4]));
+        });
+    }
+
+    /** A refusal that fails the test whatever it is handed. */
+    private static <R> R failing(Class<R> type) {
+        return refusal(type, (method, a) -> fail(a));
+    }
+
+    /** A refusal that answers a syntax refusal's reason and index, for a read the test knows refuses nothing else. */
+    private static <R> R reasons(Class<R> type) {
+        return refusal(type, (method, a) -> method.equals("syntax")
+                ? new Answered(List.of(a[a.length - 2], a[a.length - 1])) : fail(a));
+    }
+
+    /** A refusal that answers the name of the method called. */
+    private static <R> R named(Class<R> type) {
+        return refusal(type, (method, a) -> new Answered(method));
     }
 
     /** A template has no value function of the library's, so this one reads its range again, at the level given. */
     private static Object template(CharSequence text, int from, int to, int level) {
-        UriTemplate template = UriTemplate.parse(text, from, to);
+        UriTemplate template = UriTemplateFormat.STANDARD.readUriTemplate(text, from, to);
         assertEquals(template.level(), level);
         return template;
     }
 
-    /** The text's span handed, and the index counted from where the parse was given it. */
+    /** The address's octets, most significant first. */
+    private static byte[] octets(long address, int length) {
+        byte[] octets = new byte[length];
+        for (int i = 0; i < length; i++) {
+            octets[i] = (byte) (address >>> (8 * (length - 1 - i)));
+        }
+        return octets;
+    }
+
+    private static byte[] ascii(String text) {
+        return text.getBytes(StandardCharsets.US_ASCII);
+    }
+
+    /** The text's span handed, and the index counted from where the read was given it. */
     private static String syntax(CharSequence text, int from, int to, Object reason, int index) {
         assertSpan(text, from, to);
         return "syntax " + reason + " " + (index < 0 ? index : index - from);
@@ -841,14 +1113,6 @@ class CallerFunctionsTest {
         throw new AssertionError("a function was called with " + Arrays.toString(arguments));
     }
 
-    private static <T> T fail(CharSequence text, int from, int to, Object reason, int index) {
-        return fail(text, from, to, reason, index, null);
-    }
-
-    private static <T> T fail(CharSequence text, int from, int to, Object constraint) {
-        return fail(text, from, to, constraint, null, null);
-    }
-
     /** The two come to the same: an equal value, or exceptions of one type and message. */
     private static void same(Supplier<Object> expected, Supplier<Object> actual) {
         assertEquals(outcome(expected), outcome(actual));
@@ -860,9 +1124,9 @@ class CallerFunctionsTest {
                 .replaceAll(found -> "at index " + (Integer.parseInt(found.group(1)) + by));
     }
 
-    private static String outcome(Supplier<Object> parse) {
+    private static String outcome(Supplier<Object> read) {
         try {
-            Object value = parse.get();
+            Object value = read.get();
             return value instanceof byte[] octets ? "octets " + Arrays.toString(octets) : "value " + value;
         } catch (RuntimeException e) {
             return e.getClass().getSimpleName() + ": " + e.getMessage() + " cause " + (e.getCause() == null ? null

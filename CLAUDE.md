@@ -5,9 +5,13 @@ A Java library, `io.ltr8.internet`, of native recognizers for the text forms of 
 `MacAddress` (EUI-48, EUI-64), `HostName` (IDNA2008 host names), `Idna` (IDNA2008's mechanisms over a label: RFC 5892's
 derived property, RFC 5893's Bidi rule, RFC 3492's Punycode), `Host` (a host name or an address), `HostPort` (RFC 3986
 §3.2.2's host with §3.2.3's port), `UriTemplate` (RFC 6570) and `Mailbox` (RFC 5321's mailbox, which
-`MailboxParser`'s options widen to RFC 5322's `dot-atom` `addr-spec` and RFC 6531). A type here parses to a value or
-refuses the text. What narrows a format is an option of its configurable parser (`InternetAddressParser`,
-`CidrNetworkParser`, `HostNameParser`, `HostPortParser`, `IriReferenceParser`, `MailboxParser`, `UriTemplateParser`).
+`MailboxFormat`'s options widen to RFC 5322's `dot-atom` `addr-spec` and RFC 6531). Each type is read and written by a
+format, which reads a text to a value or refuses it and writes a value or refuses it: `MacAddressFormat`,
+`Inet4AddressFormat`, `Inet6AddressFormat`, `CidrInet4NetworkFormat`, `CidrInet6NetworkFormat`, `HostNameFormat`,
+`HostFormat`, `HostPortFormat`, `MailboxFormat`, `IriFormat` and `UriTemplateFormat`. What narrows a format is an
+option of its builder. Each format reads through an engine of the package's own, not public (`InternetAddressParser`,
+`CidrNetworkParser`, `HostNameParser`, `HostPortParser`, `IriReferenceParser`, `MailboxParser`; a template's is
+`UriTemplateFormat`'s own `read`).
 
 Its runtime dependencies are of the ltr8 family alone: it may depend on another ltr8 library, and on nothing outside the
 family. It has two. ltr8-unicode-identifier (`io.ltr8:ltr8-unicode-identifier`, module `io.ltr8.unicode.identifier`)
@@ -36,7 +40,7 @@ This repository is the Java port of the ltr8-internet project, one library in se
   not in their types.
 - **A parser refuses with a typed syntax exception** that carries a stable reason code and an index, and nothing
   returns null. The reason and the index are the contract between ports; the message is this port's own. A check that
-  answers a boolean, with no exception, may stand beside a parser.
+  answers a boolean, with no exception, stands beside each read.
 - **A change starts from an issue at the hub**, which commits and pull requests reference as
   `Refs ltr8-io/ltr8-internet#N` and never close: an issue that names ports is closed at the hub, when its fix is
   released in every port it names. No issue is opened in this repository, and no pull request is taken from outside the
@@ -181,12 +185,13 @@ Each is easy to break silently; the test that holds it is named, or it says that
 - The port passes the hub's conformance suite, every case, skipping none: it declares no capability lacking
   (`HubVectorsTest`, through `HubSuite`). A failing case is a defect of the port or of the case, and either is a hub
   issue; neither the reader nor the case is bent to pass. A case is judged through each entry point the port has that
-  reads its format: the static reads and the parser's, of a `String`, another `CharSequence` and a range of one, and
-  the parser's `parse` of a `byte[]`, whole and over a range; and the same of the parser bound by `reading` to
-  functions that build the value or throw and to ones that answer what they are handed. Where an entry point cannot be
-  asked a case, the reader says why beside the format: a text holding a lone surrogate has no
-  octets, octets that are no UTF-8 are asked of the reads of a `byte[]` alone, and `expand` into an `Iri` judges what no
-  case states. A new entry point joins the reader with its change.
+  reads its format: the format's read, `tryRead` and `isValid`, of a `String`, another `CharSequence` and a range of
+  one, and of a `byte[]`, whole and over a range; the same of the format built with a refusal of the caller's own, each
+  read given a value function at `readValue` and `tryReadValue` that answers what it is handed; the format's
+  `readString`, `tryReadString` and write of a `String`; and, for a network's text with host bits set, the value types'
+  statics. Where an entry point cannot be asked a case, the reader says why beside the format: a text holding a lone
+  surrogate has no octets, octets that are no UTF-8 are asked of the reads of a `byte[]` alone, and `expand` into an
+  `Iri` judges what no case states. A new entry point joins the reader with its change.
 - `Iri` rewrites nothing: no resolution, normalisation, case folding or percent-decoding; callers compare as written.
   A value type is equal by its value instead -- `HostName` by name in either label form and `Host.Address` by octets
   (`IriTest.equalityIsTheText`, `HostTest.anIpv6AddressComparesByItsOctets`).
@@ -207,9 +212,13 @@ Each is easy to break silently; the test that holds it is named, or it says that
   zeros, short forms, bare integers). A JDK type holds a value, never judges text: `Iri.toJavaUri` converts a
   value already read, one method for both grammars, and `URI`'s refusal is a `JavaUriConversionException`, never
   a syntax one. `JavaUriConversionTest` holds it to `LegacyJavaUri`, the conversion per grammar it replaced.
-  `Iri.fromJavaUri` is the reverse: the `URI`'s `toString()` read under a grammar, refused as an
-  `IriConversionException`, never percent-encoded, since `URI.equals` holds a character and its escaped octets apart
-  and the round trip back through `toJavaUri` is to an equal `URI` (`IriFromJavaUriTest`).
+  `Iri.fromJavaUri` is the reverse: the `URI`'s `toString()` read through the `IriFormat` it is given, refused as
+  that format refuses the text, never percent-encoded, since `URI.equals` holds a character and its escaped octets apart
+  and the round trip back through `toJavaUri` is to an equal `URI`. The one exception is a `URI` with no scheme whose
+  first path segment holds a `:`, as `relativize` makes, which is read with `./` before it, as RFC 3986 §4.2 writes such
+  a reference, so that it is not read as a scheme; it then converts back to a `URI` that is not equal, which RFC 3986
+  §5.2 resolves alike against every base and `URI.resolve` against every hierarchical base with a scheme. The `./`
+  is part of the text read, counted toward `maxLength` and in a refusal's index (`IriFromJavaUriTest`).
 - **A refusal holds nothing of the text**: its message states the reason, the index and a length or a bound, a
   host's, a reference's and a host and port's detail names a label by its number and a character by its index, and no
   accessor answers the text, a value read from it or a character of it (`Idna.Violation` has no code point). A
@@ -217,25 +226,27 @@ Each is easy to break silently; the test that holds it is named, or it says that
   its message. A refusal's cause is the library's own refusal or none, never the JDK's exception, which holds the text
   whole, and none has a suppressed exception (`RefusalHoldsNothingOfTheTextTest`, over every format and path). A
   caller that would show the text quotes it itself, with ltr8-unicode-units' `Quote`.
-- Every refusal interface of more than one method has every method abstract and an `of(...)` taking one function per
-  method: a throwing default would throw where a caller's lambda meant to answer (`CallerFunctionsTest`,
-  `PublicSurfaceTest`).
-- A parser's functions are bound once, by its builder's `reading`, and no public read takes one and no type is a reader
-  (`PublicSurfaceTest.noReadTakesAFunctionAndNoReaderBindsThem`). A parse captures nothing: `tryParse` passes the
-  `Optional`-making function its parser made once, and never calls the bound refusal, and `isValid` calls neither
-  (`CallerFunctionsTest`, the `…ParseAllocationTest` classes). A builder's defaults, the value's factory and
-  `throwing()`, are given by its factory method (`HostName.parser()`), and a parser constant is declared after every
-  static its construction reads: a static is null until its own declaration has run, and a constant built before it
-  holds null functions. `UriTemplateParser` given `UriTemplateRefusal.throwing()` puts one naming its `maxLevel` in its
-  place by identity, since a refusal is not handed the maximum
-  (`CallerFunctionsTest.theThrowingTemplateRefusalNamesItsParsersMaximum`).
+- Every format's `ReadRefusal` and `WriteRefusal` has every method abstract, each answering the exception to throw,
+  and no static but `throwing()`: a throwing default would throw where a caller's lambda meant to answer
+  (`FormatSurfaceTest.aFormatIsMadeByItsBuilderAndARefusalAnswersAnException`, `CallerFunctionsTest`).
+- A format's refusals are bound once, by its builder's `readRefusal` and `writeRefusal`, and a value function is given
+  to the one read that takes it, `readValue` or `tryReadValue`; no public read outside a format takes a function and no
+  type is a reader (`PublicSurfaceTest.noReadOutsideAFormatTakesAFunctionAndNoReaderBindsThem`). A read captures
+  nothing: `tryRead…` and `isValid` hand the engine an `Answer`, a constant, in place of the refusal, and never call
+  the format's (`CallerFunctionsTest`, the `…ParseAllocationTest` classes). A constant, a format's `STANDARD` or an
+  engine's, is declared after every static its construction reads: a static is null until its own declaration has
+  run, and a constant built before it holds null. `UriTemplateFormat.ReadRefusal.throwing()` words its exception from
+  the format it is handed, since its arguments do not hold the maximum
+  (`CallerFunctionsTest.theThrowingTemplateRefusalNamesItsFormatsMaximum`).
 - Every format refuses one way, a `…SyntaxException` with a `reason()` code and an `index()` that every port of the
-  library agrees on, and a value outside a parser's options is a `…ConstraintException`, another type. A format's
-  two kinds are one sealed base named after its parser, which permits exactly them; an EUI's one kind has no base, and
-  a refusal that is no parse's (`UriTemplateExpansionException`, the conversions') stands outside every base
+  library agrees on, and a value outside a format's options is a `…ConstraintException`, another type. A format's
+  two kinds are one sealed base, `InternetAddressParserException` and the rest, which permits exactly them; an EUI's
+  one kind has no base, and
+  a refusal that is no parse's (`UriTemplateExpansionException`, the conversions', and `InternetTextException`, a
+  write's refusal of a value its form has no text for) stands outside every base
   (`PublicSurfaceTest.eachBaseIsSealedOverItsKindsAndHasNoMemberOfItsOwn`, `RefusalKindsTest`). A host's and a
   reference's exception also carry `detail()`, the sentence naming what is wrong, which a caller may show and which is
-  not the contract. The non-throwing forms (`tryParse…`, `is…`, `isValid`, `violation`) never catch: every
+  not the contract. The non-throwing forms (`tryRead…`, `isValid`, `isWritable`) never catch: every
   judgement answers a refusal as a packed `long` of reason and index, and only the throwing form builds an exception
   from it. A host's and a reference's sentence is built by reading the text again (`HostSyntaxException.detail`,
   `IriSyntaxException.detail`), since a refusal function is handed the reason and index alone; the judgement builds
@@ -253,8 +264,8 @@ Each is easy to break silently; the test that holds it is named, or it says that
   `iprivate`, which `IriTest.everyCharacterBeyondAsciiIsJudgedByRfc3987sRanges` holds to the ABNF's ranges.
 - A reference, a template and a mailbox of any dot-atom domain are held to a length before any character is judged, and
   nothing else is: ltr8-unicode-units' two questions of a length in code points (`CodePoints.isLongerThan`,
-  `isShorterThan`, over a text and over octets), asked through `LengthBound` in the parser's `read` and never in the
-  grammar's, which words a refusal from a text of a length some parser took (`LengthBoundTest`, `LengthCountTest`).
+  `isShorterThan`, over a text and over octets), asked through `LengthBound` in the engine's `read` and never in the
+  grammar's, which words a refusal from a text of a length some format took (`LengthBoundTest`, `LengthCountTest`).
   Neither question is made from the other, and neither answers a length: a bound of n reads at most 2n units or 4n
   octets, and the tests count what is read. A label's 63, a name's 253 and a local part's 64 are octets, as their
   standards state them, and are no option. A text refused for one was not parsed, so its exception has no value. A
@@ -279,8 +290,9 @@ Each is easy to break silently; the test that holds it is named, or it says that
   `HostPortAndUriTemplateInputTest` for a host and port and a template, hold it with a sequence that throws on a copy
   or an out-of-range read. A range may end between a surrogate pair's halves, and the second is not read
   (`CharSequenceInputTest.aRangeThatCutsASurrogatePairIsRefusedAtTheHalfItHolds`).
-- Every format but a URI Template, which is parsed once and expanded many times, also reads a range of a `byte[]` as
-  UTF-8 (`Octets`), through its parser's `parse(byte[], from, to)`: strict UTF-8, with no overlong form and no encoded
+- Every format but a URI Template, which is read once and expanded many times, also reads a range of a `byte[]` as
+  UTF-8 (`Octets`), through each of its reads, `tryRead`s and its `isValid` of `(byte[], from, to)`: strict UTF-8,
+  with no overlong form and no encoded
   surrogate (`OctetsTest`). Octets that are no UTF-8 count as ltr8-unicode-units counts them, each maximal subpart of an
   ill-formed sequence one character no format admits, so a host-name label counts `E2 82` as one of its 59
   (`OctetsTest.theTextOfOctetsAndAnIndexIntoItCountAlike`, `HubVectorsTest`'s `octets.labels`); the JDK's decoder
@@ -295,12 +307,12 @@ Each is easy to break silently; the test that holds it is named, or it says that
 - A hot read is sized for the JIT, which inlines a hot callee only under 325 bytes of bytecode: `MailboxParser.scan`
   keeps the host-name domain apart, and `Octets.string` the octets' decoding, and a `String` is searched by its own
   `indexOf` (`HostName.indexOf`, `plainLdh`). `HotReadSizeTest` holds these methods to the size. That a change to one
-  is no slower is held by review: time it with each row in its own JVM against `main`'s classes, a `parse` as well as
+  is no slower is held by review: time it with each row in its own JVM against `main`'s classes, a read as well as
   an `isValid`, since the gap between them is the build.
-- A parser built with the library's own value function (`HostName.value()`, `HostPort.value()`, `Mailbox.value()`,
+- An engine handed the library's own value function (`HostName.value()`, `HostPort.value()`, `Mailbox.value()`,
   `Iri.NEW`) recognises it by identity and builds the value it has judged. `NameParseAllocationTest` holds a host
-  name's parse to one judgement, `HostPortTest.aParseJudgesTheHostOnce` a host and port's, and
-  `MailboxCharSequenceTest.aParseJudgesTheMailboxOnce` a mailbox's. The first three called directly judge their range
+  name's read to one judgement, `HostPortTest.aParseJudgesTheHostOnce` a host and port's, and
+  `MailboxCharSequenceTest.aReadJudgesTheMailboxOnce` a mailbox's. The first three called directly judge their range
   again, since a caller can hand them anything, so an equal lambda in their place judges twice
   (`HostNameTest.theValueFunctionCalledDirectlyJudgesItsRange`,
   `HostPortTest.theLibrarysValueFunctionCalledDirectlyJudgesItsRangeAgain`,
@@ -311,7 +323,7 @@ Each is easy to break silently; the test that holds it is named, or it says that
   the default replaced, `LegacyMailboxPattern`, which `MailboxEquivalenceTest` holds it to; `allowInternationalized`
   widens `atext` and lets the domain hold U-labels. The judging order and the reasons match the `ltr8-internet` hub's
   mailbox cases (`HubVectorsTest`, `MailboxTest.theJudgingOrder`). Its scanner answers the `@`'s index or a refusal
-  with the sign bit set, and a parse copies the range once, into the value (`MailboxCharSequenceTest`).
+  with the sign bit set, and a read copies the range once, into the value (`MailboxCharSequenceTest`).
 - `HostPort` judges its host through `HostGrammar.judge`, a packed copy of `HostGrammar.read`'s routing (an IPv6
   host's numbers it leaves to `AddressGrammar.admitIpv6`, with the port's `:` passed in place of a prefix length),
   so that no function capturing the port is made per call. Change how `Host` routes a text and change both:

@@ -4,8 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.net.Inet4Address;
-import java.net.Inet6Address;
 import java.nio.CharBuffer;
 import java.util.ArrayList;
 import java.util.HexFormat;
@@ -18,13 +16,13 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
- * Every parse entry point over a {@link CharSequence} that is not a {@code String}, and every ranged form over a
+ * Every read entry point over a {@link CharSequence} that is not a {@code String}, and every ranged form over a
  * range of a larger buffer: the same outcome as the {@code String}, a refusal's index into the caller's buffer, and
  * no copy and no read outside the range on the paths that need neither.
  */
 class CharSequenceInputTest {
 
-    enum Kind { PARSE, TRY, TEST }
+    enum Kind { READ, TRY, TEST }
 
     interface Whole {
         Object apply(CharSequence text);
@@ -93,131 +91,104 @@ class CharSequenceInputTest {
     private static final List<String[]> PADDING = List.of(new String[] {"", ""}, new String[] {"1", "1"},
             new String[] {"ab:/", "/:5f"}, new String[] {"\u00E9.", "0-"}, new String[] {"[", "]"});
 
-    private static final InternetAddressParser<Inet4Address, CidrInet4Network, Inet4Address> V4_WITHIN =
-            InternetAddress.ipv4Parser()
-                    .within(List.of(CidrInet4Network.parse("192.0.2.0/24"), CidrInet4Network.parse("10.0.0.0/8")))
-                    .excluding(List.of(CidrInet4Network.parse("192.0.2.128/25"))).build();
+    private static final Inet4AddressFormat V4_WITHIN = Inet4AddressFormat.builder()
+            .within(List.of(CidrInet4Network.parse("192.0.2.0/24"), CidrInet4Network.parse("10.0.0.0/8")))
+            .excluding(List.of(CidrInet4Network.parse("192.0.2.128/25"))).build();
 
-    private static final InternetAddressParser<Inet6Address, CidrInet6Network, Inet6Address> V6_WITHIN =
-            InternetAddress.ipv6Parser().within(List.of(CidrInet6Network.parse("2001:db8::/32"))).build();
-
-    private static final CidrNetworkParser<CidrInet4Network, CidrInet4Network> NET4_BOUNDED =
-            CidrInet4Network.parser().minPrefix(8).maxPrefix(24).within(List.of(CidrInet4Network.parse("10.0.0.0/8")))
-                    .build();
-
-    private static final CidrNetworkParser<CidrInet6Network, CidrInet6Network> NET6_WITHIN = CidrInet6Network.parser()
+    private static final Inet6AddressFormat V6_WITHIN = Inet6AddressFormat.builder()
             .within(List.of(CidrInet6Network.parse("2001:db8::/32"))).build();
 
-    private static final IriReferenceParser<Iri> WEB = Iri.uriParser().schemes(List.of("http")).allowFragment(false)
+    private static final CidrInet4NetworkFormat NET4_BOUNDED = CidrInet4NetworkFormat.builder().minPrefix(8)
+            .maxPrefix(24).within(List.of(CidrInet4Network.parse("10.0.0.0/8"))).build();
+
+    private static final CidrInet6NetworkFormat NET6_WITHIN = CidrInet6NetworkFormat.builder()
+            .within(List.of(CidrInet6Network.parse("2001:db8::/32"))).build();
+
+    private static final MacAddressFormat EUI64 = MacAddressFormat.builder().width(MacAddressFormat.Width.EUI_64)
             .build();
 
-    private static final HostNameParser<HostName> ASCII_NAMES = HostName.parser().allowIdn(false).build();
+    private static final IriFormat WEB = IriFormat.builder().grammar(Iri.Grammar.URI).schemes(List.of("http"))
+            .allowFragment(false).build();
 
-    private static final MailboxParser<Mailbox> WIDEST = Mailbox.parser().allowDotAtomDomain(true)
+    private static final HostNameFormat ASCII_NAMES = HostNameFormat.builder().allowIdn(false).build();
+
+    private static final MailboxFormat WIDEST = MailboxFormat.builder().allowDotAtomDomain(true)
             .allowInternationalized(true).build();
 
     /** The entry points of the formats whose value is octets, each with its ranged form. */
     static List<Entry> octetEntries() {
         List<Entry> entries = new ArrayList<>();
-        entries.add(new Entry("InternetAddress.parseIpv4", Kind.PARSE, IPV4, InternetAddress::parseIpv4,
-                InternetAddress::parseIpv4));
-        entries.add(new Entry("InternetAddress.tryParseIpv4", Kind.TRY, IPV4, InternetAddress::tryParseIpv4,
-                InternetAddress::tryParseIpv4));
-        entries.add(new Entry("InternetAddress.isIpv4", Kind.TEST, IPV4, InternetAddress::isIpv4,
-                InternetAddress::isIpv4));
-        entries.add(new Entry("InternetAddress.parseIpv6", Kind.PARSE, IPV6, InternetAddress::parseIpv6,
-                InternetAddress::parseIpv6));
-        entries.add(new Entry("InternetAddress.tryParseIpv6", Kind.TRY, IPV6, InternetAddress::tryParseIpv6,
-                InternetAddress::tryParseIpv6));
-        entries.add(new Entry("InternetAddress.isIpv6", Kind.TEST, IPV6, InternetAddress::isIpv6,
-                InternetAddress::isIpv6));
-        entries.add(new Entry("CidrInet4Network.parse", Kind.PARSE, CIDR4, CidrInet4Network::parse,
+        for (Inet4AddressFormat format : List.of(Inet4AddressFormat.STANDARD, V4_WITHIN)) {
+            add(entries, format == V4_WITHIN ? "Inet4AddressFormat(within)" : "Inet4AddressFormat.STANDARD", IPV4,
+                    format::readInet4Address, format::readInet4Address, format::tryReadInet4Address,
+                    format::tryReadInet4Address, format::isValid, format::isValid);
+        }
+        for (Inet6AddressFormat format : List.of(Inet6AddressFormat.STANDARD, V6_WITHIN)) {
+            add(entries, format == V6_WITHIN ? "Inet6AddressFormat(within)" : "Inet6AddressFormat.STANDARD", IPV6,
+                    format::readInet6Address, format::readInet6Address, format::tryReadInet6Address,
+                    format::tryReadInet6Address, format::isValid, format::isValid);
+        }
+        entries.add(new Entry("CidrInet4Network.parse", Kind.READ, CIDR4, CidrInet4Network::parse,
                 CidrInet4Network::parse));
         entries.add(new Entry("CidrInet4Network.tryParse", Kind.TRY, CIDR4, CidrInet4Network::tryParse,
                 CidrInet4Network::tryParse));
         entries.add(new Entry("CidrInet4Network.isWellFormed", Kind.TEST, CIDR4, CidrInet4Network::isWellFormed,
                 CidrInet4Network::isWellFormed));
-        entries.add(new Entry("CidrInet6Network.parse", Kind.PARSE, CIDR6, CidrInet6Network::parse,
+        entries.add(new Entry("CidrInet6Network.parse", Kind.READ, CIDR6, CidrInet6Network::parse,
                 CidrInet6Network::parse));
         entries.add(new Entry("CidrInet6Network.tryParse", Kind.TRY, CIDR6, CidrInet6Network::tryParse,
                 CidrInet6Network::tryParse));
         entries.add(new Entry("CidrInet6Network.isWellFormed", Kind.TEST, CIDR6, CidrInet6Network::isWellFormed,
                 CidrInet6Network::isWellFormed));
-        entries.add(new Entry("MacAddress.parseEui48", Kind.PARSE, MAC, MacAddress::parseEui48,
-                MacAddress::parseEui48));
-        entries.add(new Entry("MacAddress.tryParseEui48", Kind.TRY, MAC, MacAddress::tryParseEui48,
-                MacAddress::tryParseEui48));
-        entries.add(new Entry("MacAddress.isEui48", Kind.TEST, MAC, MacAddress::isEui48, MacAddress::isEui48));
-        entries.add(new Entry("MacAddress.parseEui64", Kind.PARSE, MAC64, MacAddress::parseEui64,
-                MacAddress::parseEui64));
-        entries.add(new Entry("MacAddress.tryParseEui64", Kind.TRY, MAC64, MacAddress::tryParseEui64,
-                MacAddress::tryParseEui64));
-        entries.add(new Entry("MacAddress.isEui64", Kind.TEST, MAC64, MacAddress::isEui64, MacAddress::isEui64));
-        addParser(entries, "InternetAddressParser.IPV4", IPV4, InternetAddressParser.IPV4::parse,
-                InternetAddressParser.IPV4::parse, InternetAddressParser.IPV4::tryParse,
-                InternetAddressParser.IPV4::tryParse, InternetAddressParser.IPV4::isValid,
-                InternetAddressParser.IPV4::isValid);
-        addParser(entries, "InternetAddressParser.IPV6", IPV6, InternetAddressParser.IPV6::parse,
-                InternetAddressParser.IPV6::parse, InternetAddressParser.IPV6::tryParse,
-                InternetAddressParser.IPV6::tryParse, InternetAddressParser.IPV6::isValid,
-                InternetAddressParser.IPV6::isValid);
-        addParser(entries, "InternetAddressParser(v4 within)", IPV4, V4_WITHIN::parse, V4_WITHIN::parse,
-                V4_WITHIN::tryParse, V4_WITHIN::tryParse, V4_WITHIN::isValid, V4_WITHIN::isValid);
-        addParser(entries, "InternetAddressParser(v6 within)", IPV6, V6_WITHIN::parse, V6_WITHIN::parse,
-                V6_WITHIN::tryParse, V6_WITHIN::tryParse, V6_WITHIN::isValid, V6_WITHIN::isValid);
-        addParser(entries, "CidrNetworkParser.IPV4", CIDR4, CidrNetworkParser.IPV4::parse,
-                CidrNetworkParser.IPV4::parse, CidrNetworkParser.IPV4::tryParse, CidrNetworkParser.IPV4::tryParse,
-                CidrNetworkParser.IPV4::isValid, CidrNetworkParser.IPV4::isValid);
-        addParser(entries, "CidrNetworkParser.IPV6", CIDR6, CidrNetworkParser.IPV6::parse,
-                CidrNetworkParser.IPV6::parse, CidrNetworkParser.IPV6::tryParse, CidrNetworkParser.IPV6::tryParse,
-                CidrNetworkParser.IPV6::isValid, CidrNetworkParser.IPV6::isValid);
-        addParser(entries, "CidrNetworkParser(v4 bounded)", CIDR4, NET4_BOUNDED::parse, NET4_BOUNDED::parse,
-                NET4_BOUNDED::tryParse, NET4_BOUNDED::tryParse, NET4_BOUNDED::isValid, NET4_BOUNDED::isValid);
-        addParser(entries, "CidrNetworkParser(v6 within)", CIDR6, NET6_WITHIN::parse, NET6_WITHIN::parse,
-                NET6_WITHIN::tryParse, NET6_WITHIN::tryParse, NET6_WITHIN::isValid, NET6_WITHIN::isValid);
+        for (CidrInet4NetworkFormat format : List.of(CidrInet4NetworkFormat.STANDARD, NET4_BOUNDED)) {
+            add(entries, format == NET4_BOUNDED ? "CidrInet4NetworkFormat(bounded)" : "CidrInet4NetworkFormat.STANDARD",
+                    CIDR4, format::readCidrInet4Network, format::readCidrInet4Network, format::tryReadCidrInet4Network,
+                    format::tryReadCidrInet4Network, format::isValid, format::isValid);
+        }
+        for (CidrInet6NetworkFormat format : List.of(CidrInet6NetworkFormat.STANDARD, NET6_WITHIN)) {
+            add(entries, format == NET6_WITHIN ? "CidrInet6NetworkFormat(within)" : "CidrInet6NetworkFormat.STANDARD",
+                    CIDR6, format::readCidrInet6Network, format::readCidrInet6Network, format::tryReadCidrInet6Network,
+                    format::tryReadCidrInet6Network, format::isValid, format::isValid);
+        }
+        for (MacAddressFormat format : List.of(MacAddressFormat.STANDARD, EUI64)) {
+            add(entries, "MacAddressFormat(" + format.width() + ")", format == EUI64 ? MAC64 : MAC,
+                    format::readBytes, format::readBytes, format::tryReadBytes, format::tryReadBytes, format::isValid,
+                    format::isValid);
+        }
         return entries;
     }
 
-    private static void addParser(List<Entry> entries, String name, List<String> texts, Whole parse,
-            Ranged rangedParse, Whole tryParse, Ranged rangedTryParse, Whole isValid, Ranged rangedIsValid) {
-        entries.add(new Entry(name + ".parse", Kind.PARSE, texts, parse, rangedParse));
-        entries.add(new Entry(name + ".tryParse", Kind.TRY, texts, tryParse, rangedTryParse));
+    private static void add(List<Entry> entries, String name, List<String> texts, Whole read, Ranged rangedRead,
+            Whole tryRead, Ranged rangedTryRead, Whole isValid, Ranged rangedIsValid) {
+        entries.add(new Entry(name + ".read", Kind.READ, texts, read, rangedRead));
+        entries.add(new Entry(name + ".tryRead", Kind.TRY, texts, tryRead, rangedTryRead));
         entries.add(new Entry(name + ".isValid", Kind.TEST, texts, isValid, rangedIsValid));
     }
 
     /**
-     * The entry points of the formats whose value is, or is computed from, the text, each with its ranged form where
-     * it has one.
+     * The entry points of the formats whose value is, or is computed from, the text, each with its ranged form.
      */
     static List<Entry> textEntries() {
         List<Entry> entries = new ArrayList<>();
-        addParser(entries, "HostName", HOSTS, HostName::parse, HostName::parse, HostName::tryParse,
-                HostName::tryParse, HostName::isValid, HostName::isValid);
-        entries.add(new Entry("Host.parse", Kind.PARSE, HOSTS, Host::parse, null));
-        entries.add(new Entry("Host.tryParse", Kind.TRY, HOSTS, Host::tryParse, null));
-        entries.add(new Entry("Host.isValid", Kind.TEST, HOSTS, Host::isValid, null));
-        for (HostNameParser<HostName> parser : List.of(HostNameParser.ANY, ASCII_NAMES)) {
-            addParser(entries, parser == HostNameParser.ANY ? "HostNameParser.ANY" : "HostNameParser(ascii)", HOSTS,
-                    parser::parse, parser::parse, parser::tryParse, parser::tryParse, parser::isValid,
-                    parser::isValid);
+        for (HostNameFormat format : List.of(HostNameFormat.STANDARD, ASCII_NAMES)) {
+            add(entries, format == ASCII_NAMES ? "HostNameFormat(ascii)" : "HostNameFormat.STANDARD", HOSTS,
+                    format::readHostName, format::readHostName, format::tryReadHostName, format::tryReadHostName,
+                    format::isValid, format::isValid);
         }
-        for (Iri.Grammar grammar : Iri.Grammar.values()) {
-            entries.add(new Entry("Iri.parse " + grammar, Kind.PARSE, REFERENCES, t -> Iri.parse(t, grammar), null));
-            entries.add(new Entry("Iri.tryParse " + grammar, Kind.TRY, REFERENCES, t -> Iri.tryParse(t, grammar),
-                    null));
-            entries.add(new Entry("Iri.isValid " + grammar, Kind.TEST, REFERENCES, t -> Iri.isValid(t, grammar),
-                    null));
-        }
-        for (IriReferenceParser<Iri> parser : List.of(IriReferenceParser.URI_REFERENCE, IriReferenceParser.IRI_REFERENCE,
+        HostFormat host = HostFormat.STANDARD;
+        add(entries, "HostFormat.STANDARD", HOSTS, host::readHost, host::readHost, host::tryReadHost,
+                host::tryReadHost, host::isValid, host::isValid);
+        for (IriFormat format : List.of(IriFormat.builder().grammar(Iri.Grammar.URI).build(), IriFormat.STANDARD,
                 WEB)) {
-            addParser(entries, "IriReferenceParser(" + parser.grammar() + ", " + parser.schemes() + ")", REFERENCES,
-                    parser::parse, parser::parse, parser::tryParse, parser::tryParse, parser::isValid,
-                    parser::isValid);
+            add(entries, "IriFormat(" + format.grammar() + ", " + format.schemes() + ")", REFERENCES,
+                    format::readIri, format::readIri, format::tryReadIri, format::tryReadIri, format::isValid,
+                    format::isValid);
         }
-        addParser(entries, "Mailbox", MAILBOXES, Mailbox::parse, Mailbox::parse, Mailbox::tryParse,
-                Mailbox::tryParse, Mailbox::isValid, Mailbox::isValid);
-        addParser(entries, "MailboxParser(widest)", MAILBOXES, WIDEST::parse, WIDEST::parse, WIDEST::tryParse,
-                WIDEST::tryParse, WIDEST::isValid, WIDEST::isValid);
+        for (MailboxFormat format : List.of(MailboxFormat.STANDARD, WIDEST)) {
+            add(entries, format == WIDEST ? "MailboxFormat(widest)" : "MailboxFormat.STANDARD", MAILBOXES,
+                    format::readMailbox, format::readMailbox, format::tryReadMailbox, format::tryReadMailbox,
+                    format::isValid, format::isValid);
+        }
         return entries;
     }
 
@@ -266,7 +237,7 @@ class CharSequenceInputTest {
     void anOctetFormatCopiesNothingItDoesNotRefuse(Entry entry) {
         for (String text : entry.texts) {
             Outcome whole = outcome(() -> entry.whole.apply(text));
-            if (entry.kind == Kind.PARSE && whole.refusal != null) {
+            if (entry.kind == Kind.READ && whole.refusal != null) {
                 continue;
             }
             Guarded unranged = new Guarded(text, 0, text.length(), false);
@@ -315,24 +286,22 @@ class CharSequenceInputTest {
     void aRangeThatCutsASurrogatePairIsRefusedAtTheHalfItHolds() {
         String text = "_a\uD842\uDFB7";
         Guarded guarded = new Guarded(text, 1, 3, true);
-        assertEquals(List.of(HostSyntaxException.Reason.CHARACTER_NOT_PERMITTED, 2), HostName.parser()
-                .reading((t, from, to, idn) -> List.of(),
-                        SyntaxRefusals.hostName((t, from, to, reason, index) -> List.of(reason, index))).build()
-                .parse(guarded, 1, 3));
+        HostSyntaxException name = assertThrows(HostSyntaxException.class,
+                () -> HostNameFormat.STANDARD.readHostName(guarded, 1, 3));
+        assertEquals(List.of(HostSyntaxException.Reason.CHARACTER_NOT_PERMITTED, 2), List.of(name.reason(),
+                name.index()));
         HostPortSyntaxException hostPort = assertThrows(HostPortSyntaxException.class,
-                () -> HostPort.parse(guarded, 1, 3));
+                () -> HostPortFormat.STANDARD.readHostPort(guarded, 1, 3));
         assertEquals(List.of(HostPortSyntaxException.Reason.HOST, 2), List.of(hostPort.reason(), hostPort.index()));
-        assertEquals(List.of(IriSyntaxException.Reason.NOT_UCSCHAR, 2), Iri.iriParser()
-                .reading((t, from, to, schemeEnd, userinfoEnd, hostFrom, hostTo, kind, portAt, pathFrom, queryAt,
-                        fragmentAt) -> List.of(),
-                        SyntaxRefusals.iri((t, from, to, reason, index) -> List.of(reason, index))).build()
-                .parse(guarded, 1, 3));
-        assertEquals(List.of(MailboxSyntaxException.Reason.CHARACTER, 2), Mailbox.parser().allowInternationalized(true)
-                .reading((t, from, to, at) -> List.of(),
-                        SyntaxRefusals.mailbox((t, from, to, reason, index) -> List.of(reason, index))).build()
-                .parse(guarded, 1, 3));
+        IriSyntaxException reference = assertThrows(IriSyntaxException.class,
+                () -> IriFormat.STANDARD.readIri(guarded, 1, 3));
+        assertEquals(List.of(IriSyntaxException.Reason.NOT_UCSCHAR, 2), List.of(reference.reason(),
+                reference.index()));
+        MailboxSyntaxException mailbox = assertThrows(MailboxSyntaxException.class,
+                () -> MailboxFormat.builder().allowInternationalized(true).build().readMailbox(guarded, 1, 3));
+        assertEquals(List.of(MailboxSyntaxException.Reason.CHARACTER, 2), List.of(mailbox.reason(), mailbox.index()));
         UriTemplateSyntaxException template = assertThrows(UriTemplateSyntaxException.class,
-                () -> UriTemplate.parse(guarded, 1, 3));
+                () -> UriTemplateFormat.STANDARD.readUriTemplate(guarded, 1, 3));
         assertEquals(List.of(UriTemplateSyntaxException.Reason.NOT_UCSCHAR, 2),
                 List.of(template.reason(), template.index()));
     }

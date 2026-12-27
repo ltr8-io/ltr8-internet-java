@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import io.ltr8.internet.MacAddressFormat.Width;
 import java.net.Inet6Address;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -19,6 +20,11 @@ import org.junit.jupiter.api.Test;
  */
 class WriteTextTest {
 
+    private static final Inet4AddressFormat IPV4 = Inet4AddressFormat.STANDARD;
+    private static final Inet6AddressFormat IPV6 = Inet6AddressFormat.STANDARD;
+    private static final MacAddressFormat EUI48 = MacAddressFormat.STANDARD;
+    private static final MacAddressFormat EUI64 = MacAddressFormat.builder().width(Width.EUI_64).build();
+
     @Test
     void anIpv6AddressIsRfc5952sText() {
         for (String[] pair : List.of(new String[] {"2001:db8:0:0:1:0:0:1", "2001:db8::1:0:0:1"},
@@ -29,7 +35,7 @@ class WriteTextTest {
                 new String[] {"0:0:0:0:0:ffff:c000:201", "::ffff:192.0.2.1"},
                 new String[] {"0:0:0:0:0:fffe:c000:201", "::fffe:c000:201"},
                 new String[] {"ABCD:EF01:2345:6789:ABCD:EF01:2345:6789", "abcd:ef01:2345:6789:abcd:ef01:2345:6789"})) {
-            byte[] octets = InternetAddress.parseIpv6(pair[0]).getAddress();
+            byte[] octets = IPV6.readInet6Address(pair[0]).getAddress();
             assertEquals(pair[1], written(Networks.high(octets), Networks.low(octets)), pair[0]);
         }
     }
@@ -58,10 +64,10 @@ class WriteTextTest {
 
             int v4 = random.nextInt() >>> random.nextInt(32);
             StringBuilder text = new StringBuilder("x");
-            InternetAddress.writeIpv4(v4, text);
+            IPV4.write(text, v4);
             assertEquals("x" + InternetAddress.text(InternetAddress.inet4Address(v4)), text.toString());
             byte[] exact = new byte[text.length() - 1];
-            assertEquals(exact.length, InternetAddress.writeIpv4(v4, exact, 0));
+            assertEquals(exact.length, IPV4.write(exact, 0, v4));
             assertEquals(text.substring(1), new String(exact, StandardCharsets.US_ASCII));
             StringBuilder net4 = new StringBuilder();
             CidrInet4Network.writeText(v4, prefixLength % 33, net4);
@@ -72,11 +78,11 @@ class WriteTextTest {
 
             long eui = random.nextLong();
             byte[] mac = new byte[24];
-            assertEquals(24, MacAddress.writeEui64(eui, mac, 1));
-            assertEquals(eui, number(MacAddress.parseEui64(new String(mac, 1, 23, StandardCharsets.US_ASCII))));
+            assertEquals(24, EUI64.write(mac, 1, eui));
+            assertEquals(eui, number(EUI64.readBytes(new String(mac, 1, 23, StandardCharsets.US_ASCII))));
             byte[] mac48 = new byte[17];
-            assertEquals(17, MacAddress.writeEui48(eui, mac48, 0));
-            assertEquals(eui & 0xFFFF_FFFF_FFFFL, number(MacAddress.parseEui48(new String(mac48,
+            assertEquals(17, EUI48.write(mac48, 0, eui & 0xFFFF_FFFF_FFFFL));
+            assertEquals(eui & 0xFFFF_FFFF_FFFFL, number(EUI48.readBytes(new String(mac48,
                     StandardCharsets.US_ASCII))));
         }
     }
@@ -84,10 +90,10 @@ class WriteTextTest {
     @Test
     void anEuiIsRfc9542sNotation() {
         byte[] eui48 = new byte[17];
-        MacAddress.writeEui48(0x00005E005301L, eui48, 0);
+        EUI48.write(eui48, 0, 0x00005E005301L);
         assertEquals("00-00-5E-00-53-01", new String(eui48, StandardCharsets.US_ASCII));
         byte[] octets = new byte[23];
-        MacAddress.writeEui64(0x02005E10000000FFL, octets, 0);
+        EUI64.write(octets, 0, 0x02005E10000000FFL);
         assertEquals("02-00-5E-10-00-00-00-FF", new String(octets, StandardCharsets.US_ASCII));
     }
 
@@ -95,14 +101,14 @@ class WriteTextTest {
     void aDestinationTooShortIsRefusedBeforeAnythingIsWritten() {
         List<Runnable> writes = new ArrayList<>();
         byte[] destination = new byte[40];
-        writes.add(() -> InternetAddress.writeIpv4(0xC0000201, destination, 32));
-        writes.add(() -> InternetAddress.writeIpv6(0x20010DB800000000L, 1, destination, 30));
-        writes.add(() -> InternetAddress.writeIpv6(0, 0xFFFFC0000201L, destination, 25));
+        writes.add(() -> IPV4.write(destination, 32, 0xC0000201));
+        writes.add(() -> IPV6.write(destination, 30, 0x20010DB800000000L, 1));
+        writes.add(() -> IPV6.write(destination, 25, 0, 0xFFFFC0000201L));
         writes.add(() -> CidrInet4Network.writeText(0xC0000200, 24, destination, 29));
         writes.add(() -> CidrInet6Network.writeText(0x20010DB800000000L, 0, 32, destination, 28));
-        writes.add(() -> MacAddress.writeEui48(0, destination, 24));
-        writes.add(() -> MacAddress.writeEui64(0, destination, 18));
-        writes.add(() -> MacAddress.writeEui64(0, destination, -1));
+        writes.add(() -> EUI48.write(destination, 24, 0));
+        writes.add(() -> EUI64.write(destination, 18, 0));
+        writes.add(() -> EUI64.write(destination, -1, 0));
         for (Runnable write : writes) {
             Arrays.fill(destination, (byte) '?');
             assertThrows(IndexOutOfBoundsException.class, write::run);
@@ -112,16 +118,16 @@ class WriteTextTest {
         }
         assertThrows(IllegalArgumentException.class, () -> CidrInet4Network.writeText(0, 33, new StringBuilder()));
         assertThrows(IllegalArgumentException.class, () -> CidrInet6Network.writeText(0, 0, -1, destination, 0));
-        assertThrows(NullPointerException.class, () -> InternetAddress.writeIpv4(0, (byte[]) null, 0));
+        assertThrows(NullPointerException.class, () -> IPV4.write((byte[]) null, 0, 0));
     }
 
     /** Written with room to spare, and into an array of exactly its length, which is measured before writing. */
     private static String written(long high, long low) {
         byte[] octets = new byte[41];
-        int end = InternetAddress.writeIpv6(high, low, octets, 2);
+        int end = IPV6.write(octets, 2, high, low);
         String text = new String(octets, 2, end - 2, StandardCharsets.US_ASCII);
         byte[] exact = new byte[text.length()];
-        assertEquals(exact.length, InternetAddress.writeIpv6(high, low, exact, 0));
+        assertEquals(exact.length, IPV6.write(exact, 0, high, low));
         assertEquals(text, new String(exact, StandardCharsets.US_ASCII));
         return text;
     }

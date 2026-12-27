@@ -22,7 +22,7 @@ import org.junit.jupiter.params.provider.MethodSource;
  */
 class HostPortAndUriTemplateInputTest {
 
-    enum Kind { PARSE, TRY, TEST }
+    enum Kind { READ, TRY, TEST }
 
     interface Whole {
         Object apply(CharSequence text);
@@ -63,28 +63,32 @@ class HostPortAndUriTemplateInputTest {
     private static final List<String[]> PADDING = List.of(new String[] {"", ""}, new String[] {"1", "1"},
             new String[] {"[", "]"}, new String[] {":", ":"}, new String[] {"{", "}"}, new String[] {"\u00E9.", "0-"});
 
-    private static final HostPortParser<HostPort> BOUNDED = HostPort.parser().allowIdn(false).allowNoPort(false).minPort(80)
-            .maxPort(8080).build();
+    private static final HostPortFormat HOST_PORT = HostPortFormat.STANDARD;
 
-    private static final UriTemplateParser<UriTemplate> LEVEL_TWO = UriTemplate.parser().maxLevel(2).build();
+    private static final HostPortFormat BOUNDED = HostPortFormat.builder().allowIdn(false).allowNoPort(false)
+            .minPort(80).maxPort(8080).build();
+
+    private static final UriTemplateFormat TEMPLATE = UriTemplateFormat.STANDARD;
+
+    private static final UriTemplateFormat LEVEL_TWO = UriTemplateFormat.builder().maxLevel(2).build();
 
     static List<Entry> entries() {
         List<Entry> entries = new ArrayList<>();
-        add(entries, "HostPort", HOST_PORTS, HostPort::parse, HostPort::parse, HostPort::tryParse, HostPort::tryParse,
-                HostPort::isValid, HostPort::isValid);
-        add(entries, "HostPortParser(bounded)", HOST_PORTS, BOUNDED::parse, BOUNDED::parse, BOUNDED::tryParse,
-                BOUNDED::tryParse, BOUNDED::isValid, BOUNDED::isValid);
-        add(entries, "UriTemplate", TEMPLATES, UriTemplate::parse, UriTemplate::parse, UriTemplate::tryParse,
-                UriTemplate::tryParse, UriTemplate::isValid, UriTemplate::isValid);
-        add(entries, "UriTemplateParser(level 2)", TEMPLATES, LEVEL_TWO::parse, LEVEL_TWO::parse, LEVEL_TWO::tryParse,
-                LEVEL_TWO::tryParse, LEVEL_TWO::isValid, LEVEL_TWO::isValid);
+        add(entries, "HostPortFormat.STANDARD", HOST_PORTS, HOST_PORT::readHostPort, HOST_PORT::readHostPort,
+                HOST_PORT::tryReadHostPort, HOST_PORT::tryReadHostPort, HOST_PORT::isValid, HOST_PORT::isValid);
+        add(entries, "HostPortFormat(bounded)", HOST_PORTS, BOUNDED::readHostPort, BOUNDED::readHostPort,
+                BOUNDED::tryReadHostPort, BOUNDED::tryReadHostPort, BOUNDED::isValid, BOUNDED::isValid);
+        add(entries, "UriTemplateFormat.STANDARD", TEMPLATES, TEMPLATE::readUriTemplate, TEMPLATE::readUriTemplate,
+                TEMPLATE::tryReadUriTemplate, TEMPLATE::tryReadUriTemplate, TEMPLATE::isValid, TEMPLATE::isValid);
+        add(entries, "UriTemplateFormat(level 2)", TEMPLATES, LEVEL_TWO::readUriTemplate, LEVEL_TWO::readUriTemplate,
+                LEVEL_TWO::tryReadUriTemplate, LEVEL_TWO::tryReadUriTemplate, LEVEL_TWO::isValid, LEVEL_TWO::isValid);
         return entries;
     }
 
-    private static void add(List<Entry> entries, String name, List<String> texts, Whole parse, Ranged rangedParse,
-            Whole tryParse, Ranged rangedTryParse, Whole isValid, Ranged rangedIsValid) {
-        entries.add(new Entry(name + ".parse", Kind.PARSE, texts, parse, rangedParse));
-        entries.add(new Entry(name + ".tryParse", Kind.TRY, texts, tryParse, rangedTryParse));
+    private static void add(List<Entry> entries, String name, List<String> texts, Whole read, Ranged rangedRead,
+            Whole tryRead, Ranged rangedTryRead, Whole isValid, Ranged rangedIsValid) {
+        entries.add(new Entry(name + ".read", Kind.READ, texts, read, rangedRead));
+        entries.add(new Entry(name + ".tryRead", Kind.TRY, texts, tryRead, rangedTryRead));
         entries.add(new Entry(name + ".isValid", Kind.TEST, texts, isValid, rangedIsValid));
     }
 

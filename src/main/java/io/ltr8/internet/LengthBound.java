@@ -21,7 +21,7 @@ final class LengthBound {
     }
 
     /** Refuses lengths that admit no text of the format, whose shortest is {@code least}, and one past the most. */
-    static void check(int minLength, int maxLength, int least, int defaultMaximum) {
+    static void check(long minLength, long maxLength, int least, int defaultMaximum) {
         if (minLength < 0) {
             throw new IllegalArgumentException("minLength is negative: " + minLength);
         }
@@ -32,6 +32,14 @@ final class LengthBound {
         if (minLength > maxLength) {
             throw new IllegalArgumentException("minLength, " + minLength + ", is greater than maxLength, " + maxLength);
         }
+    }
+
+    /**
+     * A bound as an {@code int}: itself where {@link #check} has admitted it, and otherwise the nearest {@code int},
+     * for a builder that refuses it on another ground first.
+     */
+    static int narrow(long bound) {
+        return (int) Math.max(Integer.MIN_VALUE, Math.min(Integer.MAX_VALUE, bound));
     }
 
     /** Whether {@code [from, to)} of {@code text}, a {@link CharSequence} or octets, is more than {@code max}. */
@@ -46,6 +54,17 @@ final class LengthBound {
         return text instanceof byte[] octets
                 ? CodePoints.isShorterThan(octets, from, to, min)
                 : CodePoints.isShorterThan((CharSequence) text, from, to, min);
+    }
+
+    /**
+     * The length in code points of {@code [from, to)} of {@code text}, as a refusal is handed it: of a sequence, its
+     * code points; of the {@link Octets} a read of a {@code byte[]} hands, the code points of the octets as UTF-8,
+     * each maximal subpart of an ill-formed sequence one. Counted only where a read or a write has refused the length,
+     * so that the read itself never counts past the bound.
+     */
+    static long count(CharSequence text, int from, int to) {
+        return Octets.source(text) instanceof byte[] octets ? CodePoints.length(octets, from, to)
+                : CodePoints.length(text, from, to);
     }
 
     /** The message of a constraint exception for a text's length. */

@@ -4,28 +4,26 @@ import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
-import java.util.Optional;
 
 /**
  * IPv4 and IPv6 addresses read from text and written back: RFC 3986's {@code IPv4address} (four {@code dec-octet}s,
  * no leading zeros, no short or integer forms) and RFC 4291 §2.2's IPv6 text forms, written in RFC 5952's spelling.
- * The value is the JDK's {@link Inet4Address} or {@link Inet6Address}; {@link #ipv4Parser()} and
- * {@link #ipv6Parser()} add the networks an address must lie within or outside, and the caller's own functions in
- * place of the JDK's value and the library's exceptions. Each form here is that of
- * {@link InternetAddressParser#IPV4} or {@link InternetAddressParser#IPV6}.
+ * The value is the JDK's {@link Inet4Address} or {@link Inet6Address}. {@link Inet4AddressFormat} and
+ * {@link Inet6AddressFormat} read and write them: {@code STANDARD} reads every address, and a builder adds the networks
+ * an address must lie within or outside, and the caller's own refusals in place of the library's exceptions; a read's
+ * value function, given at the read, makes the caller's value in place of the JDK's. This class holds the JDK's value
+ * of an address's bits and its text.
  *
  * <p><b>Not {@code java.net.InetAddress}'s parsing.</b> Its literal parsing is far more lenient than the RFC
  * grammars: it accepts {@code 0177.0.0.1}, the BSD short form {@code 1.2.3} and a bare 32-bit integer, the leniency
  * behind well-known SSRF filter bypasses. The text is read here, and the JDK's value is built from the octets.
  *
- * <p><b>Text is any {@link CharSequence}, read in place.</b> A parse reads it by index and copies none of it, a
- * {@code String} included, unless it refuses it; each form also takes a range {@code [from, to)} of a larger buffer.
- * The sequence must not change during a call, and nothing retains it after the call returns.
+ * <p><b>Text is any {@link CharSequence}, read in place.</b> A format's read reads it by index and copies none of
+ * it, a {@code String} included, unless it refuses it; each read also takes a range {@code [from, to)} of a larger
+ * buffer. The sequence must not change during a call, and nothing retains it after the call returns.
  *
- * <p><b>An address is also written from its bits</b>, into the caller's {@code byte[]}, and an IPv4 address into a
- * {@link StringBuilder} too, so that a caller holding them builds no {@code InetAddress} and no {@code String} to
- * write one. An IPv6 address has no {@code StringBuilder} writer: appending its {@link #text(Inet6Address)}, written as
- * octets and made a {@code String} once, is no slower than a builder taking it a character at a time.
+ * <p><b>An address is also written from its bits</b>, by a format, into a {@link StringBuilder} or the caller's
+ * {@code byte[]}, so that a caller holding them builds no {@code InetAddress} and no {@code String} to write one.
  */
 public final class InternetAddress {
 
@@ -42,82 +40,9 @@ public final class InternetAddress {
     }
 
     /**
-     * The IPv4 address {@code text} names.
-     *
-     * @throws InternetAddressSyntaxException if it is not RFC 3986's {@code IPv4address}
-     * @throws NullPointerException if {@code text} is null
-     */
-    public static Inet4Address parseIpv4(CharSequence text) {
-        return InternetAddressParser.IPV4.parse(text);
-    }
-
-    /**
-     * The IPv4 address {@code text} names over {@code [from, to)}.
-     *
-     * @throws InternetAddressSyntaxException if it is not RFC 3986's {@code IPv4address}
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if {@code text} is null
-     */
-    public static Inet4Address parseIpv4(CharSequence text, int from, int to) {
-        return InternetAddressParser.IPV4.parse(text, from, to);
-    }
-
-    public static Optional<Inet4Address> tryParseIpv4(CharSequence text) {
-        return InternetAddressParser.IPV4.tryParse(text);
-    }
-
-    public static Optional<Inet4Address> tryParseIpv4(CharSequence text, int from, int to) {
-        return InternetAddressParser.IPV4.tryParse(text, from, to);
-    }
-
-    public static boolean isIpv4(CharSequence text) {
-        return InternetAddressParser.IPV4.isValid(text);
-    }
-
-    public static boolean isIpv4(CharSequence text, int from, int to) {
-        return InternetAddressParser.IPV4.isValid(text, from, to);
-    }
-
-    /**
-     * The IPv6 address {@code text} names, always an {@link Inet6Address}, an IPv4-mapped one included.
-     *
-     * @throws InternetAddressSyntaxException if it is not one of RFC 4291 §2.2's text forms
-     * @throws NullPointerException if {@code text} is null
-     */
-    public static Inet6Address parseIpv6(CharSequence text) {
-        return InternetAddressParser.IPV6.parse(text);
-    }
-
-    /**
-     * The IPv6 address {@code text} names over {@code [from, to)}, always an {@link Inet6Address}.
-     *
-     * @throws InternetAddressSyntaxException if it is not one of RFC 4291 §2.2's text forms
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if {@code text} is null
-     */
-    public static Inet6Address parseIpv6(CharSequence text, int from, int to) {
-        return InternetAddressParser.IPV6.parse(text, from, to);
-    }
-
-    public static Optional<Inet6Address> tryParseIpv6(CharSequence text) {
-        return InternetAddressParser.IPV6.tryParse(text);
-    }
-
-    public static Optional<Inet6Address> tryParseIpv6(CharSequence text, int from, int to) {
-        return InternetAddressParser.IPV6.tryParse(text, from, to);
-    }
-
-    public static boolean isIpv6(CharSequence text) {
-        return InternetAddressParser.IPV6.isValid(text);
-    }
-
-    public static boolean isIpv6(CharSequence text, int from, int to) {
-        return InternetAddressParser.IPV6.isValid(text, from, to);
-    }
-
-    /**
      * The JDK's value of the IPv4 address {@code address}, as {@link Inet4AddressValue#of} receives one: the value
-     * {@link #parseIpv4(CharSequence)} makes, so that {@code InternetAddress::inet4Address} is that function.
+     * {@link Inet4AddressFormat#readInet4Address(CharSequence)} makes, so that {@code InternetAddress::inet4Address} is
+     * that function.
      */
     public static Inet4Address inet4Address(int address) {
         return (Inet4Address) AddressFamily.IPV4.address(Networks.octets(0, address & 0xFFFFFFFFL, 4));
@@ -125,9 +50,9 @@ public final class InternetAddress {
 
     /**
      * The JDK's value of the IPv6 address whose halves are {@code high} and {@code low}, as
-     * {@link Inet6AddressValue#of} receives them: the value {@link #parseIpv6(CharSequence)} makes, an
-     * {@link Inet6Address} for an IPv4-mapped address too, so that {@code InternetAddress::inet6Address} is that
-     * function.
+     * {@link Inet6AddressValue#of} receives them: the value {@link Inet6AddressFormat#readInet6Address(CharSequence)}
+     * makes, an {@link Inet6Address} for an IPv4-mapped address too, so that {@code InternetAddress::inet6Address} is
+     * that function.
      */
     public static Inet6Address inet6Address(long high, long low) {
         return (Inet6Address) AddressFamily.IPV6.address(Networks.octets(high, low, 16));
@@ -143,16 +68,21 @@ public final class InternetAddress {
         return ipv6Text(address.getAddress());
     }
 
+    /** A builder of the engine of {@link Inet4AddressFormat}. */
+    static InternetAddressParser.Builder<CidrInet4Network> ipv4Parser() {
+        return new InternetAddressParser.Builder<>(AddressFamily.IPV4);
+    }
+
+    /** A builder of the engine of {@link Inet6AddressFormat}. */
+    static InternetAddressParser.Builder<CidrInet6Network> ipv6Parser() {
+        return new InternetAddressParser.Builder<>(AddressFamily.IPV6);
+    }
+
     /**
-     * Writes the IPv4 address {@code address}, as {@link Inet4AddressValue#of} receives one, into {@code destination}
-     * from {@code offset}: its dotted-quad text, as {@link #text(Inet4Address)} writes it, in ASCII octets.
-     *
-     * @return the index after the last octet written
-     * @throws IndexOutOfBoundsException if {@code destination} has too few octets from {@code offset} for the text,
-     *         before anything is written
-     * @throws NullPointerException if {@code destination} is null
+     * Writes the IPv4 address {@code address} into {@code destination} from {@code offset}, refusing a destination too
+     * short before anything is written: a format's write into a {@code byte[]}.
      */
-    public static int writeIpv4(int address, byte[] destination, int offset) {
+    static int writeIpv4(int address, byte[] destination, int offset) {
         Objects.requireNonNull(destination, "destination");
         if (offset < 0 || destination.length - offset < IPV4_LONGEST) {
             Objects.checkFromIndexSize(offset, ipv4Length(address), destination.length);
@@ -160,48 +90,13 @@ public final class InternetAddress {
         return writeIpv4(address, (Object) destination, offset);
     }
 
-    /**
-     * Appends the IPv4 address {@code address} to {@code destination}, as {@link #writeIpv4(int, byte[], int)} writes
-     * it. The builder grows as it does for any append.
-     *
-     * @throws NullPointerException if {@code destination} is null
-     */
-    public static void writeIpv4(int address, StringBuilder destination) {
-        writeIpv4(address, Objects.requireNonNull(destination, "destination"), 0);
-    }
-
-    /**
-     * Writes the IPv6 address whose halves are {@code high} and {@code low}, as {@link Inet6AddressValue#of} receives
-     * them, into {@code destination} from {@code offset}: RFC 5952's text, as {@link #text(Inet6Address)} writes it,
-     * in ASCII octets.
-     *
-     * @return the index after the last octet written
-     * @throws IndexOutOfBoundsException if {@code destination} has too few octets from {@code offset} for the text,
-     *         before anything is written
-     * @throws NullPointerException if {@code destination} is null
-     */
-    public static int writeIpv6(long high, long low, byte[] destination, int offset) {
+    /** As {@link #writeIpv4(int, byte[], int)}, of the IPv6 address whose halves are {@code high} and {@code low}. */
+    static int writeIpv6(long high, long low, byte[] destination, int offset) {
         Objects.requireNonNull(destination, "destination");
         if (offset < 0 || destination.length - offset < IPV6_LONGEST) {
             Objects.checkFromIndexSize(offset, ipv6Length(high, low), destination.length);
         }
         return writeIpv6(high, low, (Object) destination, offset);
-    }
-
-    /**
-     * A builder of a parser of IPv4 addresses that lie within or outside networks: a parser built from it makes the
-     * JDK's address and throws a refusal, until {@link InternetAddressParser.Builder#reading(Inet4AddressValue,
-     * Inet4AddressRefusal)} is given other functions.
-     */
-    public static InternetAddressParser.Builder<Inet4Address, CidrInet4Network, Inet4Address> ipv4Parser() {
-        return new InternetAddressParser.Builder<>(AddressFamily.IPV4, InternetAddressParser.NEW_INET4,
-                Inet4AddressRefusal.throwing());
-    }
-
-    /** A builder of a parser of IPv6 addresses, as {@link #ipv4Parser()} makes one of IPv4 addresses. */
-    public static InternetAddressParser.Builder<Inet6Address, CidrInet6Network, Inet6Address> ipv6Parser() {
-        return new InternetAddressParser.Builder<>(AddressFamily.IPV6, InternetAddressParser.NEW_INET6,
-                Inet6AddressRefusal.throwing());
     }
 
     /** {@code octets} as dotted-quad text. */
@@ -355,6 +250,11 @@ public final class InternetAddress {
 
     private static int decimalLength(int octet) {
         return octet >= 100 ? 3 : octet >= 10 ? 2 : 1;
+    }
+
+    /** Whether {@code address} has a scope, a numeric one or an interface's, which RFC 4291's text has no place for. */
+    static boolean isScoped(Inet6Address address) {
+        return address.getScopeId() != 0 || address.getScopedInterface() != null;
     }
 
     private static int put(Object destination, int at, char c) {

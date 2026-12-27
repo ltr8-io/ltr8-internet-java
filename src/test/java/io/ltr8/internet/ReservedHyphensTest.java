@@ -19,7 +19,7 @@ import org.junit.jupiter.params.provider.MethodSource;
  */
 class ReservedHyphensTest {
 
-    private static final MailboxParser.Builder<Mailbox> INTERNATIONALIZED = Mailbox.parser().allowInternationalized(true);
+    private static final MailboxFormat INTERNATIONALIZED = MailboxFormat.builder().allowInternationalized(true).build();
 
     /**
      * A name, and its A-label form where it is one; otherwise {@code ascii} is null, and the index of the label's
@@ -61,24 +61,40 @@ class ReservedHyphensTest {
         Object of(CharSequence text, byte[] octets, int from, int to);
     }
 
+    /**
+     * {@code reading}, a format's read that throws its default refusal, answering the reason and the index of a
+     * host's, a host and port's or a mailbox's refusal in place of throwing it.
+     */
+    private static Read refusedAs(Read reading) {
+        return (text, octets, from, to) -> {
+            try {
+                return reading.of(text, octets, from, to);
+            } catch (HostSyntaxException e) {
+                return List.of(e.reason(), e.index());
+            } catch (HostPortSyntaxException e) {
+                return List.of(e.reason(), e.index());
+            } catch (MailboxSyntaxException e) {
+                return List.of(e.reason(), e.index());
+            }
+        };
+    }
+
     @ParameterizedTest
     @MethodSource("rows")
     void aHostName(Row row) {
-        HostNameRefusal<Object> refusal = SyntaxRefusals.hostName((text, from, to, reason, index) -> List.of(reason,
-                index));
-        HostNameParser<Object> parser = HostName.parser().reading(ReservedHyphensTest::ascii, refusal).build();
-        each(row, Reason.RESERVED_HYPHENS, "", "", (text, octets, from, to) -> text != null
-                ? parser.parse(text, from, to) : parser.parse(octets, from, to));
+        HostNameValue<Object> value = ReservedHyphensTest::ascii;
+        HostNameFormat format = HostNameFormat.STANDARD;
+        each(row, Reason.RESERVED_HYPHENS, "", "", refusedAs((text, octets, from, to) -> text != null
+                ? format.readValue(text, from, to, value) : format.readValue(octets, from, to, value)));
     }
 
     @ParameterizedTest
     @MethodSource("rows")
     void aHost(Row row) {
         HostValue<Object> value = HostValue.of(ReservedHyphensTest::ascii, address -> "IPv4", (high, low) -> "IPv6");
-        HostRefusal<Object> refusal = (text, from, to, reason, index) -> List.of(reason, index);
-        HostParser<Object> parser = Host.parser().reading(value, refusal).build();
-        each(row, Reason.RESERVED_HYPHENS, "", "", (text, octets, from, to) -> text != null
-                ? parser.parse(text, from, to) : parser.parse(octets, from, to));
+        HostFormat format = HostFormat.STANDARD;
+        each(row, Reason.RESERVED_HYPHENS, "", "", refusedAs((text, octets, from, to) -> text != null
+                ? format.readValue(text, from, to, value) : format.readValue(octets, from, to, value)));
     }
 
     @ParameterizedTest
@@ -100,22 +116,18 @@ class ReservedHyphensTest {
                 return "IPv6";
             }
         };
-        HostPortRefusal<Object> refusal = SyntaxRefusals.hostPort((text, from, to, reason, index) -> List.of(reason,
-                index));
-        HostPortParser<Object> parser = HostPort.parser().reading(value, refusal).build();
-        each(row, HostPortSyntaxException.Reason.HOST, "", ":80", (text, octets, from, to) -> text != null
-                ? parser.parse(text, from, to) : parser.parse(octets, from, to));
+        HostPortFormat format = HostPortFormat.STANDARD;
+        each(row, HostPortSyntaxException.Reason.HOST, "", ":80", refusedAs((text, octets, from, to) -> text != null
+                ? format.readValue(text, from, to, value) : format.readValue(octets, from, to, value)));
     }
 
     @ParameterizedTest
     @MethodSource("rows")
     void anInternationalizedMailbox(Row row) {
         MailboxValue<Object> value = (text, from, to, at) -> ascii(text, at + 1, to, true);
-        MailboxRefusal<Object> refusal = SyntaxRefusals.mailbox((text, from, to, reason, index) -> List.of(reason,
-                index));
-        MailboxParser<Object> parser = INTERNATIONALIZED.reading(value, refusal).build();
-        each(row, MailboxSyntaxException.Reason.DOMAIN, "a@", "", (text, octets, from, to) -> text != null
-                ? parser.parse(text, from, to) : parser.parse(octets, from, to));
+        each(row, MailboxSyntaxException.Reason.DOMAIN, "a@", "", refusedAs((text, octets, from, to) -> text != null
+                ? INTERNATIONALIZED.readValue(text, from, to, value)
+                : INTERNATIONALIZED.readValue(octets, from, to, value)));
     }
 
     /** The exceptions are worded by judging the text again, which agrees on the index or throws of itself. */
@@ -123,10 +135,10 @@ class ReservedHyphensTest {
     void theExceptionsCarryTheIndex() {
         String name = "𠮷a--b.example";
         for (HostSyntaxException thrown : List.of(
-                assertThrows(HostSyntaxException.class, () -> HostName.parse(name)),
-                assertThrows(HostSyntaxException.class, () -> Host.parse(name)),
-                (HostSyntaxException) assertThrows(HostPortSyntaxException.class, () -> HostPort.parse(name + ":80"))
-                        .getCause())) {
+                assertThrows(HostSyntaxException.class, () -> HostNameFormat.STANDARD.readHostName(name)),
+                assertThrows(HostSyntaxException.class, () -> HostFormat.STANDARD.readHost(name)),
+                (HostSyntaxException) assertThrows(HostPortSyntaxException.class,
+                        () -> HostPortFormat.STANDARD.readHostPort(name + ":80")).getCause())) {
             assertEquals(List.of(Reason.RESERVED_HYPHENS, 3), List.of(thrown.reason(), thrown.index()));
             assertEquals("has label 1, which has hyphens in its third and fourth places (RFC 5891 §4.2.3.1)",
                     thrown.detail());

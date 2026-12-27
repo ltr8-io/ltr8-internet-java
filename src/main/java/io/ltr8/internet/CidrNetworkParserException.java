@@ -1,14 +1,15 @@
 package io.ltr8.internet;
 
 /**
- * A refusal of a CIDR network by {@link CidrInet4Network}'s and {@link CidrInet6Network}'s reads and a
- * {@link CidrNetworkParser}'s: a {@link CidrSyntaxException} where the text is not a network, or a
- * {@link CidrConstraintException} where a parser's options do not admit it. A caller catches this one type and switches over
- * it, and the switch needs no {@code default}, as the permitted kinds are all there are:
+ * A refusal of a CIDR network by {@link CidrInet4Network}'s and {@link CidrInet6Network}'s reads, and by a read or a
+ * write of {@link CidrInet4NetworkFormat} or {@link CidrInet6NetworkFormat} with its default refusal: a
+ * {@link CidrSyntaxException} where the text is not a network, or a {@link CidrConstraintException} where a format's
+ * options do not admit it. A caller catches this one type and switches over it, and the switch needs no
+ * {@code default}, as the permitted kinds are all there are:
  *
  * <pre>{@code
  * try {
- *     return parser.parse(text);
+ *     return format.readCidrInet4Network(text);
  * } catch (CidrNetworkParserException e) {
  *     throw switch (e) {
  *         case CidrSyntaxException s -> new BadRequest("not a network: " + s.reason());

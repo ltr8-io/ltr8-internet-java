@@ -5,12 +5,13 @@ import io.ltr8.internet.InternetAddressSyntaxException.Reason;
 import java.util.Optional;
 
 /**
- * The answer of a {@code tryParse} or a test to every refusal, a constant, so that neither allocates nor catches. A
- * read given one returns it without asking the judge why, since the answer is the same whatever the reason.
+ * The answer of a quiet read, a {@code tryRead} or an {@code isValid}, to every refusal, a constant, so that it neither
+ * allocates nor catches. A read given one returns it without asking the judge why, since the answer is the same
+ * whatever the reason.
  */
 record Answer<T>(T answer) implements Inet4AddressRefusal<T>, Inet6AddressRefusal<T>, CidrInet4NetworkRefusal<T>,
         CidrInet6NetworkRefusal<T>, MacAddressRefusal<T>, HostNameRefusal<T>,
-        IriRefusal<T>, MailboxRefusal<T>, HostPortRefusal<T>, UriTemplateRefusal<T> {
+        IriRefusal<T>, MailboxRefusal<T>, HostPortRefusal<T> {
 
     static final Answer<Optional<?>> EMPTY = new Answer<>(Optional.empty());
     static final Answer<Boolean> REFUSED = new Answer<>(Boolean.FALSE);
@@ -100,24 +101,8 @@ record Answer<T>(T answer) implements Inet4AddressRefusal<T>, Inet6AddressRefusa
     }
 
     @Override
-    public T constraint(CharSequence text, int from, int to, HostPortConstraintException.Constraint constraint) {
-        return answer;
-    }
-
-    @Override
-    public T syntax(CharSequence text, int from, int to, UriTemplateSyntaxException.Reason reason, int index) {
-        return answer;
-    }
-
-    @Override
-    public T length(CharSequence text, int from, int to, UriTemplateConstraintException.Constraint constraint,
-            int bound) {
-        return answer;
-    }
-
-    @Override
-    public T constraint(CharSequence text, int from, int to, UriTemplateConstraintException.Constraint constraint,
-            int level) {
+    public T constraint(CharSequence text, int from, int to, HostPortConstraintException.Constraint constraint,
+            int port) {
         return answer;
     }
 }

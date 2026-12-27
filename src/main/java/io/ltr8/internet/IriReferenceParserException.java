@@ -1,14 +1,14 @@
 package io.ltr8.internet;
 
 /**
- * A refusal of a URI or IRI reference by {@link Iri}'s reads and an {@link IriReferenceParser}'s: a
- * {@link IriSyntaxException} where the text is not a reference, or a {@link IriConstraintException} where a parser's options
- * do not admit it. A caller catches this one type and switches over it, and the switch needs no {@code default}, as the
- * permitted kinds are all there are:
+ * A refusal of a URI or IRI reference by a read or a write of {@link IriFormat} with its default refusal: a
+ * {@link IriSyntaxException} where the text is not a reference, or a {@link IriConstraintException} where a format's
+ * options do not admit it. A caller catches this one type and switches over it, and the switch needs no
+ * {@code default}, as the permitted kinds are all there are:
  *
  * <pre>{@code
  * try {
- *     return parser.parse(text);
+ *     return format.readIri(text);
  * } catch (IriReferenceParserException e) {
  *     throw switch (e) {
  *         case IriSyntaxException s -> new BadRequest("not a reference: " + s.reason());

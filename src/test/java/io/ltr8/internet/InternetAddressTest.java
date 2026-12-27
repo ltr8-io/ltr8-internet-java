@@ -20,6 +20,9 @@ import org.junit.jupiter.api.Test;
 /** RFC 3986's {@code IPv4address} and RFC 4291 §2.2's IPv6 text forms, read to the JDK's values and written back. */
 class InternetAddressTest {
 
+    private static final Inet4AddressFormat IPV4 = Inet4AddressFormat.STANDARD;
+    private static final Inet6AddressFormat IPV6 = Inet6AddressFormat.STANDARD;
+
     private static byte[] hex(String octets) {
         return HexFormat.of().parseHex(octets);
     }
@@ -32,8 +35,8 @@ class InternetAddressTest {
         "10.0.0.1,        0a000001",
         "1.20.199.250,    0114c7fa"})
     void readsAnIpv4Address(String text, String octets) {
-        assertArrayEquals(hex(octets), InternetAddress.parseIpv4(text).getAddress());
-        assertEquals(text, InternetAddress.text(InternetAddress.parseIpv4(text)));
+        assertArrayEquals(hex(octets), IPV4.readInet4Address(text).getAddress());
+        assertEquals(text, InternetAddress.text(IPV4.readInet4Address(text)));
     }
 
     /** {@code InetAddress.ofLiteral} admits the first six of these; RFC 3986's {@code IPv4address} admits none. */
@@ -56,11 +59,11 @@ class InternetAddressTest {
         "1.2.3.\u0664 | UNEXPECTED_CHARACTER | 6"}, delimiter = '|')
     void refusesTextNotAnIpv4Address(String text, Reason reason, int index) {
         InternetAddressSyntaxException thrown =
-                assertThrows(InternetAddressSyntaxException.class, () -> InternetAddress.parseIpv4(text));
+                assertThrows(InternetAddressSyntaxException.class, () -> IPV4.readInet4Address(text));
         assertEquals(reason, thrown.reason(), text);
         assertEquals(index, thrown.index(), text);
-        assertTrue(InternetAddress.tryParseIpv4(text).isEmpty());
-        assertFalse(InternetAddress.isIpv4(text));
+        assertTrue(IPV4.tryReadInet4Address(text).isEmpty());
+        assertFalse(IPV4.isValid(text));
     }
 
     @ParameterizedTest
@@ -81,7 +84,7 @@ class InternetAddressTest {
         "1:2:3:4:5::1.2.3.4,                      00010002000300040005000001020304",
         "fE80::aBcD,                              fe80000000000000000000000000abcd"})
     void readsAnIpv6Address(String text, String octets) {
-        assertArrayEquals(hex(octets), InternetAddress.parseIpv6(text).getAddress());
+        assertArrayEquals(hex(octets), IPV6.readInet6Address(text).getAddress());
     }
 
     @ParameterizedTest
@@ -117,31 +120,31 @@ class InternetAddressTest {
         "g::                   | UNEXPECTED_CHARACTER | 0"}, delimiter = '|')
     void refusesTextNotAnIpv6Address(String text, Reason reason, int index) {
         InternetAddressSyntaxException thrown =
-                assertThrows(InternetAddressSyntaxException.class, () -> InternetAddress.parseIpv6(text));
+                assertThrows(InternetAddressSyntaxException.class, () -> IPV6.readInet6Address(text));
         assertEquals(reason, thrown.reason(), text);
         assertEquals(index, thrown.index(), text);
-        assertTrue(InternetAddress.tryParseIpv6(text).isEmpty());
-        assertFalse(InternetAddress.isIpv6(text));
+        assertTrue(IPV6.tryReadInet6Address(text).isEmpty());
+        assertFalse(IPV6.isValid(text));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"192.0.2.1", "0.0.0.0", "::", "::ffff:192.0.2.1", "2001:db8::1", "1:2:3:4:5:6:1.2.3.4"})
     void theNonThrowingFormsAgreeWithParse(String text) {
-        assertEquals(InternetAddress.isIpv4(text), InternetAddress.tryParseIpv4(text).isPresent());
-        InternetAddress.tryParseIpv4(text).ifPresent(address -> assertEquals(InternetAddress.parseIpv4(text), address));
-        assertEquals(InternetAddress.isIpv6(text), InternetAddress.tryParseIpv6(text).isPresent());
-        InternetAddress.tryParseIpv6(text).ifPresent(address -> assertEquals(InternetAddress.parseIpv6(text), address));
-        assertTrue(InternetAddress.isIpv4(text) != InternetAddress.isIpv6(text), text);
+        assertEquals(IPV4.isValid(text), IPV4.tryReadInet4Address(text).isPresent());
+        IPV4.tryReadInet4Address(text).ifPresent(address -> assertEquals(IPV4.readInet4Address(text), address));
+        assertEquals(IPV6.isValid(text), IPV6.tryReadInet6Address(text).isPresent());
+        IPV6.tryReadInet6Address(text).ifPresent(address -> assertEquals(IPV6.readInet6Address(text), address));
+        assertTrue(IPV4.isValid(text) != IPV6.isValid(text), text);
     }
 
     /** {@code InetAddress.getByAddress(byte[])} would return an {@code Inet4Address} for these octets. */
     @Test
     void anIpv4MappedAddressStaysAnIpv6Address() throws Exception {
-        Inet6Address mapped = InternetAddress.parseIpv6("::ffff:192.0.2.1");
+        Inet6Address mapped = IPV6.readInet6Address("::ffff:192.0.2.1");
         assertInstanceOf(Inet4Address.class, InetAddress.getByAddress(mapped.getAddress()));
-        assertInstanceOf(Inet6Address.class, InternetAddress.tryParseIpv6("::ffff:192.0.2.1").orElseThrow());
+        assertInstanceOf(Inet6Address.class, IPV6.tryReadInet6Address("::ffff:192.0.2.1").orElseThrow());
         assertEquals(0, mapped.getScopeId());
-        assertFalse(InternetAddress.parseIpv4("192.0.2.1").equals(mapped));
+        assertFalse(IPV4.readInet4Address("192.0.2.1").equals(mapped));
     }
 
     @ParameterizedTest
@@ -156,19 +159,19 @@ class InternetAddressTest {
         "0:0:0:0:0:0:0:1,       ::1",
         "fe80:0000:0000:0000:0204:61ff:fe9d:f156, fe80::204:61ff:fe9d:f156"})
     void writesRfc5952sText(String text, String written) {
-        assertEquals(written, InternetAddress.text(InternetAddress.parseIpv6(text)));
+        assertEquals(written, InternetAddress.text(IPV6.readInet6Address(text)));
     }
 
     @Test
     void nullIsRefusedAtEntry() {
-        assertThrows(NullPointerException.class, () -> InternetAddress.parseIpv4(null));
-        assertThrows(NullPointerException.class, () -> InternetAddress.tryParseIpv6(null));
-        assertThrows(NullPointerException.class, () -> InternetAddress.isIpv4(null));
+        assertThrows(NullPointerException.class, () -> IPV4.readInet4Address(null));
+        assertThrows(NullPointerException.class, () -> IPV6.tryReadInet6Address(null));
+        assertThrows(NullPointerException.class, () -> IPV4.isValid(null));
     }
 
     @Test
     void theMessageStatesTheReasonAndTheIndex() {
         assertEquals("not an IPv4 address: unexpected character at index 6", assertThrows(
-                InternetAddressSyntaxException.class, () -> InternetAddress.parseIpv4("1.2.3.\n")).getMessage());
+                InternetAddressSyntaxException.class, () -> IPV4.readInet4Address("1.2.3.\n")).getMessage());
     }
 }

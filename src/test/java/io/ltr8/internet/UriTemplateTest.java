@@ -25,6 +25,9 @@ import org.junit.jupiter.api.Test;
 /** {@link UriTemplate}: RFC 6570's examples, the levels, the refusals with their indexes, and expansion's rules. */
 class UriTemplateTest {
 
+    private static final UriTemplateFormat FORMAT = UriTemplateFormat.STANDARD;
+    private static final IriFormat URI_FORMAT = IriFormat.builder().grammar(Iri.Grammar.URI).build();
+
     /** RFC 6570 §1.2's tables: the level each is shown at, the template, its expansion. */
     private static final String LEVEL_EXAMPLES = """
             1 {var}                  value
@@ -248,7 +251,7 @@ class UriTemplateTest {
         for (String line : LEVEL_EXAMPLES.lines().toList()) {
             String[] example = line.trim().split(" +");
             int shown = Integer.parseInt(example[0]);
-            UriTemplate template = UriTemplate.parse(example[1]);
+            UriTemplate template = FORMAT.readUriTemplate(example[1]);
             assertEquals(example[2], template.expand(VARIABLES), example[1]);
             boolean modified = example[1].matches(".*\\{[^}]*[:*][^}]*}.*");
             assertTrue(template.level() <= shown, example[1]);
@@ -265,7 +268,7 @@ class UriTemplateTest {
         int count = 0;
         for (String line : SECTION_3_2_EXAMPLES.lines().toList()) {
             String[] example = line.trim().split(" +");
-            assertEquals(example[1], UriTemplate.parse(example[0]).expand(VARIABLES), example[0]);
+            assertEquals(example[1], FORMAT.readUriTemplate(example[0]).expand(VARIABLES), example[0]);
             count++;
         }
         assertEquals(115, count);
@@ -286,13 +289,13 @@ class UriTemplateTest {
         levels.put("{x:2}", 4);
         levels.put("{x*}", 4);
         levels.put("{x}{+y}{?z*}", 4);
-        levels.forEach((text, level) -> assertEquals(level, UriTemplate.parse(text).level(), text));
+        levels.forEach((text, level) -> assertEquals(level, FORMAT.readUriTemplate(text).level(), text));
     }
 
     @Test
     void theVariablesAreEachNameOnceInOrderOfFirstUse() {
-        assertEquals(List.of("a", "b", "c.d", "e%20f"), UriTemplate.parse("{a}x{b,a:3}{+c.d}{?e%20f*,b}").variables());
-        assertEquals(List.of(), UriTemplate.parse("/no/expressions").variables());
+        assertEquals(List.of("a", "b", "c.d", "e%20f"), FORMAT.readUriTemplate("{a}x{b,a:3}{+c.d}{?e%20f*,b}").variables());
+        assertEquals(List.of(), FORMAT.readUriTemplate("/no/expressions").variables());
     }
 
     @Test
@@ -326,48 +329,48 @@ class UriTemplateTest {
         for (Object[] c : cases) {
             String text = (String) c[0];
             UriTemplateSyntaxException e = assertThrows(UriTemplateSyntaxException.class,
-                    () -> UriTemplate.parse(text), text);
+                    () -> FORMAT.readUriTemplate(text), text);
             assertEquals(c[1], e.reason(), text);
             assertEquals(c[2], e.index(), text);
             assertTrue(e.getMessage().contains("at index " + c[2]), e.getMessage());
-            assertFalse(UriTemplate.isValid(text), text);
-            assertEquals(Optional.empty(), UriTemplate.tryParse(text), text);
+            assertFalse(FORMAT.isValid(text), text);
+            assertEquals(Optional.empty(), FORMAT.tryReadUriTemplate(text), text);
         }
     }
 
     @Test
     void aRangeIsReadInPlaceAndARefusalIndexesTheBuffer() {
         String buffer = "[{x}/caf\u00E9]";
-        assertEquals("{x}/caf\u00E9", UriTemplate.parse(buffer, 1, buffer.length() - 1).text());
+        assertEquals("{x}/caf\u00E9", FORMAT.readUriTemplate(buffer, 1, buffer.length() - 1).text());
         UriTemplateSyntaxException e = assertThrows(UriTemplateSyntaxException.class,
-                () -> UriTemplate.parse("abc{x:0}", 3, 8));
+                () -> FORMAT.readUriTemplate("abc{x:0}", 3, 8));
         assertEquals(Reason.MODIFIER, e.reason());
         assertEquals(6, e.index());
     }
 
     @Test
     void theLargestPrefixIsAdmittedAndCountsCodePoints() {
-        assertEquals("value", UriTemplate.parse("{var:9999}").expand(VARIABLES));
+        assertEquals("value", FORMAT.readUriTemplate("{var:9999}").expand(VARIABLES));
         Map<String, Value> clef = Map.of("c", Value.of("\uD834\uDD1Estave"));
-        assertEquals("%F0%9D%84%9Es", UriTemplate.parse("{c:2}").expand(clef));
+        assertEquals("%F0%9D%84%9Es", FORMAT.readUriTemplate("{c:2}").expand(clef));
     }
 
     @Test
     void aLiteralBeyondAsciiIsEncodedAndAnEncodedOneIsCopied() {
-        assertEquals("caf%C3%A9/value", UriTemplate.parse("caf\u00E9/{var}").expand(VARIABLES));
-        assertEquals("x%20y/value%F0%9D%84%9E%EE%80%80", UriTemplate.parse("x%20y/{var}\uD834\uDD1E\uE000")
+        assertEquals("caf%C3%A9/value", FORMAT.readUriTemplate("caf\u00E9/{var}").expand(VARIABLES));
+        assertEquals("x%20y/value%F0%9D%84%9E%EE%80%80", FORMAT.readUriTemplate("x%20y/{var}\uD834\uDD1E\uE000")
                 .expand(VARIABLES));
-        assertEquals("[a]:@!$&()*+,;=~", UriTemplate.parse("[a]:@!$&()*+,;=~").expand(Map.of()));
+        assertEquals("[a]:@!$&()*+,;=~", FORMAT.readUriTemplate("[a]:@!$&()*+,;=~").expand(Map.of()));
     }
 
     @Test
     void reservedExpansionPassesAnEncodedTripletAndEncodesALonePercent() {
         Map<String, Value> values = Map.of("id", Value.of("admin%2F"), "bad", Value.of("%foo"), "cut",
                 Value.of("%2Fab"));
-        assertEquals("admin%2F", UriTemplate.parse("{+id}").expand(values));
-        assertEquals("admin%252F", UriTemplate.parse("{id}").expand(values));
-        assertEquals("#%25foo", UriTemplate.parse("{#bad}").expand(values));
-        assertEquals("%252", UriTemplate.parse("{+cut:2}").expand(values));
+        assertEquals("admin%2F", FORMAT.readUriTemplate("{+id}").expand(values));
+        assertEquals("admin%252F", FORMAT.readUriTemplate("{id}").expand(values));
+        assertEquals("#%25foo", FORMAT.readUriTemplate("{#bad}").expand(values));
+        assertEquals("%252", FORMAT.readUriTemplate("{+cut:2}").expand(values));
     }
 
     @Test
@@ -376,24 +379,24 @@ class UriTemplateTest {
         pairs.put("a", "");
         pairs.put("b", "1");
         Map<String, Value> values = Map.of("p", Value.of(pairs), "l", Value.of(List.of("", "x")));
-        assertEquals("a,b=1", UriTemplate.parse("{p*}").expand(values));
-        assertEquals(".a.b=1", UriTemplate.parse("{.p*}").expand(values));
-        assertEquals(";a;b=1", UriTemplate.parse("{;p*}").expand(values));
-        assertEquals("?a=&b=1", UriTemplate.parse("{?p*}").expand(values));
-        assertEquals("?p=a,,b,1", UriTemplate.parse("{?p}").expand(values));
-        assertEquals(";l;l=x", UriTemplate.parse("{;l*}").expand(values));
-        assertEquals("?l=&l=x", UriTemplate.parse("{?l*}").expand(values));
-        assertEquals("//x", UriTemplate.parse("{/l*}").expand(values));
+        assertEquals("a,b=1", FORMAT.readUriTemplate("{p*}").expand(values));
+        assertEquals(".a.b=1", FORMAT.readUriTemplate("{.p*}").expand(values));
+        assertEquals(";a;b=1", FORMAT.readUriTemplate("{;p*}").expand(values));
+        assertEquals("?a=&b=1", FORMAT.readUriTemplate("{?p*}").expand(values));
+        assertEquals("?p=a,,b,1", FORMAT.readUriTemplate("{?p}").expand(values));
+        assertEquals(";l;l=x", FORMAT.readUriTemplate("{;l*}").expand(values));
+        assertEquals("?l=&l=x", FORMAT.readUriTemplate("{?l*}").expand(values));
+        assertEquals("//x", FORMAT.readUriTemplate("{/l*}").expand(values));
     }
 
     @Test
     void anAssociativeArrayExpandsInTheOrderOfItsMap() {
         TreeMap<String, String> sorted = new TreeMap<>(Map.of("b", "2", "a", "1", "c", "3"));
-        assertEquals("?a=1&b=2&c=3", UriTemplate.parse("{?m*}").expand(Map.of("m", Value.of(sorted))));
+        assertEquals("?a=1&b=2&c=3", FORMAT.readUriTemplate("{?m*}").expand(Map.of("m", Value.of(sorted))));
         LinkedHashMap<String, String> given = new LinkedHashMap<>();
         given.put("z", "26");
         given.put("a", "1");
-        assertEquals("z,26,a,1", UriTemplate.parse("{m}").expand(Map.of("m", Value.of(given))));
+        assertEquals("z,26,a,1", FORMAT.readUriTemplate("{m}").expand(Map.of("m", Value.of(given))));
     }
 
     @Test
@@ -403,10 +406,10 @@ class UriTemplateTest {
         pairs.put("b", "1");
         Value value = Value.of(pairs);
         assertEquals(List.of("b"), List.copyOf(((Value.Pairs) value).pairs().keySet()));
-        assertEquals("?b=1", UriTemplate.parse("{?m*}").expand(Map.of("m", value)));
+        assertEquals("?b=1", FORMAT.readUriTemplate("{?m*}").expand(Map.of("m", value)));
         LinkedHashMap<String, String> none = new LinkedHashMap<>();
         none.put("a", null);
-        assertEquals("XY", UriTemplate.parse("X{?m*}{/l}Y").expand(Map.of("m", Value.of(none), "l",
+        assertEquals("XY", FORMAT.readUriTemplate("X{?m*}{/l}Y").expand(Map.of("m", Value.of(none), "l",
                 Value.of(List.of()))));
     }
 
@@ -432,24 +435,24 @@ class UriTemplateTest {
     void aPrefixOfACompositeIsRefusedWholeAtItsVarspec() {
         StringBuilder out = new StringBuilder("kept");
         UriTemplateExpansionException e = assertThrows(UriTemplateExpansionException.class,
-                () -> UriTemplate.parse("/a{x}/{+keys:1}").expand(VARIABLES::get, out));
+                () -> FORMAT.readUriTemplate("/a{x}/{+keys:1}").expand(VARIABLES::get, out));
         assertEquals(UriTemplateExpansionException.Reason.PREFIX_OF_COMPOSITE, e.reason());
         assertEquals(8, e.index());
         assertEquals("kept", out.toString());
-        e = assertThrows(UriTemplateExpansionException.class, () -> UriTemplate.parse("{list:2}").expand(VARIABLES));
+        e = assertThrows(UriTemplateExpansionException.class, () -> FORMAT.readUriTemplate("{list:2}").expand(VARIABLES));
         assertEquals(1, e.index());
-        e = assertThrows(UriTemplateExpansionException.class, () -> UriTemplate.parse("{a:1,b:1}").expand(
+        e = assertThrows(UriTemplateExpansionException.class, () -> FORMAT.readUriTemplate("{a:1,b:1}").expand(
                 Map.of("a", Value.of("x"), "b", Value.of(List.of("y")))));
         assertEquals(5, e.index());
-        assertEquals("", UriTemplate.parse("{empty_keys:1}").expand(VARIABLES));
-        assertEquals("", UriTemplate.parse("{undef:1}").expand(VARIABLES));
+        assertEquals("", FORMAT.readUriTemplate("{empty_keys:1}").expand(VARIABLES));
+        assertEquals("", FORMAT.readUriTemplate("{undef:1}").expand(VARIABLES));
     }
 
     @Test
     void whatTheCallersFunctionThrowsLeavesWhatWasAppendedBeforeIt() {
         StringBuilder out = new StringBuilder("kept");
         IllegalStateException mine = new IllegalStateException();
-        assertSame(mine, assertThrows(IllegalStateException.class, () -> UriTemplate.parse("/a{/x,y}/b").expand(
+        assertSame(mine, assertThrows(IllegalStateException.class, () -> FORMAT.readUriTemplate("/a{/x,y}/b").expand(
                 name -> {
                     if (name.equals("y")) {
                         throw mine;
@@ -463,25 +466,25 @@ class UriTemplateTest {
     void aLoneSurrogateInWhatIsExpandedIsRefused() {
         Map<String, Value> values = Map.of("s", Value.of("ab\uD800"), "l", Value.of(List.of("x", "\uDC00")));
         UriTemplateExpansionException e = assertThrows(UriTemplateExpansionException.class,
-                () -> UriTemplate.parse("x{?s}").expand(values));
+                () -> FORMAT.readUriTemplate("x{?s}").expand(values));
         assertEquals(UriTemplateExpansionException.Reason.NOT_UNICODE, e.reason());
         assertEquals(3, e.index());
         assertEquals(UriTemplateExpansionException.Reason.NOT_UNICODE, assertThrows(
-                UriTemplateExpansionException.class, () -> UriTemplate.parse("{l*}").expand(values)).reason());
-        assertEquals("ab", UriTemplate.parse("{s:2}").expand(values));
+                UriTemplateExpansionException.class, () -> FORMAT.readUriTemplate("{l*}").expand(values)).reason());
+        assertEquals("ab", FORMAT.readUriTemplate("{s:2}").expand(values));
     }
 
     @Test
     void aLoneSurrogateIsIndexedAtItsOwnVarspec() {
         Map<String, Value> values = Map.of("a", Value.of("x"), "b", Value.of("\uD800"));
         UriTemplateExpansionException e = assertThrows(UriTemplateExpansionException.class,
-                () -> UriTemplate.parse("{a,b}").expand(values));
+                () -> FORMAT.readUriTemplate("{a,b}").expand(values));
         assertEquals(List.of(UriTemplateExpansionException.Reason.NOT_UNICODE, 3), List.of(e.reason(), e.index()));
     }
 
     @Test
     void everyCharacterBeyondAsciiExpandsToItsUtf8Octets() {
-        UriTemplate template = UriTemplate.parse("{v}");
+        UriTemplate template = FORMAT.readUriTemplate("{v}");
         for (int c = 0x80; c <= Character.MAX_CODE_POINT; c++) {
             if (c == Character.MIN_SURROGATE) {
                 c = Character.MAX_SURROGATE + 1;
@@ -498,59 +501,58 @@ class UriTemplateTest {
     @Test
     void anExpansionIsUsAsciiAppendedToABuilderAndReadAsAReferenceOnRequest() {
         Map<String, Value> values = Map.of("id", Value.of("\u00FC/\u4F8B"), "x", Value.of("["));
-        String expanded = UriTemplate.parse("https://example.com{/id}").expand(values);
+        String expanded = FORMAT.readUriTemplate("https://example.com{/id}").expand(values);
         assertEquals("https://example.com/%C3%BC%2F%E4%BE%8B", expanded);
         assertTrue(expanded.chars().allMatch(c -> c < 0x80));
         StringBuilder out = new StringBuilder("<");
-        UriTemplate.parse("{id}").expand(values::get, out);
+        FORMAT.readUriTemplate("{id}").expand(values::get, out);
         assertEquals("<%C3%BC%2F%E4%BE%8B", out.toString());
-        UriTemplate template = UriTemplate.parse("http://example.com/{+x}");
+        UriTemplate template = FORMAT.readUriTemplate("http://example.com/{+x}");
         assertEquals("http://example.com/[", template.expand(values));
-        assertThrows(IriSyntaxException.class, () -> template.expand(values, IriReferenceParser.URI_REFERENCE));
-        Iri iri = UriTemplate.parse("https://example.com{/id}").expand(values, IriReferenceParser.URI_REFERENCE);
+        assertThrows(IriSyntaxException.class, () -> template.expand(values, URI_FORMAT));
+        Iri iri = FORMAT.readUriTemplate("https://example.com{/id}").expand(values, URI_FORMAT);
         assertEquals(expanded, iri.text());
-        IriReferenceParser<Iri> https = Iri.uriParser().schemes(List.of("https")).build();
-        assertThrows(IriConstraintException.class, () -> UriTemplate.parse("http://a{/id}").expand(values, https));
+        IriFormat https = IriFormat.builder().grammar(Iri.Grammar.URI).schemes(List.of("https")).build();
+        assertThrows(IriConstraintException.class, () -> FORMAT.readUriTemplate("http://a{/id}").expand(values, https));
         Function<String, Value> function = values::get;
-        assertEquals(iri, UriTemplate.parse("https://example.com{/id}").expand(function, https));
+        assertEquals(iri, FORMAT.readUriTemplate("https://example.com{/id}").expand(function, https));
     }
 
     @Test
-    void aParserMayRefuseATemplateAboveALevel() {
-        UriTemplateParser<UriTemplate> two = UriTemplate.parser().maxLevel(2).build();
+    void aFormatMayRefuseATemplateAboveALevel() {
+        UriTemplateFormat two = UriTemplateFormat.builder().maxLevel(2).build();
         assertEquals(2, two.maxLevel());
-        assertEquals(4, UriTemplateParser.ANY.maxLevel());
-        assertEquals("{+x}", two.parse("{+x}").text());
+        assertEquals(4, FORMAT.maxLevel());
+        assertEquals("{+x}", two.readUriTemplate("{+x}").text());
         UriTemplateConstraintException e = assertThrows(UriTemplateConstraintException.class,
-                () -> two.parse("{x,y}"));
+                () -> two.readUriTemplate("{x,y}"));
         assertEquals(UriTemplateConstraintException.Constraint.MAX_LEVEL, e.constraint());
         assertEquals("the template is a Level 3 template, above the maximum, 2", e.getMessage());
         assertFalse(two.isValid("{x,y}"));
-        assertEquals(Optional.empty(), two.tryParse("{x,y}"));
-        assertEquals(Optional.of(UriTemplateConstraintException.Constraint.MAX_LEVEL),
-                two.violation(UriTemplate.parse("{x*}")));
-        assertEquals(Optional.empty(), two.violation(UriTemplate.parse("{#x}")));
-        assertThrows(UriTemplateSyntaxException.class, () -> two.parse("{x"));
-        assertThrows(IllegalArgumentException.class, () -> UriTemplate.parser().maxLevel(0).build());
-        assertThrows(IllegalArgumentException.class, () -> UriTemplate.parser().maxLevel(5).build());
+        assertEquals(Optional.empty(), two.tryReadUriTemplate("{x,y}"));
+        assertFalse(two.isWritable(FORMAT.readUriTemplate("{x*}")));
+        assertTrue(two.isWritable(FORMAT.readUriTemplate("{#x}")));
+        assertThrows(UriTemplateSyntaxException.class, () -> two.readUriTemplate("{x"));
+        assertThrows(IllegalArgumentException.class, () -> UriTemplateFormat.builder().maxLevel(0).build());
+        assertThrows(IllegalArgumentException.class, () -> UriTemplateFormat.builder().maxLevel(5).build());
     }
 
     @Test
     void aTemplateIsEqualByItsText() {
-        UriTemplate a = UriTemplate.parse("/a{b}");
-        assertEquals(a, UriTemplate.parse("x/a{b}y", 1, 6));
-        assertEquals(a.hashCode(), UriTemplate.parse("/a{b}").hashCode());
-        assertFalse(a.equals(UriTemplate.parse("/a{c}")));
+        UriTemplate a = FORMAT.readUriTemplate("/a{b}");
+        assertEquals(a, FORMAT.readUriTemplate("x/a{b}y", 1, 6));
+        assertEquals(a.hashCode(), FORMAT.readUriTemplate("/a{b}").hashCode());
+        assertFalse(a.equals(FORMAT.readUriTemplate("/a{c}")));
         assertEquals("/a{b}", a.toString());
     }
 
     @Test
     void nullIsRefusedAtEntry() {
-        UriTemplate template = UriTemplate.parse("{x}");
-        assertThrows(NullPointerException.class, () -> UriTemplate.parse(null));
+        UriTemplate template = FORMAT.readUriTemplate("{x}");
+        assertThrows(NullPointerException.class, () -> FORMAT.readUriTemplate(null));
         assertThrows(NullPointerException.class, () -> template.expand((Map<String, Value>) null));
         assertThrows(NullPointerException.class, () -> template.expand((Function<String, Value>) null));
-        assertThrows(NullPointerException.class, () -> template.expand(Map.of(), (IriReferenceParser<?>) null));
+        assertThrows(NullPointerException.class, () -> template.expand(Map.of(), (IriFormat) null));
         assertThrows(NullPointerException.class, () -> template.expand(name -> null, (StringBuilder) null));
     }
 }

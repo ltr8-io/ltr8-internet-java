@@ -22,34 +22,36 @@ import org.junit.jupiter.api.Test;
 /** A mailbox's refusals, in the judging order, its value, and what each option widens. */
 class MailboxTest {
 
-    private static final MailboxParser<Mailbox> DOT_ATOM = Mailbox.parser().allowDotAtomDomain(true).build();
-    private static final MailboxParser<Mailbox> INTERNATIONALIZED = Mailbox.parser().allowInternationalized(true)
+    private static final MailboxFormat SMTP = MailboxFormat.STANDARD;
+    private static final MailboxFormat DOT_ATOM = MailboxFormat.builder().allowDotAtomDomain(true).build();
+    private static final MailboxFormat INTERNATIONALIZED = MailboxFormat.builder().allowInternationalized(true)
             .build();
-    private static final MailboxParser<Mailbox> BOTH = Mailbox.parser().allowDotAtomDomain(true)
+    private static final MailboxFormat BOTH = MailboxFormat.builder().allowDotAtomDomain(true)
             .allowInternationalized(true).build();
-    private static final MailboxRefusal<Object> REASON = SyntaxRefusals.mailbox((t, from, to, reason, index) ->
-            List.of(reason, index));
 
     private static void refuses(String text, Reason reason, int index) {
-        refuses(MailboxParser.SMTP, text, reason, index);
-        MailboxSyntaxException thrown = assertThrows(MailboxSyntaxException.class, () -> Mailbox.parse(text));
-        assertEquals(List.of(reason, index), List.of(thrown.reason(), thrown.index()), text);
-        assertFalse(Mailbox.isValid(text), text);
-        assertTrue(Mailbox.tryParse(text).isEmpty(), text);
+        refuses(SMTP, text, reason, index);
     }
 
-    private static void refuses(MailboxParser<?> parser, String text, Reason reason, int index) {
-        MailboxSyntaxException thrown = assertThrows(MailboxSyntaxException.class, () -> parser.parse(text));
+    private static void refuses(MailboxFormat format, String text, Reason reason, int index) {
+        MailboxSyntaxException thrown = assertThrows(MailboxSyntaxException.class, () -> format.readMailbox(text));
         assertEquals(List.of(reason, index), List.of(thrown.reason(), thrown.index()), text);
-        assertFalse(parser.isValid(text), text);
-        assertTrue(parser.tryParse(text).isEmpty(), text);
+        assertFalse(format.isValid(text), text);
+        assertTrue(format.tryReadMailbox(text).isEmpty(), text);
         String buffer = "<<" + text + ">>";
         MailboxSyntaxException ranged = assertThrows(MailboxSyntaxException.class,
-                () -> parser.parse(buffer, 2, 2 + text.length()));
+                () -> format.readMailbox(buffer, 2, 2 + text.length()));
         assertEquals(List.of(reason, index < 0 ? index : index + 2), List.of(ranged.reason(), ranged.index()),
                 buffer);
-        assertFalse(parser.isValid(buffer, 2, 2 + text.length()), buffer);
-        assertTrue(parser.tryParse(buffer, 2, 2 + text.length()).isEmpty(), buffer);
+        assertFalse(format.isValid(buffer, 2, 2 + text.length()), buffer);
+        assertTrue(format.tryReadMailbox(buffer, 2, 2 + text.length()).isEmpty(), buffer);
+    }
+
+    /** The reason and index of the syntax refusal {@code format} reads the octets {@code [from, to)} with. */
+    private static List<Object> refusal(MailboxFormat format, byte[] text, int from, int to) {
+        MailboxSyntaxException thrown = assertThrows(MailboxSyntaxException.class,
+                () -> format.readMailbox(text, from, to));
+        return List.of(thrown.reason(), thrown.index());
     }
 
     @Test
@@ -122,60 +124,60 @@ class MailboxTest {
     void theThreeFormsAgree() {
         for (String text : List.of("ada@example.com", "x@y", "a!#$%&'*+/=?^_`{|}~-@example.com",
                 "a.b.c@d.e.f", "UPPER@EXAMPLE.COM")) {
-            Mailbox parsed = Mailbox.parse(text);
-            assertEquals(parsed, Mailbox.tryParse(text).orElseThrow(), text);
-            assertTrue(Mailbox.isValid(text), text);
+            Mailbox read = SMTP.readMailbox(text);
+            assertEquals(read, SMTP.tryReadMailbox(text).orElseThrow(), text);
+            assertTrue(SMTP.isValid(text), text);
             String buffer = " " + text + " ";
-            assertEquals(parsed, Mailbox.parse(buffer, 1, buffer.length() - 1), buffer);
-            assertEquals(parsed, Mailbox.tryParse(buffer, 1, buffer.length() - 1).orElseThrow(), buffer);
-            assertTrue(Mailbox.isValid(buffer, 1, buffer.length() - 1), buffer);
-            assertFalse(Mailbox.isValid(buffer), buffer);
+            assertEquals(read, SMTP.readMailbox(buffer, 1, buffer.length() - 1), buffer);
+            assertEquals(read, SMTP.tryReadMailbox(buffer, 1, buffer.length() - 1).orElseThrow(), buffer);
+            assertTrue(SMTP.isValid(buffer, 1, buffer.length() - 1), buffer);
+            assertFalse(SMTP.isValid(buffer), buffer);
         }
     }
 
     @Test
     void aMailboxIsItsTextAsWritten() {
         String text = "Ada.Lovelace+notes@Example.COM";
-        Mailbox mailbox = Mailbox.parse(text);
+        Mailbox mailbox = SMTP.readMailbox(text);
         assertSame(text, mailbox.toString());
         assertEquals("Ada.Lovelace+notes", mailbox.localPart());
         assertEquals("Example.COM", mailbox.domain());
-        Mailbox ranged = Mailbox.parse("to: " + text + ";", 4, 4 + text.length());
+        Mailbox ranged = SMTP.readMailbox("to: " + text + ";", 4, 4 + text.length());
         assertEquals(text, ranged.toString());
         assertEquals("Ada.Lovelace+notes", ranged.localPart());
         assertEquals("Example.COM", ranged.domain());
-        assertEquals(text, Mailbox.parse(new StringBuilder(text)).toString());
+        assertEquals(text, SMTP.readMailbox(new StringBuilder(text)).toString());
     }
 
     @Test
     void twoMailboxesAreEqualExactlyWhenTheirTextsAre() {
-        Mailbox mailbox = Mailbox.parse("ada@example.com");
-        assertEquals(mailbox, Mailbox.parse(new StringBuilder("ada@example.com")));
-        assertEquals(mailbox.hashCode(), Mailbox.parse("x ada@example.com", 2, 17).hashCode());
-        assertNotEquals(mailbox, Mailbox.parse("Ada@example.com"));
-        assertNotEquals(mailbox, Mailbox.parse("ada@Example.com"));
-        assertNotEquals(mailbox, Mailbox.parse("ada@example.com.au"));
+        Mailbox mailbox = SMTP.readMailbox("ada@example.com");
+        assertEquals(mailbox, SMTP.readMailbox(new StringBuilder("ada@example.com")));
+        assertEquals(mailbox.hashCode(), SMTP.readMailbox("x ada@example.com", 2, 17).hashCode());
+        assertNotEquals(mailbox, SMTP.readMailbox("Ada@example.com"));
+        assertNotEquals(mailbox, SMTP.readMailbox("ada@Example.com"));
+        assertNotEquals(mailbox, SMTP.readMailbox("ada@example.com.au"));
         assertFalse(mailbox.equals("ada@example.com"));
     }
 
     @Test
     void aRangeOutsideTheTextOrANullTextIsRefusedAtEntry() {
-        assertThrows(IndexOutOfBoundsException.class, () -> Mailbox.parse("a@b", 2, 1));
-        assertThrows(IndexOutOfBoundsException.class, () -> Mailbox.tryParse("a@b", 0, 4));
-        assertThrows(IndexOutOfBoundsException.class, () -> Mailbox.isValid("a@b", -1, 3));
-        assertThrows(NullPointerException.class, () -> Mailbox.parse(null));
-        assertThrows(NullPointerException.class, () -> Mailbox.tryParse(null));
-        assertThrows(NullPointerException.class, () -> Mailbox.isValid(null));
-        assertThrows(NullPointerException.class, () -> Mailbox.isValid(null, 0, 0));
+        assertThrows(IndexOutOfBoundsException.class, () -> SMTP.readMailbox("a@b", 2, 1));
+        assertThrows(IndexOutOfBoundsException.class, () -> SMTP.tryReadMailbox("a@b", 0, 4));
+        assertThrows(IndexOutOfBoundsException.class, () -> SMTP.isValid("a@b", -1, 3));
+        assertThrows(NullPointerException.class, () -> SMTP.readMailbox(null));
+        assertThrows(NullPointerException.class, () -> SMTP.tryReadMailbox(null));
+        assertThrows(NullPointerException.class, () -> SMTP.isValid(null));
+        assertThrows(NullPointerException.class, () -> SMTP.isValid((CharSequence) null, 0, 0));
     }
 
     @Test
     void aRefusalStatesTheReasonAndTheIndex() {
         MailboxSyntaxException thrown = assertThrows(MailboxSyntaxException.class,
-                () -> Mailbox.parse("[a..b@c]", 1, 7));
+                () -> SMTP.readMailbox("[a..b@c]", 1, 7));
         assertEquals("not a mailbox: expected an atom at index 3", thrown.getMessage());
         assertEquals("not a mailbox: expected a local part of at most 64 octets",
-                assertThrows(MailboxSyntaxException.class, () -> Mailbox.parse("a".repeat(65) + "@b")).getMessage());
+                assertThrows(MailboxSyntaxException.class, () -> SMTP.readMailbox("a".repeat(65) + "@b")).getMessage());
     }
 
     /** The README's examples of where a mailbox differs from the standards, under each option. */
@@ -185,19 +187,19 @@ class MailboxTest {
         String longLocal = "a".repeat(65) + "@example.com";
         for (String text : List.of("a@-example.com", "a@example-.com", "a@_dmarc.example.com", "a@ex!ample.com",
                 "a@#.com", "a@192.0.2.1", "a@" + "b".repeat(64) + ".com", "a@" + longDomain, longLocal)) {
-            assertFalse(Mailbox.isValid(text), text);
+            assertFalse(SMTP.isValid(text), text);
             assertTrue(DOT_ATOM.isValid(text), text);
         }
         for (String text : List.of("a@localhost", "a@xn--bcher-kva.example",
                 "a".repeat(64) + "@" + ("b".repeat(63) + ".").repeat(3) + "b".repeat(61))) {
-            assertTrue(Mailbox.isValid(text), text);
+            assertTrue(SMTP.isValid(text), text);
             assertTrue(DOT_ATOM.isValid(text), text);
         }
         assertEquals(256, longDomain.length());
-        assertNotEquals(Mailbox.parse("ada@Example.COM"), Mailbox.parse("ada@example.com"));
+        assertNotEquals(SMTP.readMailbox("ada@Example.COM"), SMTP.readMailbox("ada@example.com"));
         for (String text : List.of("j\u00F6rg@example.com", "\u7528\u6237@example.com", "a@b\u00FCcher.example",
                 "\u7528\u6237@\u4F8B\u3048.\u30C6\u30B9\u30C8")) {
-            assertFalse(Mailbox.isValid(text), text);
+            assertFalse(SMTP.isValid(text), text);
             assertFalse(DOT_ATOM.isValid(text), text);
             assertTrue(INTERNATIONALIZED.isValid(text), text);
             assertTrue(BOTH.isValid(text), text);
@@ -209,8 +211,8 @@ class MailboxTest {
         for (String text : List.of("a@[192.0.2.1]", "a@[IPv6:2001:db8::1]", "\"a b\"@example.com",
                 "\"a\\\"b\"@example.com", "a(note)@example.com", "a@example.com (note)", "a@example.com ",
                 "a. b@example.com", "\"a\".b@example.com", "a@example .com", "a\uD800@example.com")) {
-            for (MailboxParser<Mailbox> parser : List.of(MailboxParser.SMTP, DOT_ATOM, INTERNATIONALIZED, BOTH)) {
-                assertFalse(parser.isValid(text), text);
+            for (MailboxFormat format : List.of(SMTP, DOT_ATOM, INTERNATIONALIZED, BOTH)) {
+                assertFalse(format.isValid(text), text);
             }
         }
     }
@@ -219,7 +221,7 @@ class MailboxTest {
     @Test
     void theLocalPartsBoundCountsTheOctetsOfASurrogatePair() {
         String octets64 = "\uD83D\uDE00".repeat(16);
-        assertEquals(octets64, INTERNATIONALIZED.parse(octets64 + "@example.com").localPart());
+        assertEquals(octets64, INTERNATIONALIZED.readMailbox(octets64 + "@example.com").localPart());
         refuses(INTERNATIONALIZED, octets64 + "a@example.com", Reason.LOCAL_PART_TOO_LONG, -1);
         refuses(INTERNATIONALIZED, "\uD83D\uDE00".repeat(17) + "@example.com", Reason.LOCAL_PART_TOO_LONG, -1);
         refuses(INTERNATIONALIZED, "\u4F8B".repeat(21) + "aa@example.com", Reason.LOCAL_PART_TOO_LONG, -1);
@@ -232,17 +234,16 @@ class MailboxTest {
         refuses(INTERNATIONALIZED, "\uD83D\uDE00..a@b", Reason.EMPTY_ATOM, 3);
         refuses(INTERNATIONALIZED, "\uD83D\uDE00@\uD842\uDFB7.a_b", Reason.DOMAIN, 7);
         byte[] octets = "\uD83D\uDE00@\uD842\uDFB7.a_b".getBytes(StandardCharsets.UTF_8);
-        assertEquals(List.of(Reason.DOMAIN, 11), Mailbox.parser().allowInternationalized(true)
-                .reading((t, from, to, at) -> List.of(), REASON).build().parse(octets, 0, octets.length));
+        assertEquals(List.of(Reason.DOMAIN, 11), refusal(INTERNATIONALIZED, octets, 0, octets.length));
         byte[] admitted = "\uD83D\uDE00@b".getBytes(StandardCharsets.UTF_8);
-        Mailbox mailbox = INTERNATIONALIZED.parse(admitted, 0, admitted.length);
+        Mailbox mailbox = INTERNATIONALIZED.readMailbox(admitted, 0, admitted.length);
         assertEquals(List.of("\uD83D\uDE00", "b"), List.of(mailbox.localPart(), mailbox.domain()));
     }
 
     @Test
     void theOptionsAreAsBuilt() {
-        assertFalse(MailboxParser.SMTP.allowDotAtomDomain());
-        assertFalse(MailboxParser.SMTP.allowInternationalized());
+        assertFalse(SMTP.allowDotAtomDomain());
+        assertFalse(SMTP.allowInternationalized());
         assertTrue(BOTH.allowDotAtomDomain());
         assertTrue(BOTH.allowInternationalized());
     }
@@ -250,18 +251,14 @@ class MailboxTest {
     @Test
     void octetsAreReadAsUtf8AndIndexesCountOctets() {
         byte[] text = "<\u7528\u6237@\u4F8B\u3048.\u30C6\u30B9\u30C8>".getBytes(StandardCharsets.UTF_8);
-        Mailbox mailbox = INTERNATIONALIZED.parse(text, 1, text.length - 1);
+        Mailbox mailbox = INTERNATIONALIZED.readMailbox(text, 1, text.length - 1);
         assertEquals("\u7528\u6237", mailbox.localPart());
         assertEquals("\u4F8B\u3048.\u30C6\u30B9\u30C8", mailbox.domain());
-        assertEquals(7, (int) Mailbox.parser().allowInternationalized(true).reading((t, from, to, at) -> at,
-                SyntaxRefusals.mailbox((t, from, to, reason, index) -> -1)).build().parse(text, 1, text.length - 1));
-        assertEquals(List.of(Reason.CHARACTER, 1), Mailbox.parser().reading((t, from, to, at) -> List.of(), REASON)
-                .build().parse(text, 1, text.length - 1));
+        assertEquals(7, (int) INTERNATIONALIZED.readValue(text, 1, text.length - 1, (t, from, to, at) -> at));
+        assertEquals(List.of(Reason.CHARACTER, 1), refusal(SMTP, text, 1, text.length - 1));
         byte[] illFormed = {'a', (byte) 0xC0, (byte) 0x80, '@', 'b'};
-        assertEquals(List.of(Reason.CHARACTER, 1), Mailbox.parser().allowDotAtomDomain(true)
-                .allowInternationalized(true).reading((t, from, to, at) -> List.of(), REASON).build()
-                .parse(illFormed, 0, illFormed.length));
-        MailboxSyntaxException thrown = assertThrows(MailboxSyntaxException.class, () -> MailboxParser.SMTP.parse(
+        assertEquals(List.of(Reason.CHARACTER, 1), refusal(BOTH, illFormed, 0, illFormed.length));
+        MailboxSyntaxException thrown = assertThrows(MailboxSyntaxException.class, () -> SMTP.readMailbox(
                 text, 1, text.length - 1));
         assertEquals("not a mailbox: expected an atext character, '.' or '@' at index 1", thrown.getMessage());
     }
@@ -275,10 +272,8 @@ class MailboxTest {
 
     @Test
     void theSurfaceIsExactlyTheSettled() {
-        assertEquals(Set.of("static parse(CharSequence)", "static parse(CharSequence,int,int)",
-                "static tryParse(CharSequence)", "static tryParse(CharSequence,int,int)", "static isValid(CharSequence)",
-                "static isValid(CharSequence,int,int)", "static parser()", "static value()", "localPart()", "domain()",
-                "toString()", "equals(Object)", "hashCode()"), publicMethods(Mailbox.class));
+        assertEquals(Set.of("static value()", "localPart()", "domain()", "toString()", "equals(Object)", "hashCode()"),
+                publicMethods(Mailbox.class));
         assertTrue(Modifier.isFinal(Mailbox.class.getModifiers()));
         for (Constructor<?> constructor : Mailbox.class.getDeclaredConstructors()) {
             assertTrue(Modifier.isPrivate(constructor.getModifiers()), constructor::toString);

@@ -13,9 +13,11 @@ import org.junit.jupiter.api.Test;
 /**
  * A mailbox over a {@link CharSequence} that is not a {@code String}, and over a range of a larger buffer: the same
  * outcome as the {@code String}, a refusal's index into the caller's buffer, no read outside the range, no copy by
- * {@code isValid} or by a refusal that builds no exception, and one copy of the range by a parse that succeeds.
+ * {@code isValid} or by a {@code tryRead} that refuses, and one copy of the range by a read that succeeds.
  */
 class MailboxCharSequenceTest {
+
+    private static final MailboxFormat SMTP = MailboxFormat.STANDARD;
 
     private static final List<String> TEXTS = List.of("ada@example.com", "x@y", "a.b@c.d", "", "ada", "@b", "a@",
             "a..b@c", "a@b.", "a@b@c", "a b@c", "j\u00F6rg@example.com", "a@b\n");
@@ -39,9 +41,9 @@ class MailboxCharSequenceTest {
             for (CharSequence sequence : List.of(new StringBuilder(text), CharBuffer.wrap(text),
                     CharBuffer.wrap(text.toCharArray()), new Guarded(text, 0, text.length(), true))) {
                 String label = sequence.getClass().getSimpleName() + " of \"" + text + "\"";
-                assertEquals(outcome(() -> Mailbox.parse(text)), outcome(() -> Mailbox.parse(sequence)), label);
-                assertEquals(Mailbox.tryParse(text), Mailbox.tryParse(sequence), label);
-                assertEquals(Mailbox.isValid(text), Mailbox.isValid(sequence), label);
+                assertEquals(outcome(() -> SMTP.readMailbox(text)), outcome(() -> SMTP.readMailbox(sequence)), label);
+                assertEquals(SMTP.tryReadMailbox(text), SMTP.tryReadMailbox(sequence), label);
+                assertEquals(SMTP.isValid(text), SMTP.isValid(sequence), label);
             }
         }
     }
@@ -49,16 +51,16 @@ class MailboxCharSequenceTest {
     @Test
     void aRangeIsReadAsTheTextItHoldsAndARefusalIndexesTheBuffer() {
         for (String text : TEXTS) {
-            Outcome whole = outcome(() -> Mailbox.parse(text));
+            Outcome whole = outcome(() -> SMTP.readMailbox(text));
             for (String[] pad : PADDING) {
                 String buffer = pad[0] + text + pad[1];
                 int from = pad[0].length();
                 int to = from + text.length();
                 String label = "\"" + text + "\" in \"" + buffer + "\"";
                 Guarded guarded = new Guarded(buffer, from, to, true);
-                assertEquals(whole.shifted(from), outcome(() -> Mailbox.parse(guarded, from, to)), label);
-                assertEquals(Mailbox.tryParse(text), Mailbox.tryParse(guarded, from, to), label);
-                assertEquals(Mailbox.isValid(text), Mailbox.isValid(guarded, from, to), label);
+                assertEquals(whole.shifted(from), outcome(() -> SMTP.readMailbox(guarded, from, to)), label);
+                assertEquals(SMTP.tryReadMailbox(text), SMTP.tryReadMailbox(guarded, from, to), label);
+                assertEquals(SMTP.isValid(text), SMTP.isValid(guarded, from, to), label);
             }
         }
     }
@@ -72,15 +74,15 @@ class MailboxCharSequenceTest {
                 int to = from + text.length();
                 Guarded guarded = new Guarded(buffer, from, to, false);
                 String label = "\"" + text + "\" in \"" + buffer + "\"";
-                assertEquals(Mailbox.isValid(text), Mailbox.isValid(guarded, from, to), label);
-                if (!Mailbox.isValid(text)) {
-                    assertEquals(Optional.empty(), Mailbox.tryParse(guarded, from, to), label);
+                assertEquals(SMTP.isValid(text), SMTP.isValid(guarded, from, to), label);
+                if (!SMTP.isValid(text)) {
+                    assertEquals(Optional.empty(), SMTP.tryReadMailbox(guarded, from, to), label);
                 }
             }
-            if (!Mailbox.isValid(text)) {
-                assertEquals(Optional.empty(), Mailbox.tryParse(new Guarded(text, 0, text.length(), false)), text);
+            if (!SMTP.isValid(text)) {
+                assertEquals(Optional.empty(), SMTP.tryReadMailbox(new Guarded(text, 0, text.length(), false)), text);
             }
-            assertEquals(Mailbox.isValid(text), Mailbox.isValid(new Guarded(text, 0, text.length(), false)), text);
+            assertEquals(SMTP.isValid(text), SMTP.isValid(new Guarded(text, 0, text.length(), false)), text);
         }
     }
 
@@ -88,7 +90,7 @@ class MailboxCharSequenceTest {
     void anEmptyRangeIsRefusedAsTheEmptyText() {
         for (int from = 0; from <= 3; from++) {
             int at = from;
-            assertEquals(outcome(() -> Mailbox.parse("")).shifted(at), outcome(() -> Mailbox.parse("a@b", at, at)),
+            assertEquals(outcome(() -> SMTP.readMailbox("")).shifted(at), outcome(() -> SMTP.readMailbox("a@b", at, at)),
                     "at " + at);
         }
     }
@@ -96,27 +98,25 @@ class MailboxCharSequenceTest {
     @Test
     void aRangeOutsideTheTextIsRefusedBeforeItIsRead() {
         Guarded guarded = new Guarded("a@b", 3, 3, false);
-        assertThrows(IndexOutOfBoundsException.class, () -> Mailbox.isValid(guarded, 0, 4));
-        assertThrows(IndexOutOfBoundsException.class, () -> Mailbox.parse(guarded, 2, 1));
+        assertThrows(IndexOutOfBoundsException.class, () -> SMTP.isValid(guarded, 0, 4));
+        assertThrows(IndexOutOfBoundsException.class, () -> SMTP.readMailbox(guarded, 2, 1));
     }
 
     /** An equal function in the library's place is handed a range it cannot trust, and judges it again. */
     @Test
-    void aParseJudgesTheMailboxOnce() {
+    void aReadJudgesTheMailboxOnce() {
         int[] reads = new int[1];
         CharSequence counted = new Counted("ada@example.com", reads);
-        assertTrue(Mailbox.isValid(counted));
+        assertTrue(SMTP.isValid(counted));
         int once = reads[0];
         reads[0] = 0;
-        Mailbox mailbox = Mailbox.parse(counted);
+        Mailbox mailbox = SMTP.readMailbox(counted);
         assertEquals(once, reads[0]);
         reads[0] = 0;
-        assertEquals(mailbox, Mailbox.parser().reading(Mailbox.value(), MailboxRefusal.throwing()).build()
-                .parse(counted));
+        assertEquals(mailbox, SMTP.readValue(counted, Mailbox.value()));
         assertEquals(once, reads[0]);
         reads[0] = 0;
-        assertEquals(mailbox, Mailbox.parser().reading(Mailbox.value()::of, MailboxRefusal.throwing()).build()
-                .parse(counted));
+        assertEquals(mailbox, SMTP.readValue(counted, Mailbox.value()::of));
         assertTrue(reads[0] > once);
     }
 

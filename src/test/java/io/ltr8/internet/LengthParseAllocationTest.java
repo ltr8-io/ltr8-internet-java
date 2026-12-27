@@ -19,46 +19,50 @@ class LengthParseAllocationTest {
     private static final StringBuilder BUILDER = new StringBuilder(LONG);
     private static final String LONG_LABEL = "www." + "a".repeat(64) + ".example";
 
-    private static final MailboxParser<Mailbox> DOT_ATOM = Mailbox.parser().allowDotAtomDomain(true).build();
-    private static final IriReferenceParser<Object> REFERENCE = Iri.iriParser().<Object>reading(
+    /** A refusal that throws what it holds, made once, so that a refused read allocates nothing for it. */
+    private static final RuntimeException HELD = new RuntimeException(null, null, false, false) {
+    };
+
+    private static final IriFormat URI = IriFormat.builder().grammar(Iri.Grammar.URI).build();
+    private static final IriValue<Object> REFERENCE_NOTHING =
             (text, from, to, schemeEnd, userinfoEnd, hostFrom, hostTo, kind, portAt, pathFrom, queryAt, fragmentAt)
-                    -> Boolean.TRUE, new IriRefusal<>() {
+                    -> Boolean.TRUE;
+    private static final IriFormat REFERENCE_HELD = IriFormat.builder().readRefusal(new IriFormat.ReadRefusal() {
+        @Override
+        public RuntimeException syntax(CharSequence text, int from, int to, IriFormat format,
+                IriSyntaxException.Reason reason, int index) {
+            return HELD;
+        }
+
+        @Override
+        public RuntimeException length(CharSequence text, int from, int to, IriFormat format,
+                IriConstraintException.Constraint constraint, long count, long bound) {
+            return HELD;
+        }
+
+        @Override
+        public RuntimeException constraint(CharSequence text, int from, int to, IriFormat format,
+                IriConstraintException.Constraint constraint, int schemeEnd) {
+            return HELD;
+        }
+    }).build();
+    private static final MailboxFormat DOT_ATOM = MailboxFormat.builder().allowDotAtomDomain(true).build();
+    private static final MailboxValue<Object> MAILBOX_NOTHING = (text, from, to, at) -> Boolean.TRUE;
+    private static final MailboxFormat MAILBOX_HELD = MailboxFormat.builder().allowDotAtomDomain(true)
+            .readRefusal(new MailboxFormat.ReadRefusal() {
                 @Override
-                public Object syntax(CharSequence text, int from, int to, IriSyntaxException.Reason reason, int index) {
-                    return Boolean.FALSE;
+                public RuntimeException syntax(CharSequence text, int from, int to, MailboxFormat format,
+                        MailboxSyntaxException.Reason reason, int index) {
+                    return HELD;
                 }
 
                 @Override
-                public Object length(CharSequence text, int from, int to,
-                        IriConstraintException.Constraint constraint, int bound) {
-                    return Boolean.FALSE;
-                }
-
-                @Override
-                public Object constraint(CharSequence text, int from, int to,
-                        IriConstraintException.Constraint constraint, int schemeEnd) {
-                    return Boolean.FALSE;
+                public RuntimeException length(CharSequence text, int from, int to, MailboxFormat format,
+                        MailboxConstraintException.Constraint constraint, long count, long bound) {
+                    return HELD;
                 }
             }).build();
-    private static final MailboxParser<Object> MAILBOX = Mailbox.parser().allowDotAtomDomain(true).<Object>reading(
-            (text, from, to, at) -> Boolean.TRUE, new MailboxRefusal<>() {
-                @Override
-                public Object syntax(CharSequence text, int from, int to, MailboxSyntaxException.Reason reason,
-                        int index) {
-                    return Boolean.FALSE;
-                }
-
-                @Override
-                public Object length(CharSequence text, int from, int to,
-                        MailboxConstraintException.Constraint constraint, int bound) {
-                    return Boolean.FALSE;
-                }
-            }).build();
-    private static final UriTemplateParser<Boolean> TEMPLATE = UriTemplate.parser().reading(
-            (text, from, to, level) -> Boolean.TRUE, UriTemplateRefusal.of(
-                    (text, from, to, reason, index) -> AllocationProbe.refused(reason, index),
-                    (text, from, to, constraint, bound) -> AllocationProbe.refused(constraint, bound),
-                    (text, from, to, constraint, level) -> AllocationProbe.refused(constraint, level))).build();
+    private static final UriTemplateValue<Boolean> TEMPLATE_NOTHING = (text, from, to, level) -> Boolean.TRUE;
 
     @BeforeAll
     static void measurable() {
@@ -68,32 +72,37 @@ class LengthParseAllocationTest {
     @Test
     void aTextTooLong() {
         AllocationProbe.Ledger ledger = new AllocationProbe.Ledger("A text too long");
-        ledger.none("Iri.isValid", () -> sink = Iri.isValid(LONG, Iri.Grammar.URI));
-        ledger.none("Iri.isValid StringBuilder", () -> sink = Iri.isValid(BUILDER, Iri.Grammar.IRI));
-        ledger.none("Iri.tryParse", () -> sink = Iri.tryParse(LONG, Iri.Grammar.URI));
-        ledger.none("a reference parser read with functions that build nothing, .parse",
-                () -> sink = REFERENCE.parse(LONG));
-        ledger.atMost("the same, of octets", () -> sink = REFERENCE.parse(OCTETS, 0, OCTETS.length), 16);
-        ledger.throwsAtMost("Iri.parse", IriConstraintException.class, () -> sink = Iri.parse(LONG, Iri.Grammar.URI),
+        ledger.none("IriFormat of URI, isValid", () -> sink = URI.isValid(LONG));
+        ledger.none("IriFormat.STANDARD.isValid StringBuilder", () -> sink = IriFormat.STANDARD.isValid(BUILDER));
+        ledger.none("IriFormat of URI, tryReadIri", () -> sink = URI.tryReadIri(LONG));
+        ledger.none("IriFormat.STANDARD.tryReadValue, a value function that builds nothing",
+                () -> sink = IriFormat.STANDARD.tryReadValue(LONG, REFERENCE_NOTHING));
+        ledger.throwsAtMost("the same, readValue of octets, a held refusal", RuntimeException.class,
+                () -> sink = REFERENCE_HELD.readValue(OCTETS, 0, OCTETS.length, REFERENCE_NOTHING), 16);
+        ledger.throwsAtMost("IriFormat of URI, readIri", IriConstraintException.class, () -> sink = URI.readIri(LONG),
                 2896);
-        ledger.none("UriTemplate.isValid", () -> sink = UriTemplate.isValid(LONG));
-        ledger.none("UriTemplate.tryParse", () -> sink = UriTemplate.tryParse(BUILDER));
-        ledger.throwsAtMost("UriTemplate.parse", UriTemplateConstraintException.class,
-                () -> sink = UriTemplate.parse(LONG), 2896);
-        ledger.none("a validating Boolean template parser, .parse", () -> sink = TEMPLATE.parse(LONG));
-        ledger.none("allowDotAtomDomain parser .isValid", () -> sink = DOT_ATOM.isValid(LONG_MAILBOX));
-        ledger.none("allowDotAtomDomain parser .tryParse", () -> sink = DOT_ATOM.tryParse(LONG_MAILBOX));
-        ledger.none("a mailbox parser read with functions that build nothing, .parse",
-                () -> sink = MAILBOX.parse(LONG_MAILBOX));
-        ledger.atMost("the same, of octets", () -> sink = MAILBOX.parse(OCTETS, 0, OCTETS.length), 16);
-        ledger.throwsAtMost("allowDotAtomDomain parser .parse", MailboxConstraintException.class,
-                () -> sink = DOT_ATOM.parse(LONG_MAILBOX), 2896);
+        ledger.none("UriTemplateFormat.STANDARD.isValid", () -> sink = UriTemplateFormat.STANDARD.isValid(LONG));
+        ledger.none("UriTemplateFormat.STANDARD.tryReadUriTemplate StringBuilder",
+                () -> sink = UriTemplateFormat.STANDARD.tryReadUriTemplate(BUILDER));
+        ledger.throwsAtMost("UriTemplateFormat.STANDARD.readUriTemplate", UriTemplateConstraintException.class,
+                () -> sink = UriTemplateFormat.STANDARD.readUriTemplate(LONG), 2896);
+        ledger.none("UriTemplateFormat.STANDARD.tryReadValue, a value that builds nothing",
+                () -> sink = UriTemplateFormat.STANDARD.tryReadValue(LONG, TEMPLATE_NOTHING));
+        ledger.none("allowDotAtomDomain format .isValid", () -> sink = DOT_ATOM.isValid(LONG_MAILBOX));
+        ledger.none("allowDotAtomDomain format .tryReadMailbox", () -> sink = DOT_ATOM.tryReadMailbox(LONG_MAILBOX));
+        ledger.none("allowDotAtomDomain format .tryReadValue, a value that builds nothing",
+                () -> sink = DOT_ATOM.tryReadValue(LONG_MAILBOX, MAILBOX_NOTHING));
+        ledger.throwsAtMost("the same, readValue of octets, a held refusal", RuntimeException.class,
+                () -> sink = MAILBOX_HELD.readValue(OCTETS, 0, OCTETS.length, MAILBOX_NOTHING), 16);
+        ledger.throwsAtMost("allowDotAtomDomain format .readMailbox", MailboxConstraintException.class,
+                () -> sink = DOT_ATOM.readMailbox(LONG_MAILBOX), 2896);
     }
 
     @Test
     void aLabelTooLong() {
         AllocationProbe.Ledger ledger = new AllocationProbe.Ledger("A label too long");
-        ledger.none("HostName.isValid", () -> sink = HostName.isValid(LONG_LABEL));
-        ledger.none("HostName.tryParse", () -> sink = HostName.tryParse(LONG_LABEL));
+        ledger.none("HostNameFormat.STANDARD.isValid", () -> sink = HostNameFormat.STANDARD.isValid(LONG_LABEL));
+        ledger.none("HostNameFormat.STANDARD.tryReadHostName",
+                () -> sink = HostNameFormat.STANDARD.tryReadHostName(LONG_LABEL));
     }
 }

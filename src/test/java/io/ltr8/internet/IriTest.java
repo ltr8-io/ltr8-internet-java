@@ -2,6 +2,7 @@ package io.ltr8.internet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -16,12 +17,14 @@ import org.junit.jupiter.api.Test;
 
 class IriTest {
 
+    private static final IriFormat URI_FORMAT = IriFormat.builder().grammar(Grammar.URI).build();
+
     private static Iri uri(String text) {
-        return Iri.parse(text, Grammar.URI);
+        return URI_FORMAT.readIri(text);
     }
 
     private static Iri iri(String text) {
-        return Iri.parse(text, Grammar.IRI);
+        return IriFormat.STANDARD.readIri(text);
     }
 
     /** RFC 3986 §1.1.2's examples, each split as the RFC's own §3 diagram splits {@code foo://…}. */
@@ -164,16 +167,43 @@ class IriTest {
         int[][] iprivate = {{0xE000, 0xF8FF}, {0xF0000, 0xFFFFD}, {0x100000, 0x10FFFD}};
         IriValue<Object> read = (text, from, to, schemeEnd, userinfoEnd, hostFrom, hostTo, kind, portAt, pathFrom,
                 queryAt, fragmentAt) -> "read";
-        IriRefusal<Object> refusal = SyntaxRefusals.iri((text, from, to, reason, index) -> List.of(reason, index));
-        IriReferenceParser<Object> parser = Iri.iriParser().reading(read, refusal).build();
+        Object[] refusal = new Object[1];
+        RuntimeException answered = new RuntimeException("refused");
+        IriFormat format = IriFormat.builder().readRefusal(new IriFormat.ReadRefusal() {
+            @Override
+            public RuntimeException syntax(CharSequence text, int from, int to, IriFormat format,
+                    IriSyntaxException.Reason reason, int index) {
+                refusal[0] = List.of(reason, index);
+                return answered;
+            }
+
+            @Override
+            public RuntimeException length(CharSequence text, int from, int to, IriFormat format,
+                    IriConstraintException.Constraint c, long count, long bound) {
+                throw new AssertionError("refused for " + c);
+            }
+
+            @Override
+            public RuntimeException constraint(CharSequence text, int from, int to, IriFormat format,
+                    IriConstraintException.Constraint c, int schemeEnd) {
+                throw new AssertionError("refused for " + c);
+            }
+        }).build();
         for (int c = 0x80; c <= Character.MAX_CODE_POINT; c++) {
             String path = "a" + Character.toString(c);
             boolean admitted = in(ucschar, c);
             boolean queryAlone = in(iprivate, c);
             Object refused = List.of(queryAlone ? IriSyntaxException.Reason.PRIVATE_USE
                     : IriSyntaxException.Reason.NOT_UCSCHAR, 1);
-            if (!(admitted ? "read" : refused).equals(parser.parse(path))
-                    || Iri.isValid("?" + path, Grammar.IRI) != (admitted || queryAlone)) {
+            Object answer;
+            try {
+                answer = format.readValue(path, read);
+            } catch (RuntimeException e) {
+                assertSame(answered, e);
+                answer = refusal[0];
+            }
+            if (!(admitted ? "read" : refused).equals(answer)
+                    || IriFormat.STANDARD.isValid("?" + path) != (admitted || queryAlone)) {
                 fail("U+%04X".formatted(c));
             }
         }
@@ -188,7 +218,7 @@ class IriTest {
         return false;
     }
 
-    /** One grammar per form: an IP literal and an IPv4 host are exactly {@link InternetAddress}'s texts. */
+    /** One grammar per form: an IP literal and an IPv4 host are exactly the address formats' texts. */
     @Test
     void anIpHostIsExactlyWhatInternetAddressReads() {
         List<String> texts = new ArrayList<>(List.of("", ":", "::", ":::", "1::2::3", "::1.2.3.4", "::01.2.3.4",
@@ -207,10 +237,10 @@ class IriTest {
         }
         int[] read = new int[2];
         for (String text : texts) {
-            boolean v6 = InternetAddress.isIpv6(text);
-            assertEquals(v6, Iri.isValid("//[" + text + "]", Grammar.URI), text);
+            boolean v6 = Inet6AddressFormat.STANDARD.isValid(text);
+            assertEquals(v6, URI_FORMAT.isValid("//[" + text + "]"), text);
             if (text.indexOf(':') < 0 && text.indexOf('/') < 0) {
-                boolean v4 = InternetAddress.isIpv4(text);
+                boolean v4 = Inet4AddressFormat.STANDARD.isValid(text);
                 assertEquals(v4 ? Kind.IPV4 : Kind.REG_NAME, uri("//" + text).authority().orElseThrow().host().kind(),
                         text);
                 read[0] += v4 ? 1 : 0;

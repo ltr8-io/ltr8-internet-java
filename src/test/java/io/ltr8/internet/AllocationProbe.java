@@ -119,6 +119,14 @@ final class AllocationProbe {
             assertEquals(0, total, entry + " allocated " + total + " bytes");
         }
 
+        /** A call that allocates at most {@code beyond} bytes more than {@code other} does, each measured and printed. */
+        void noMoreThanBeyond(String entry, Runnable call, String otherEntry, Runnable other, long beyond) {
+            long than = total(otherEntry, other);
+            long measured = total(entry, call);
+            assertTrue(measured <= than + beyond, entry + " allocated " + measured + " bytes, more than " + beyond
+                    + " past the " + than + " of " + otherEntry);
+        }
+
         /** A call that returns no value, or refuses without throwing, and allocates at most {@code ceiling} bytes. */
         void atMost(String entry, Runnable call, long ceiling) {
             assertAtMost(ceiling, total(entry, call), entry + ": bytes");

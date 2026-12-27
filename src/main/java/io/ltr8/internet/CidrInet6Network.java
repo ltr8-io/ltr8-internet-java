@@ -12,9 +12,10 @@ import java.util.Optional;
  * <p>See {@link CidrNetwork} for why the two families are separate types and for the value semantics both
  * share; the arithmetic itself is {@code CidrBits}, which this delegates to over its own octets.
  *
- * <p>Text is any {@link CharSequence}, read in place as {@link InternetAddress} reads it: copied only to build a
- * refusal, and taken whole or as a range {@code [from, to)}. It must not change during a call, and nothing retains
- * it after the call returns.
+ * <p>{@link #parse} reads a network and leaves its host bits to {@link #hostBitsAreZero};
+ * {@link CidrInet6NetworkFormat} reads one with its host bits judged and its options, and writes it. Text is any
+ * {@link CharSequence}, read in place: copied only to build a refusal, and taken whole or as a range
+ * {@code [from, to)}. It must not change during a call, and nothing retains it after the call returns.
  */
 public record CidrInet6Network(byte[] prefix, int prefixLength) implements CidrNetwork {
 
@@ -112,11 +113,8 @@ public record CidrInet6Network(byte[] prefix, int prefixLength) implements CidrN
         }
     }
 
-    /**
-     * A builder of a parser of IPv6 networks, which judges host bits and the options it is given: a parser built from
-     * it makes a {@code CidrInet6Network} and throws a refusal, until {@code reading} is given other functions.
-     */
-    public static CidrNetworkParser.Builder<CidrInet6Network, CidrInet6Network> parser() {
+    /** A builder of a parser of IPv6 networks, which judges host bits and makes a {@code CidrInet6Network}. */
+    static CidrNetworkParser.Builder<CidrInet6Network, CidrInet6Network> parser() {
         return new CidrNetworkParser.Builder<>(AddressFamily.IPV6, CidrNetworkParser.NEW_CIDR6,
                 CidrInet6NetworkRefusal.throwing());
     }

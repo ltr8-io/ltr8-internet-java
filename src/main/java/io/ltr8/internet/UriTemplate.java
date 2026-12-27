@@ -7,7 +7,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.SequencedMap;
 import java.util.Set;
 import java.util.function.Function;
@@ -15,24 +14,24 @@ import java.util.function.Function;
 /**
  * A URI Template, RFC 6570: text with expressions in braces, {@code https://example.com/users{/id}{?fields*}}, which
  * expansion replaces with the values of their variables. Every level is read, by §2's Level 4 grammar; {@link #level()}
- * is the lowest of §1.2's levels that holds the template, and a {@link UriTemplateParser} may refuse one above a
+ * is the lowest of §1.2's levels that holds the template, and a {@link UriTemplateFormat} may refuse one above a
  * level. Matching a URI against a template, expansion's reverse, is not offered: §1.4 leaves it to regular
  * expressions.
  *
- * <p><b>A template is parsed once and expanded many times.</b> A parse judges the text and keeps its literal runs
+ * <p><b>A template is read once and expanded many times.</b> A read judges the text and keeps its literal runs
  * already encoded (§3.1) and its expressions read, so that expansion only looks up and encodes values. Two templates
  * are equal when their texts are.
  *
  * <p><b>Expansion</b> (§3) takes the variables as a function from a name to a {@link Value} -- a string, a list or an
  * associative array, or null where the variable is undefined -- or as a map. Its result is US-ASCII, every other
  * character percent-encoded as its UTF-8 octets, and it is not judged: RFC 6570 does not promise a URI reference
- * (§1.4), and an expansion is one only as its template and values make it. {@link #expand(Function, IriReferenceParser)}
- * reads it under the caller's parser. A refusal is whole: §3's partial result is never returned, and a builder handed
+ * (§1.4), and an expansion is one only as its template and values make it. {@link #expand(Function, IriFormat)} reads
+ * it under the caller's format. A refusal is whole: §3's partial result is never returned, and a builder handed
  * to {@link #expand(Function, StringBuilder)} is left as it was. Values are expanded as given, never normalised (§1.6).
  *
- * <p>Text is any {@link CharSequence}, taken whole or as a range {@code [from, to)}, read by {@code charAt} within the
- * range and copied once, into the value. It must not change during a call, and nothing retains it after the call
- * returns.
+ * <p>{@link UriTemplateFormat} reads a template and writes it. Text is any {@link CharSequence}, taken whole or as a
+ * range {@code [from, to)}, read by {@code charAt} within the range and copied once, into the value. It must not change
+ * during a call, and nothing retains it after the call returns.
  */
 public final class UriTemplate {
 
@@ -62,7 +61,7 @@ public final class UriTemplate {
         this.variables = List.copyOf(names);
     }
 
-    /** The value function of {@link UriTemplateParser#parse(CharSequence)}: it trusts the parse that calls it. */
+    /** The value function of {@link UriTemplateFormat#readUriTemplate(CharSequence)}: it trusts the read. */
     static final UriTemplateValue<UriTemplate> NEW = (text, from, to, level) -> of(Octets.string(text, from, to),
             level);
 
@@ -71,51 +70,9 @@ public final class UriTemplate {
         return new UriTemplate(text, level);
     }
 
-    /**
-     * The template {@code text} holds, as {@link UriTemplateParser#ANY} reads it.
-     *
-     * @throws UriTemplateSyntaxException if it is not a URI Template
-     * @throws NullPointerException if {@code text} is null
-     */
-    public static UriTemplate parse(CharSequence text) {
-        return UriTemplateParser.ANY.parse(text);
-    }
-
-    /**
-     * The template {@code text} holds over {@code [from, to)}, as {@link UriTemplateParser#ANY} reads it.
-     *
-     * @throws UriTemplateSyntaxException if it is not a URI Template
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if {@code text} is null
-     */
-    public static UriTemplate parse(CharSequence text, int from, int to) {
-        return UriTemplateParser.ANY.parse(text, from, to);
-    }
-
-    public static Optional<UriTemplate> tryParse(CharSequence text) {
-        return UriTemplateParser.ANY.tryParse(text);
-    }
-
-    public static Optional<UriTemplate> tryParse(CharSequence text, int from, int to) {
-        return UriTemplateParser.ANY.tryParse(text, from, to);
-    }
-
-    /** Whether {@code text} is a URI Template; allocates nothing. */
-    public static boolean isValid(CharSequence text) {
-        return UriTemplateParser.ANY.isValid(text);
-    }
-
-    public static boolean isValid(CharSequence text, int from, int to) {
-        return UriTemplateParser.ANY.isValid(text, from, to);
-    }
-
-    /**
-     * A builder of a parser that may refuse a template above a level: a parser built from it makes a
-     * {@code UriTemplate} and throws a refusal, until {@link UriTemplateParser.Builder#reading} is given other
-     * functions.
-     */
-    public static UriTemplateParser.Builder<UriTemplate> parser() {
-        return new UriTemplateParser.Builder<>(NEW, UriTemplateRefusal.throwing());
+    /** A builder of the options of a template's read. */
+    static UriTemplateParser.Builder parser() {
+        return new UriTemplateParser.Builder();
     }
 
     /** The template as written. */
@@ -183,31 +140,29 @@ public final class UriTemplate {
     }
 
     /**
-     * {@link #expand(Function)} read as a reference by {@code parser}, which judges it as it judges any text and
-     * answers with its own value function and refusal.
+     * {@link #expand(Function)} read as a reference by {@code format}, which judges it as it judges any text. A caller
+     * that would make a value of its own reads the expansion with {@link IriFormat#readValue(CharSequence, IriValue)}.
      *
      * @throws UriTemplateExpansionException if a value cannot be expanded where the template uses it
-     * @throws IriSyntaxException with the parser's default refusal, if the expansion is not a reference under its
-     *         grammar
-     * @throws IriConstraintException with the parser's default refusal, if it is one and the options refuse it
+     * @throws RuntimeException what the format's read refusal answers, by default an {@link IriSyntaxException} or an
+     *         {@link IriConstraintException}, if the expansion is not a reference the format admits
      * @throws NullPointerException if an argument is null
      */
-    public <T> T expand(Function<String, Value> variables, IriReferenceParser<T> parser) {
-        Objects.requireNonNull(parser, "parser");
-        return parser.parse(expand(variables));
+    public Iri expand(Function<String, Value> variables, IriFormat format) {
+        Objects.requireNonNull(format, "format");
+        return format.readIri(expand(variables));
     }
 
     /**
-     * {@link #expand(Map)} read as a reference by {@code parser}, as {@link #expand(Function, IriReferenceParser)}.
+     * {@link #expand(Map)} read as a reference by {@code format}, as {@link #expand(Function, IriFormat)}.
      *
      * @throws UriTemplateExpansionException if a value cannot be expanded where the template uses it
-     * @throws IriSyntaxException with the parser's default refusal, if the expansion is not a reference under its
-     *         grammar
-     * @throws IriConstraintException with the parser's default refusal, if it is one and the options refuse it
+     * @throws RuntimeException what the format's read refusal answers, if the expansion is not a reference the format
+     *         admits
      * @throws NullPointerException if an argument is null
      */
-    public <T> T expand(Map<String, Value> variables, IriReferenceParser<T> parser) {
-        return expand(lookup(variables), parser);
+    public Iri expand(Map<String, Value> variables, IriFormat format) {
+        return expand(lookup(variables), format);
     }
 
     private static Function<String, Value> lookup(Map<String, Value> variables) {

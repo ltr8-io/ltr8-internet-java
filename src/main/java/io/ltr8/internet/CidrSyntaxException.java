@@ -73,7 +73,7 @@ public final class CidrSyntaxException extends CidrNetworkParserException {
     /**
      * The index, from 0, the {@link Reason} names. It counts UTF-16 units: the address is judged after the prefix
      * length, so a character before a prefix length's index may be outside ASCII. The text is the range read, and the
-     * index counts from the start of the sequence given, so a ranged parse's index is into the caller's own buffer
+     * index counts from the start of the sequence given, so a ranged read's index is into the caller's own buffer
      * and the text's end is the range's.
      */
     public int index() {
