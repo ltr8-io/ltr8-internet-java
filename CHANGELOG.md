@@ -17,16 +17,42 @@ is this port's own.
   refusal interfaces, and the statics that read, wrote or built a parser (`HostName.parse`, `InternetAddress.parseIpv4`,
   `MacAddress.writeEui48`, `Iri.uriParser()` and the rest) are gone; each has its equal on a format. The README's
   "What the formats replace" lists each with its replacement.
-- **A write's refusal is handed what the write was asked to write**: the value, its parts or the text, a number of
-  the parts an `int`'s widened to `long`, nothing boxed. A mailbox, a reference and a template hand the text they
-  hold. The library's own refusal holds nothing of it.
+- **A refusal is handed text, not a value.** A read's refusal is handed the very sequence the read was given, the
+  same reference, with the range; a read of octets hands a `CharSequence` view of them. A write of a `String` hands
+  the caller's own `String`, and a write of a value or of its parts hands the text the write would have appended, the
+  format's own spelling, which it spells only once the write is refused. No refusal method takes a value or its parts:
+  each `WriteRefusal` method of a value (`constraint(Inet4Address, ...)`, `constraint(long, ...)`,
+  `constraint(HostName, ...)`, `constraint(HostPort, ...)`, `constraint(CidrInet4Network, ...)` and the rest) is
+  removed, and a read's `constraint` of an address or a network is handed no address. The library's own refusal holds
+  nothing of what it is handed.
+- **A bound broken is refused at `bound`, with the figure and the bound.** A network's `MIN_PREFIX` and `MAX_PREFIX`
+  are handed the prefix length and the bound, a host and port's `MIN_PORT` and `MAX_PORT` the port and the bound, and
+  a template's `MAX_LEVEL` the level and the bound, on read and on write. A template's refusals have no `constraint`.
+- **A length refused is handed its count.** A `length` refusal of a reference, a mailbox and a template is handed the
+  text's length in code points and the bound, counted only once the text is refused. A write's `length` is handed no
+  text: `length(format, constraint, count, bound)`.
+- **A value with no text is refused at `unwritable`, not with an `IllegalArgumentException`.** An IPv6 address with
+  a scope, written by `Inet6AddressFormat`, `HostFormat` or `HostPortFormat`, a prefix length outside 0 to the width,
+  a port outside -1 to 65535, and an EUI of another width are refused through the `WriteRefusal`'s new
+  `unwritable(format, reason)`, handed the format and a reason of the format's syntax exception and nothing of the
+  value. The library's own exception is that syntax exception, with the index -1. `isWritable` answers false for each.
+  `MacAddressFormat.WriteRefusal` and `HostFormat.WriteRefusal` are no longer functional interfaces.
+- **`isWritable(CharSequence)` on every format** answers whether `write` of the text as a `String` would succeed.
+- **`HostFormat` writes a `Host.Address`**: `write(StringBuilder, Host.Address)` and `isWritable(Host.Address)`.
+- **`Iri.fromJavaUri` and `Iri.tryFromJavaUri` take an `IriFormat`**, in place of an `Iri.Grammar`, and read the
+  `URI`'s text through it, its options, its bound and its refusal with it. `IriConversionException` is removed: the
+  format's refusal, by default an `IriSyntaxException`, is thrown in its place.
+- **An empty `excluding` list is unset.** `excluding()` answers an empty `Optional` where an empty list was given, on
+  every format that has it.
+- **`MailboxFormat.maxLength()` is held in every mode.** Without `allowDotAtomDomain` it answers 1,024 as before, and
+  the sides' bounds keep every mailbox the format admits within 318 code points, so no longer text is admitted.
 - **Every refusal is handed the format that refused**, typed as that format, after what was read or written and
   before the reason, constraint or limit, so that a caller's refusal reads the options back from it. Each method of
   every `ReadRefusal` and `WriteRefusal` takes it. `MacAddressFormat`'s refusals no longer take the width in bits,
   which is the format's `width()`. `IriFormat`'s and `UriTemplateFormat`'s `throwing()` take no grammar or level,
   and word their exceptions from the format they are handed.
-- **Figures and length options are `long`.** A `length` refusal is handed its bound as a `long`, and a template's
-  `constraint` its level. `minLength` and `maxLength` of the mailbox, reference and template formats, and `minPrefix`
+- **Figures and length options are `long`.** A `length` refusal is handed its count and its bound as `long`s, and a
+  template's `bound` its level. `minLength` and `maxLength` of the mailbox, reference and template formats, and `minPrefix`
   and `maxPrefix` of the network formats, take a `long`. Ports and `maxLevel` stay `int`.
 - **`isWritable` replaces `violation`.** Each format's `isWritable(value)`, and `isWritable(parts...)` where it
   writes parts, answers whether that write would succeed; it never throws, answers false for null and calls no

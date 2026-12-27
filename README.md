@@ -118,9 +118,9 @@ try {
 }
 ```
 
-An EUI is refused by its syntax alone, a `MacAddressSyntaxException` with no base. What is no read's refusal
-stands outside every base: `UriTemplateExpansionException`, `IriConversionException` and
-`JavaUriConversionException`. Refusals are not meant to be serialized; no serialized form is kept between versions.
+An EUI is refused by its syntax alone, a `MacAddressSyntaxException` with no base. What is no read's refusal stands
+outside every base: `UriTemplateExpansionException` and `JavaUriConversionException`. Refusals are not meant to be
+serialized; no serialized form is kept between versions.
 
 A minor version may add a reason or a constraint; a caller that matches every reason, or every
 constraint, keeps a default arm. A new kind of refusal, a new subtype a base permits, is a change a caller sees: it
@@ -298,12 +298,15 @@ MailboxFormat any = MailboxFormat.builder().allowDotAtomDomain(true).maxLength(4
 A format's `maxLength()` answers the bound in force, the default until one is set, and its `minLength()` the least in
 force, 0 until one is set. The builders take each as a `long`. Lengths no text could meet, or past the greatest, are
 refused by `build()` with an `IllegalArgumentException`; so is either length given to a mailbox format without
-`allowDotAtomDomain`, whose two sides have bounds of their own. There is no way to say no bound: a longer text takes a
-reader of the caller's own.
+`allowDotAtomDomain`, whose two sides have bounds of their own. Such a format's `maxLength()` still answers 1,024: the
+sides' bounds, 64 octets and a host name's 253, keep every mailbox it admits within 318 code points, so a longer text
+is refused for the side too long, as syntax, and never for its length. There is no way to say no bound: a longer text
+takes a reader of the caller's own.
 
-**What is made and not read is not bounded**: an expansion, a value built from its parts, and `Iri.fromJavaUri`, whose
-`URI` is a value already. `expand` into an `Iri` reads the expansion by the format it is given, and holds it to that
-format's bound. A write of a value, and `isWritable` of one, judge its length by the format's bound, as a read does.
+**What is made and not read is not bounded**: an expansion and a value built from its parts. `expand` into an `Iri`
+reads the expansion by the format it is given, and holds it to that format's bound, and `Iri.fromJavaUri` reads the
+`URI`'s text by the format it is given, and holds it to that bound too. A write of a value, and `isWritable` of one,
+judge its length by the format's bound, as a read does.
 
 ## Formats
 
@@ -322,7 +325,7 @@ the port bounds. A length or a prefix length is a `long`; a port and a level are
 | `CidrInet4NetworkFormat` | `CidrInet4Network`, or its bits and prefix length | `minPrefix`, `maxPrefix`, `within`, `excluding` | the dotted quad, `/`, the prefix length |
 | `CidrInet6NetworkFormat` | `CidrInet6Network`, or its halves and prefix length | as the IPv4 network's | RFC 5952's text, `/`, the prefix length |
 | `HostNameFormat` | `HostName` | `allowIdn` | its U-label form, ASCII's letters lowercase |
-| `HostFormat` | `Host`, or an address's bits | none | its member's canonical text, an IPv6 address unbracketed |
+| `HostFormat` | `Host`, a `Host.Address`, or an address's bits | none | its member's canonical text, an IPv6 address unbracketed |
 | `HostPortFormat` | `HostPort`, or an address's bits and a port | `allowIdn`, `allowNoPort`, `minPort`, `maxPort` | its canonical text, an IPv6 address bracketed |
 | `MailboxFormat` | `Mailbox` | `allowDotAtomDomain`, `allowInternationalized`, `minLength`, `maxLength` | its text |
 | `IriFormat` | `Iri` | `grammar`: `IRI`, `URI`; `minLength`, `maxLength`, `schemes`, `allowRelative`, `allowFragment` | its text |
@@ -336,7 +339,8 @@ Every format reads in the same five ways, each of a whole `CharSequence`, a rang
 - `readValue` answers what the caller's value function, given at the read, makes of what the read found;
 - `readString` answers the text as given, where the read would admit it;
 - `tryRead` and the same names answer an `Optional` in place of refusing;
-- `isValid` answers a `boolean`, and makes no exception.
+- `isValid` answers a `boolean`, and makes no exception; `isWritable` of a text answers whether `write` of it as a
+  `String` would succeed, which is the same for every format.
 
 A refused read throws what the format's `ReadRefusal` answers, which is the library's exception until the builder is
 given another. A refusal function answers the exception to throw and never a value, and is called only where a read
@@ -347,24 +351,40 @@ that read would refuse it, through the format's `WriteRefusal`; a refused write 
 writes it in the spelling the table names, and `write` of its parts, the numbers a value function is handed, writes the
 same. `isWritable` of the value, or of its parts, answers whether that write would succeed: it never throws, false for
 null, and calls no refusal. `write` of a `String` judges the text as `readString` does and appends it as given, and
-`isValid` is its check, so a caller who wants another spelling, a host name's A-label form or a bracketed host, writes
-it as text. An address and an EUI are also written into a `byte[]`. A mailbox, a reference and a template are their
-text, so each has one spelling, and a write of one read under other options judges it again.
+`isWritable(CharSequence)` is its check, so a caller who wants another spelling, a host name's A-label form or a
+bracketed host, writes it as text. An address and an EUI are also written into a `byte[]`. A mailbox, a reference and a
+template are their text, so each has one spelling, and a write of one read under other options judges it again.
 
 A value a format's read answers is a value the same format's write writes, under every option. A bound on the text's
 length is the one option under which that could fail, where a write chose a shorter or a longer spelling than the one
 read; the three formats with one, of a mailbox, a reference and a template, write a value as the text it was read from,
 so the rule holds here without exception, and `readString` with `write(String)` goes both ways for every format.
 
-Every method of a `ReadRefusal` and a `WriteRefusal` is handed the format that refused, after what was read or written
-and before why it refused, so that a caller's refusal can read the options back from it. A `WriteRefusal`'s every method
-is handed what the write was asked to write: the value of a write of a value, the parts of a write by parts, and the
-text of a write of a `String`, so that a caller's refusal can word its own message, which the refusal given to the
-builder could not otherwise see. An index it is handed is into that text: a `String`'s from its start, and a mailbox's,
-a reference's or a template's into the text it holds. A read's index is into the text as given, counted from its start
-and not from `from`. A number of the parts is an `int`'s, widened to `long`, and nothing is boxed or copied to hand it
-over. A mailbox, a reference and a template are their text, so a write of one hands the text it holds. The library's own
-refusal still holds nothing of what it is handed.
+Every method of a `ReadRefusal` and a `WriteRefusal` is handed the format that refused, after the text it is handed
+and before why it refused, so that a caller's refusal can read the options back from it. A refusal is handed text and
+not a value, and the figures a bound needs, so that a caller's refusal can word its own message:
+
+- a read's refusal is handed the very sequence the read was given, the same reference, with the range, so that a
+  caller may know its call by it; a read of a `byte[]` hands a `CharSequence` view of the octets, one character for
+  each octet, made only for the refusal: one small object over the array, which copies none of it;
+- a write of a `String` hands the caller's own `String`;
+- a write of a value, or of its parts, hands the text the write would have appended had it not been refused: the
+  format's own spelling, the table's, with the format's bounds set aside. It spells that text only once the write is
+  refused, and hands the refusal what a write of that `String` would. A host name, a mailbox, a reference and a
+  template hand the text they hold, and make none;
+- a value the form has no text for, an IPv6 address with a scope, a prefix length outside 0 to the width, a port
+  outside -1 to 65535, or an EUI of another width, is handed by nothing of it: `unwritable(format, reason)` is handed
+  the format and the reason of the format's syntax exception that names what the form cannot hold, and the library's
+  own exception for it has the index -1. `isWritable` is false for such a value, and no write throws an
+  `IllegalArgumentException` for one.
+
+An index a refusal is handed is into the text it is handed, counted from its start and not from `from`. A bound's
+refusal, `bound`, is handed the figure the text has and the bound it broke: a network's prefix length and its
+`minPrefix` or `maxPrefix`, a host and port's port and its `minPort` or `maxPort`, a template's level and its
+`maxLevel`. A length's refusal, `length`, is handed the text's length in code points, counted only once the text is
+refused, and the bound; a write's `length` is handed no text, since the text may be large, but the format, the
+constraint, the count and the bound. Every other constraint is handed to `constraint`, with the text alone, and a
+reference's also with where its scheme ends. The library's own refusal still holds nothing of what it is handed.
 
 What a value is, and so which spellings are one value:
 
@@ -380,7 +400,7 @@ What a value is, and so which spellings are one value:
   percent-encoding, its host's label form and its IPv6 address's compression are kept as written.
 
 A conversion is no write of a value's text, and stays where it is: `Iri.toJavaUri()` and `Iri.fromJavaUri`, and a
-template's `expand`.
+template's `expand`. `Iri.fromJavaUri(uri, format)` reads the `URI`'s text through the format it is given.
 
 ## What the formats replace
 
@@ -413,14 +433,30 @@ removed, and each type is read and written by its format alone. Each removed nam
 | the eleven `*Refusal<T>` interfaces, their `throwing()` and `of(...)` | each format's `ReadRefusal` and `WriteRefusal`, and their `throwing()` |
 | each format's `violation(value)` and `violation(parts...)` | `isWritable(value)` and `isWritable(parts...)`, true where the write would succeed; a write's refusal is handed the constraint |
 | `IriFormat.ReadRefusal.throwing(grammar)`, `UriTemplateFormat.ReadRefusal.throwing(maxLevel)`, and their `WriteRefusal`'s | `throwing()`, which words its exception from the format it is handed |
+| `Inet4AddressFormat.ReadRefusal.constraint(text, from, to, format, constraint, address)` | `constraint(text, from, to, format, constraint)` |
+| `Inet6AddressFormat.ReadRefusal.constraint(text, from, to, format, constraint, high, low)` | `constraint(text, from, to, format, constraint)` |
+| `Inet4AddressFormat.WriteRefusal.constraint(Inet4Address, format, constraint)` and `constraint(long address, format, constraint)` | `constraint(text, format, constraint)`, handed the address's text |
+| `Inet6AddressFormat.WriteRefusal.constraint(Inet6Address, format, constraint)` and `constraint(high, low, format, constraint)` | `constraint(text, format, constraint)`, handed the address's text; `unwritable(format, reason)` for an address with a scope |
+| `CidrInet4NetworkFormat.ReadRefusal.constraint(text, from, to, format, constraint, address, prefixLength)` | `constraint(text, from, to, format, constraint)`, and `bound(text, from, to, format, constraint, prefixLength, bound)` for `MIN_PREFIX` and `MAX_PREFIX` |
+| `CidrInet6NetworkFormat.ReadRefusal.constraint(text, from, to, format, constraint, high, low, prefixLength)` | the same, as the IPv4 network's |
+| `CidrInet4NetworkFormat.WriteRefusal.constraint(CidrInet4Network, format, constraint)` and `constraint(address, prefixLength, format, constraint)` | `constraint(text, format, constraint)` and `bound(text, format, constraint, prefixLength, bound)`, handed the network's text; `unwritable(format, reason)` for a prefix length outside 0 to 32 |
+| `CidrInet6NetworkFormat.WriteRefusal.constraint(CidrInet6Network, format, constraint)` and `constraint(high, low, prefixLength, format, constraint)` | the same, as the IPv4 network's, for a prefix length outside 0 to 128 |
+| `HostNameFormat.WriteRefusal.constraint(HostName, format, constraint)` | `constraint(text, format, constraint)`, handed the text the name holds |
+| `HostPortFormat.WriteRefusal.constraint(HostPort, format, constraint)`, `constraint(address, port, format, constraint)` and `constraint(high, low, port, format, constraint)` | `constraint(text, format, constraint)` and `bound(text, format, constraint, port, bound)`, handed the text; `unwritable(format, reason)` for a scoped address or a port outside -1 to 65535 |
+| `MailboxFormat.ReadRefusal.length(text, from, to, format, constraint, bound)`, and the same of `IriFormat` and `UriTemplateFormat` | `length(text, from, to, format, constraint, count, bound)` |
+| `MailboxFormat.WriteRefusal.length(text, format, constraint, bound)`, and the same of `IriFormat` and `UriTemplateFormat` | `length(format, constraint, count, bound)`, handed no text |
+| `UriTemplateFormat.ReadRefusal.constraint(text, from, to, format, constraint, level)` | `bound(text, from, to, format, constraint, level, bound)` |
+| `UriTemplateFormat.WriteRefusal.constraint(text, format, constraint, level)` | `bound(text, format, constraint, level, bound)` |
+| `Iri.fromJavaUri(uri, grammar)`, `Iri.tryFromJavaUri(uri, grammar)` | `Iri.fromJavaUri(uri, format)`, `Iri.tryFromJavaUri(uri, format)`, which read the `URI`'s text through the format |
+| `IriConversionException` | the format's refusal of the `URI`'s text, by default an `IriSyntaxException` or an `IriConstraintException` |
 
 Each range form of a removed read, `parse(text, from, to)` and its siblings, is the same of the format's read. The
 `Width` of the EUI-64 row is `MacAddressFormat.Width`. Kept, since no format's call equals them:
 `CidrInet4Network.parse`, `tryParse`, `isWellFormed` and `writeText`, and the IPv6 network's, which admit and write a
 network's host bits where a format refuses them; `InternetAddress.text`, `inet4Address` and `inet6Address`;
-`HostName.value()`, `HostPort.value()`, `Mailbox.value()` and `Iri.of`; `Iri.toJavaUri()`, `fromJavaUri` and
-`tryFromJavaUri`; and `UriTemplate.expand` of a function or a map, and into a `StringBuilder`. The sealed bases of
-the refusals keep their names, `HostParserException` among them.
+`HostName.value()`, `HostPort.value()`, `Mailbox.value()` and `Iri.of`; `Iri.toJavaUri()`, and `fromJavaUri` and
+`tryFromJavaUri`, which take a format; and `UriTemplate.expand` of a function or a map, and into a `StringBuilder`. The
+sealed bases of the refusals keep their names, `HostParserException` among them.
 
 ## Use
 
@@ -452,7 +488,7 @@ name.ascii();                                                                   
 IriFormat uri = IriFormat.builder().grammar(Iri.Grammar.URI).build();
 Iri reference = uri.readIri("https://example.com/a?q=1");
 URI legacy = reference.toJavaUri();                                    // for an API that takes a java.net.URI
-Iri back = Iri.fromJavaUri(legacy, Iri.Grammar.URI);                   // and from one: toJavaUri() is equal again
+Iri back = Iri.fromJavaUri(legacy, uri);                               // and from one: toJavaUri() is equal again
 MacAddressFormat eui64 = MacAddressFormat.builder().width(MacAddressFormat.Width.EUI_64).build();
 byte[] octets = eui64.readBytes("02-00-5E-10-00-00-00-01");            // eight octets
 
@@ -472,11 +508,11 @@ a network's host bits as given.
 
 `toJavaUri()` gives a `java.net.URI` for an API that takes one, percent-encoding the few space-like characters an
 IRI may hold and `URI` refuses, and throws a `JavaUriConversionException` for a reference `URI` cannot hold
-(`https://`, `a:`); `tryToJavaUri()` answers an `Optional` instead. `Iri.fromJavaUri(uri, grammar)` is the reverse:
-the reference whose text is the `URI`'s `toString()`, so that `toJavaUri()` gives back an equal `URI`. It throws an
-`IriConversionException` where the grammar does not admit that text, `tryFromJavaUri` answering an `Optional`: a
-zone identifier (`http://[fe80::1%eth0]/`), a port that is not digits and a bracket in the query, which RFC 2396
-admits and RFC 3986 does not, and under the URI grammar a character beyond US-ASCII. That character is not
+(`https://`, `a:`); `tryToJavaUri()` answers an `Optional` instead. `Iri.fromJavaUri(uri, format)` is the reverse:
+the format's read of the `URI`'s `toString()`, so that `toJavaUri()` gives back an equal `URI`. The format's grammar,
+options and bound apply, and it refuses as the format's `ReadRefusal` answers, `tryFromJavaUri` answering an
+`Optional`: a zone identifier (`http://[fe80::1%eth0]/`), a port that is not digits and a bracket in the query, which
+RFC 2396 admits and RFC 3986 does not, and under the URI grammar a character beyond US-ASCII. That character is not
 percent-encoded, as `URI.toASCIIString()` would: `URI.equals` holds a character and its escaped octets apart, so the
 encoded text reads back to another `URI`. A non-ASCII registered name is refused on the same terms; its
 percent-encoding (`b%C3%BCcher.example`) is a different `URI`, and its A-label a different name.
@@ -499,11 +535,11 @@ HostPortFormat listener = HostPortFormat.builder().allowNoPort(false).minPort(10
 UriTemplateFormat simple = UriTemplateFormat.builder().maxLevel(2).build();
 ```
 
-Each format's `STANDARD` is the format with no option set, a reference's and a template's holding its text to 8,192
-code points; `IriFormat.STANDARD` reads an IRI-reference, and `MacAddressFormat.STANDARD` an EUI-48 address.
-A list is the set it holds: an unset `within` or `schemes` admits every value, and an empty one admits none, so
-`build()` refuses it; an empty `excluding` excludes nothing. A format is immutable, and safe to share between threads
-where its refusals are, as the library's own are.
+Each format's `STANDARD` is the format with no option set, a reference's and a template's holding its text to 8,192 code
+points; `IriFormat.STANDARD` reads an IRI-reference, and `MacAddressFormat.STANDARD` an EUI-48 address. A list is the
+set it holds: an unset `within` or `schemes` admits every value, and an empty one admits none, so `build()` refuses it;
+an empty `excluding` excludes nothing, and `excluding()` answers it as unset, empty. A format is immutable, and safe to
+share between threads where its refusals are, as the library's own are.
 
 ## The caller's functions
 
@@ -518,8 +554,9 @@ refusal is refused with a `NullPointerException`.
 An address format's value function is an `Inet4AddressValue<T>`, which makes the result from the address's 32 bits as an
 `int`, or an `Inet6AddressValue<T>`, from its two 64-bit halves, and its `ReadRefusal` answers text that is not an
 address (with the reason and the index `InternetAddressSyntaxException` would carry) or an address the options refuse
-(with the constraint and the address's numbers). A network's functions receive the address's numbers and the prefix
-length, and an EUI's the address as a `long`. A refusal is handed the text and the range given and the format that
+(with the constraint). A network's value function receives the address's numbers and the prefix length, and its
+refusal a prefix bound broken at `bound`, with the prefix length and the bound; an EUI's value function receives the
+address as a `long`. A refusal is handed the text and the range given and the format that
 refused, whose options it may read, an EUI's width among them, and answers the exception to throw, which must not be
 null. The options are judged on the numbers before the value function is called, so a refused address or network is
 never built.
@@ -539,7 +576,7 @@ Inet4AddressFormat internal = Inet4AddressFormat.builder()
             }
 
             public RuntimeException constraint(CharSequence text, int from, int to, Inet4AddressFormat format,
-                    Constraint constraint, int address) {
+                    Constraint constraint) {
                 return new BadRequest("not an address of " + format.within().orElseThrow());
             }
         })
@@ -565,12 +602,13 @@ value functions receive where the value lies in the text, not a built object:
 - `UriTemplateValue<T>`: the template's range and its level.
 
 Their refusals receive the reason and the index the exception would carry, and a constraint refusal the option and, for
-a reference, where its scheme ends, and for a template, its level. `HostSyntaxException.detail(...)`,
+a reference, where its scheme ends. A bound broken is refused at `bound`, with the figure and the bound: a template's
+level and `maxLevel`, a host and port's port and `minPort` or `maxPort`. `HostSyntaxException.detail(...)`,
 `IriSyntaxException.detail(...)` and `HostPortSyntaxException.detail(...)` word a refusal as the exception's `detail()`
 does, reading the text again. The `ReadRefusal` of an `IriFormat`, a `MailboxFormat` and a `UriTemplateFormat` also
-answers a text of a length the options refuse, at `length`, with the constraint and the bound as a `long`. The read
-stops counting at the bound, so it hands no count. No option refuses a mailbox that was read, so a mailbox's
-`ReadRefusal` has no other constraint.
+answers a text of a length the options refuse, at `length`, with the constraint, the text's length in code points and
+the bound, each a `long`. The read counts the text whole only once it has refused it. No option refuses a mailbox that
+was read, so a mailbox's `ReadRefusal` has no other constraint.
 
 ```java
 // A reference's scheme, compared in place, without building the reference.
@@ -587,7 +625,8 @@ for its greatest level.
 Over octets the refusal is handed them as a `CharSequence` whose every character is the octet of its value, made only
 for a refusal and only for the caller's own function.
 
-No form here admits an IPv6 address's zone (`fe80::1%eth0`), so the functions carry none.
+No form here admits an IPv6 address's zone (`fe80::1%eth0`), so the functions carry none, and a write of an address
+with a scope is refused at `unwritable`.
 
 ## Speed
 
@@ -698,6 +737,15 @@ and so does one refused through a refusal that answers an exception it holds, bu
 validating read, whose value function answers `TRUE` and whose refusal records the reason and index in fields of the
 caller's and answers an exception it holds, allocates nothing either; so does `tryReadValue` refused, which calls no
 refusal.
+
+**A refused write**, through a refusal that answers an exception it holds, allocates nothing where it is of a
+`String`, which the refusal is handed as itself, or of a host name, a mailbox, a reference or a template, which hand
+the text they hold. A write of another value spells the text it would have appended only once it is refused, and that
+text is what it allocates: 112 bytes of an IPv4 address's bits, 136 of an IPv6 address's halves, 120 and 144 of an IPv4
+and an IPv6 network's parts, 120 and 152 of a host and port's parts, and 64 of a `HostPort` of a name, its text. A JDK
+address or a network adds the octets it copies, as a write that succeeds does: 136 bytes in all of an `Inet4Address`,
+168 of an `Inet6Address`, 144 of a `CidrInet4Network` and 176 of a `CidrInet6Network`. A value with no text, refused at
+`unwritable`, allocates nothing. `isWritable` of a text allocates nothing.
 
 ### Addresses
 
@@ -829,7 +877,7 @@ by `IriFormat.STANDARD`.
 | the same format's `isValid` | `boolean` | 0 | | 0 |
 | `Iri.toJavaUri` of the IRI / of `https://例え.jp/a` U+3000 `b` | `java.net.URI` | 0 / 192: the percent-encoded text's builder, and the character's UTF-8 bytes | | |
 | `Iri.tryToJavaUri` of the same | `Optional<URI>` | 16 / 208 | | |
-| `Iri.fromJavaUri` of the `URI` read from each, under its grammar | `Iri` (528 / 496) | 0 | 6,024, the IRI's `URI` under the URI grammar: the conversion's refusal and its cause | |
+| `Iri.fromJavaUri` of the `URI` read from each, by its grammar's format | `Iri` (528 / 496) | 0 | 3,064, the IRI's `URI` by the URI format: the format's refusal | |
 | `Iri.tryFromJavaUri` of the same | `Optional<Iri>` | 16 | | 0 |
 
 A conversion's value is `new URI` over the text it gives `URI`, so its figure is what the conversion adds to `URI`'s

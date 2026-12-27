@@ -212,7 +212,8 @@ class RefusalHoldsNothingOfTheTextTest {
     @Test
     void noConversionHoldsTheReference() {
         String text = "HTTPS://QZ:PW9@HOST/\u00E9\u00E8";
-        holdsNothing(text, () -> Iri.fromJavaUri(URI.create(text), Iri.Grammar.URI));
+        holdsNothing(text, () -> Iri.fromJavaUri(URI.create(text),
+                IriFormat.builder().grammar(Iri.Grammar.URI).build()));
         Iri literal = IriFormat.STANDARD.readIri("HTTPS://QZ:PW9@[V7.QZX]/");
         holdsNothing(literal.text(), literal::toJavaUri);
         JavaUriConversionException refused = assertThrows(JavaUriConversionException.class, literal::toJavaUri);

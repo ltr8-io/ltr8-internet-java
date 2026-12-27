@@ -298,16 +298,16 @@ class NameParseAllocationTest {
         Runnable uri = () -> sink = reference(URI);
         Runnable iri = () -> sink = reference(IRI);
         ledger.noneBeyond("Iri.fromJavaUri URI \"" + URI + "\"", () -> sink = Iri.fromJavaUri(JAVA_URI,
-                Iri.Grammar.URI), uri);
+                URI_FORMAT), uri);
         ledger.noneBeyond("Iri.fromJavaUri IRI \"" + IRI + "\"", () -> sink = Iri.fromJavaUri(JAVA_IRI,
-                Iri.Grammar.IRI), iri);
-        ledger.beyondAtMost("Iri.tryFromJavaUri URI", () -> sink = Iri.tryFromJavaUri(JAVA_URI, Iri.Grammar.URI),
+                IriFormat.STANDARD), iri);
+        ledger.beyondAtMost("Iri.tryFromJavaUri URI", () -> sink = Iri.tryFromJavaUri(JAVA_URI, URI_FORMAT),
                 uri, 16);
-        ledger.beyondAtMost("Iri.tryFromJavaUri IRI", () -> sink = Iri.tryFromJavaUri(JAVA_IRI, Iri.Grammar.IRI),
+        ledger.beyondAtMost("Iri.tryFromJavaUri IRI", () -> sink = Iri.tryFromJavaUri(JAVA_IRI, IriFormat.STANDARD),
                 iri, 16);
-        ledger.throwsAtMost("Iri.fromJavaUri URI refused, the IRI", IriConversionException.class,
-                () -> sink = Iri.fromJavaUri(JAVA_IRI, Iri.Grammar.URI), 6024);
+        ledger.throwsAtMost("Iri.fromJavaUri URI refused, the IRI", IriSyntaxException.class,
+                () -> sink = Iri.fromJavaUri(JAVA_IRI, URI_FORMAT), 3064);
         ledger.none("Iri.tryFromJavaUri URI refused, the IRI", () -> sink = Iri.tryFromJavaUri(JAVA_IRI,
-                Iri.Grammar.URI));
+                URI_FORMAT));
     }
 }

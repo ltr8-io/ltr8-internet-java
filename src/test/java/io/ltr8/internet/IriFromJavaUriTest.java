@@ -3,6 +3,7 @@ package io.ltr8.internet;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -18,8 +19,9 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
- * {@link Iri#fromJavaUri} gives the reference whose {@link Iri#toJavaUri} is equal to the {@code URI} it was given,
- * and refuses, with the grammar's reason, a {@code URI} that no text under the grammar reads back to.
+ * {@link Iri#fromJavaUri} reads the {@code URI}'s text through the format it is given: it gives the reference whose
+ * {@link Iri#toJavaUri} is equal to the {@code URI}, and refuses, as the format refuses the text, a {@code URI} that no
+ * text the format admits reads back to.
  */
 class IriFromJavaUriTest {
 
@@ -93,16 +95,15 @@ class IriFromJavaUriTest {
     private static void converts(URI uri, Iri.Grammar grammar, Object expected) {
         String context = grammar + " " + uri;
         if (expected instanceof String text) {
-            Iri value = Iri.fromJavaUri(uri, grammar);
+            Iri value = Iri.fromJavaUri(uri, format(grammar));
             assertEquals(text, value.text(), context);
             assertEquals(uri, value.toJavaUri(), context);
-            assertEquals(Optional.of(value), Iri.tryFromJavaUri(uri, grammar), context);
+            assertEquals(Optional.of(value), Iri.tryFromJavaUri(uri, format(grammar)), context);
         } else {
-            IriConversionException refused = assertThrows(IriConversionException.class,
-                    () -> Iri.fromJavaUri(uri, grammar), context);
-            assertEquals(expected, refused.getCause().reason(), context);
-            assertEquals(grammar, refused.grammar(), context);
-            assertTrue(Iri.tryFromJavaUri(uri, grammar).isEmpty(), context);
+            IriSyntaxException refused = assertThrows(IriSyntaxException.class,
+                    () -> Iri.fromJavaUri(uri, format(grammar)), context);
+            assertEquals(expected, refused.reason(), context);
+            assertTrue(Iri.tryFromJavaUri(uri, format(grammar)).isEmpty(), context);
         }
     }
 
@@ -122,18 +123,56 @@ class IriFromJavaUriTest {
     }
 
     @Test
-    void theRefusalNamesTheGrammarAndTheIndex() {
-        IriConversionException refused = assertThrows(IriConversionException.class,
-                () -> Iri.fromJavaUri(URI.create("http://example.com/\u00E9"), Iri.Grammar.URI));
-        assertEquals("the java.net.URI is not a URI (RFC 3986): it has a character beyond US-ASCII at index 19, which "
-                + "a URI may not hold (RFC 3986 \u00A72)", refused.getMessage());
-        assertEquals(19, refused.getCause().index());
+    void theRefusalIsTheFormatsWithItsReasonAndIndex() {
+        IriSyntaxException refused = assertThrows(IriSyntaxException.class,
+                () -> Iri.fromJavaUri(URI.create("http://example.com/\u00E9"), URI_FORMAT));
+        assertEquals(IriSyntaxException.Reason.NON_ASCII, refused.reason());
+        assertEquals(19, refused.index());
+        RuntimeException answered = new RuntimeException();
+        String[] handed = new String[1];
+        IriFormat own = IriFormat.builder().grammar(Iri.Grammar.URI).readRefusal(new IriFormat.ReadRefusal() {
+            @Override
+            public RuntimeException syntax(CharSequence text, int from, int to, IriFormat format,
+                    IriSyntaxException.Reason reason, int index) {
+                handed[0] = text.subSequence(from, to) + " " + reason + " " + index;
+                return answered;
+            }
+
+            @Override
+            public RuntimeException length(CharSequence text, int from, int to, IriFormat format,
+                    IriConstraintException.Constraint constraint, long count, long bound) {
+                throw new AssertionError(constraint);
+            }
+
+            @Override
+            public RuntimeException constraint(CharSequence text, int from, int to, IriFormat format,
+                    IriConstraintException.Constraint constraint, int schemeEnd) {
+                throw new AssertionError(constraint);
+            }
+        }).build();
+        assertSame(answered, assertThrows(RuntimeException.class,
+                () -> Iri.fromJavaUri(URI.create("http://example.com/\u00E9"), own)));
+        assertEquals("http://example.com/\u00E9 NON_ASCII 19", handed[0], "the format's own refusal is called");
+        assertEquals(Optional.empty(), Iri.tryFromJavaUri(URI.create("http://example.com/\u00E9"), own));
+    }
+
+    /** The format's options judge the {@code URI}'s text as they judge any text the format reads. */
+    @Test
+    void theFormatsOptionsApply() {
+        IriFormat web = IriFormat.builder().grammar(Iri.Grammar.URI).allowRelative(false).schemes(List.of("https"))
+                .build();
+        assertEquals(IriConstraintException.Constraint.ALLOW_RELATIVE, assertThrows(IriConstraintException.class,
+                () -> Iri.fromJavaUri(URI.create("a/b"), web)).constraint());
+        assertEquals(IriConstraintException.Constraint.SCHEMES, assertThrows(IriConstraintException.class,
+                () -> Iri.fromJavaUri(URI.create("http://example.com/"), web)).constraint());
+        assertEquals(Optional.empty(), Iri.tryFromJavaUri(URI.create("http://example.com/"), web));
+        assertEquals("https://example.com/", Iri.fromJavaUri(URI.create("https://example.com/"), web).text());
     }
 
     @Test
     void nullIsRefusedAtEntry() {
-        assertThrows(NullPointerException.class, () -> Iri.fromJavaUri(null, Iri.Grammar.URI));
-        assertThrows(NullPointerException.class, () -> Iri.tryFromJavaUri(null, Iri.Grammar.IRI));
+        assertThrows(NullPointerException.class, () -> Iri.fromJavaUri(null, URI_FORMAT));
+        assertThrows(NullPointerException.class, () -> Iri.tryFromJavaUri(null, IriFormat.STANDARD));
         assertThrows(NullPointerException.class, () -> Iri.fromJavaUri(URI.create("a:b"), null));
         assertThrows(NullPointerException.class, () -> Iri.tryFromJavaUri(URI.create("a:b"), null));
     }
@@ -194,21 +233,21 @@ class IriFromJavaUriTest {
             Optional<Iri> asUri = Optional.empty();
             for (Iri.Grammar grammar : Iri.Grammar.values()) {
                 String context = grammar + " " + uri;
-                Optional<Iri> tried = Iri.tryFromJavaUri(uri, grammar);
+                Optional<Iri> tried = Iri.tryFromJavaUri(uri, format(grammar));
                 if (tried.isPresent()) {
                     converted++;
-                    Iri value = Iri.fromJavaUri(uri, grammar);
+                    Iri value = Iri.fromJavaUri(uri, format(grammar));
                     assertEquals(tried.get(), value, context);
                     assertEquals(uri, value.toJavaUri(), context);
                     assertEquals(uri.toString(), value.text(), context);
                     assertEquals(format(grammar).readIri(value.text()), value, context);
                 } else {
                     refused++;
-                    IriConversionException thrown = assertThrows(IriConversionException.class,
-                            () -> Iri.fromJavaUri(uri, grammar), context);
+                    IriSyntaxException thrown = assertThrows(IriSyntaxException.class,
+                            () -> Iri.fromJavaUri(uri, format(grammar)), context);
                     assertFalse(format(grammar).isValid(uri.toString()), context);
                     if (grammar == Iri.Grammar.URI
-                            && thrown.getCause().reason() == IriSyntaxException.Reason.NON_ASCII) {
+                            && thrown.reason() == IriSyntaxException.Reason.NON_ASCII) {
                         assertNotEquals(uri, URI.create(uri.toASCIIString()), context);
                     }
                 }

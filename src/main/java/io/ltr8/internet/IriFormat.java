@@ -28,7 +28,7 @@ import java.util.Optional;
  * {@link WriteRefusal} where the read would refuse it, as a reference read under another grammar or wider options may
  * be. The sink is then as it was. A write of a {@code String} is judged and appended the same way. A conversion to or
  * from {@link java.net.URI}, {@link Iri#toJavaUri()} and {@link Iri#fromJavaUri}, is no read or write of the text, and
- * stays on {@link Iri}.
+ * stays on {@link Iri}, which reads a {@code URI}'s text through a format.
  *
  * <p>An authority's host is RFC 3986's {@code host}, and a registered name is judged as its {@code reg-name} (RFC
  * 3987's {@code ireg-name} under the IRI grammar): unreserved characters, percent-encodings and sub-delims, and not a

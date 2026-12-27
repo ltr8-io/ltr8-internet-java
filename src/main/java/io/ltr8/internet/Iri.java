@@ -101,11 +101,6 @@ public record Iri(String text, Optional<String> scheme, Optional<Authority> auth
         return new IriReferenceParser.Builder<>(Grammar.IRI, NEW, IriRefusal.throwing(Grammar.IRI));
     }
 
-    private static IriReferenceParser<Iri> parser(Grammar grammar) {
-        return Objects.requireNonNull(grammar, "grammar") == Grammar.IRI ? IriReferenceParser.IRI_REFERENCE
-                : IriReferenceParser.URI_REFERENCE;
-    }
-
     /** Whether this is a relative reference (RFC 3986 §4.2): one with no scheme. */
     public boolean isRelative() {
         return scheme.isEmpty();
@@ -143,47 +138,36 @@ public record Iri(String text, Optional<String> scheme, Optional<Authority> auth
     }
 
     /**
-     * The reference {@code uri} holds, under {@code grammar}: the {@code Iri} whose text is {@code uri}'s
-     * {@link URI#toString()}, whose {@link #toJavaUri()} is a {@code URI} equal to {@code uri}.
+     * The reference {@code uri} holds, as {@code format} reads it: {@code format}'s {@link IriFormat#readIri} of
+     * {@code uri}'s {@link URI#toString()}, so that the format's grammar, its options and its refusals apply, as to any
+     * text it reads. Where it admits the text, the {@code Iri}'s {@link #toJavaUri()} is a {@code URI} equal to
+     * {@code uri}.
      *
      * <p>{@code URI.equals} holds a character beyond US-ASCII and its escaped octets apart, so the percent-encoding
      * {@link URI#toASCIIString()} gives reads back to another {@code URI}: one holding such a character has no text
      * under {@link Grammar#URI}, and is refused there. For the same reason an escaped octet stays escaped, and is not
-     * escaped again.
+     * escaped again. RFC 2396, which {@code URI} implements, admits what RFC 3986 does not: a host's zone identifier
+     * ({@code http://[fe80::1%eth0]/}), a port that is not digits ({@code http://a:b/}) and a bracket in the query,
+     * which every format refuses.
      *
-     * @throws IriConversionException if {@code grammar} does not admit the reference: under {@link Grammar#URI} one
-     *         with a character beyond US-ASCII, and under either one RFC 3986 does not write, as a zone identifier
-     *         ({@code http://[fe80::1%eth0]/}), a port that is not digits ({@code http://a:b/}) or a bracket in the
-     *         query
-     * @throws NullPointerException if {@code uri} or {@code grammar} is null
+     * @throws RuntimeException what {@code format}'s {@link IriFormat.ReadRefusal} answers, by default an
+     *         {@link IriSyntaxException} or an {@link IriConstraintException}, where the format refuses the text
+     * @throws NullPointerException if {@code uri} or {@code format} is null
      */
-    public static Iri fromJavaUri(URI uri, Grammar grammar) {
-        return fromJavaUri(uri, grammar, NEW, grammar == Grammar.URI ? URI_CONVERSION : IRI_CONVERSION);
+    public static Iri fromJavaUri(URI uri, IriFormat format) {
+        Objects.requireNonNull(format, "format");
+        return format.readIri(Objects.requireNonNull(uri, "uri").toString());
     }
 
-    private static final IriRefusal<Iri> URI_CONVERSION = conversion(Grammar.URI);
-    private static final IriRefusal<Iri> IRI_CONVERSION = conversion(Grammar.IRI);
-
-    /** {@link #fromJavaUri}'s refusal, which reads with no option, so refuses no length and no reference. */
-    private static IriRefusal<Iri> conversion(Grammar grammar) {
-        return IriRefusal.of((text, from, to, reason, index) -> {
-            throw new IriConversionException(grammar, IriSyntaxException.of(text, from, to, grammar, reason, index));
-        }, (text, from, to, constraint, bound) -> {
-            throw new IllegalStateException("a java.net.URI refused for its length");
-        }, (text, from, to, constraint, schemeEnd) -> {
-            throw new IllegalStateException("a java.net.URI refused by an option");
-        });
-    }
-
-    /** {@link #fromJavaUri}, empty where {@code grammar} does not admit the reference {@code uri} holds. */
-    public static Optional<Iri> tryFromJavaUri(URI uri, Grammar grammar) {
-        return fromJavaUri(uri, grammar, IriReferenceParser.PRESENT, Answer.<Iri>empty());
-    }
-
-    /** A {@code URI} is a value and not a text to read, so its length is not bounded, as {@link #toJavaUri} has none. */
-    private static <T> T fromJavaUri(URI uri, Grammar grammar, Object value, Object refusal) {
-        String text = Objects.requireNonNull(uri, "uri").toString();
-        return IriGrammar.read(text, 0, text.length(), parser(grammar), value, refusal);
+    /**
+     * {@link #fromJavaUri(URI, IriFormat)}, empty where {@code format} refuses the text {@code uri} holds; the refusal
+     * is not called.
+     *
+     * @throws NullPointerException if {@code uri} or {@code format} is null
+     */
+    public static Optional<Iri> tryFromJavaUri(URI uri, IriFormat format) {
+        Objects.requireNonNull(format, "format");
+        return format.tryReadIri(Objects.requireNonNull(uri, "uri").toString());
     }
 
     private static String javaUriText(String text) {

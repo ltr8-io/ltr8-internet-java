@@ -71,7 +71,7 @@ class RefusalKindsTest {
     /** A refusal that is no read's, and an EUI's of one kind, stand outside every base. */
     @Test
     void whatIsNoKindOfABaseExtendsIllegalArgumentException() {
-        for (Class<?> type : List.of(MacAddressSyntaxException.class, IriConversionException.class,
+        for (Class<?> type : List.of(MacAddressSyntaxException.class,
                 JavaUriConversionException.class, UriTemplateExpansionException.class)) {
             assertEquals(IllegalArgumentException.class, type.getSuperclass(), type::toString);
         }

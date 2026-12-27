@@ -488,8 +488,11 @@ class LengthBoundTest {
         Iri iri = template.expand(variables, longer);
         assertEquals(expanded, iri.text());
         URI uri = iri.toJavaUri();
-        assertEquals(iri, Iri.fromJavaUri(uri, Iri.Grammar.URI));
-        assertEquals(Optional.of(iri), Iri.tryFromJavaUri(uri, Iri.Grammar.IRI));
+        assertEquals(iri, Iri.fromJavaUri(uri, longer));
+        assertEquals(Optional.of(iri), Iri.tryFromJavaUri(uri, IriFormat.builder().maxLength(65_536).build()));
+        assertEquals("MAX_LENGTH", answer(() -> Iri.fromJavaUri(uri, standard)),
+                "a URI's text is read through the format, and its bound with it");
+        assertEquals(Optional.empty(), Iri.tryFromJavaUri(uri, standard));
 
         IriFormat whole = IriFormat.builder().grammar(Iri.Grammar.URI).maxLength(65_536).allowFragment(false).build();
         IriConstraintException refused = assertThrows(IriConstraintException.class, () -> whole.readIri(expanded));

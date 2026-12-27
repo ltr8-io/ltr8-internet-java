@@ -95,7 +95,7 @@ class PublicSurfaceTest {
                 "InternetAddressConstraintException", "InternetAddressConstraintException$Constraint",
                 "InternetAddressSyntaxException", "InternetAddressSyntaxException$Reason", "Iri", "Iri$Authority",
                 "Iri$Grammar", "Iri$Host", "Iri$Host$Kind", "IriConstraintException", "IriConstraintException$Constraint",
-                "IriConversionException", "IriSyntaxException", "IriSyntaxException$Reason", "IriValue",
+                "IriSyntaxException", "IriSyntaxException$Reason", "IriValue",
                 "JavaUriConversionException", "MacAddress", "MacAddressSyntaxException",
                 "MacAddressSyntaxException$Reason", "MacAddressValue", "Mailbox", "MailboxConstraintException",
                 "MailboxConstraintException$Constraint", "MailboxSyntaxException", "MailboxSyntaxException$Reason",

@@ -207,8 +207,8 @@ Each is easy to break silently; the test that holds it is named, or it says that
   zeros, short forms, bare integers). A JDK type holds a value, never judges text: `Iri.toJavaUri` converts a
   value already read, one method for both grammars, and `URI`'s refusal is a `JavaUriConversionException`, never
   a syntax one. `JavaUriConversionTest` holds it to `LegacyJavaUri`, the conversion per grammar it replaced.
-  `Iri.fromJavaUri` is the reverse: the `URI`'s `toString()` read under a grammar, refused as an
-  `IriConversionException`, never percent-encoded, since `URI.equals` holds a character and its escaped octets apart
+  `Iri.fromJavaUri` is the reverse: the `URI`'s `toString()` read through the `IriFormat` it is given, refused as
+  that format refuses the text, never percent-encoded, since `URI.equals` holds a character and its escaped octets apart
   and the round trip back through `toJavaUri` is to an equal `URI` (`IriFromJavaUriTest`).
 - **A refusal holds nothing of the text**: its message states the reason, the index and a length or a bound, a
   host's, a reference's and a host and port's detail names a label by its number and a character by its index, and no
