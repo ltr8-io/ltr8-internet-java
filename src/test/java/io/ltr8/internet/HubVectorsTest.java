@@ -568,8 +568,8 @@ class HubVectorsTest {
      */
     private static Object unconstrained(Case c, String text) {
         return switch (c.format()) {
-            case "ipv4" -> Inet4AddressFormat.STANDARD.readInet4Address(text);
-            case "ipv6" -> Inet6AddressFormat.STANDARD.readInet6Address(text);
+            case "ipv4" -> Ipv4AddressFormat.STANDARD.readInet4Address(text);
+            case "ipv6" -> Ipv6AddressFormat.STANDARD.readInet6Address(text);
             case "cidr4", "cidr4-network" -> CidrInet4Network.parse(text);
             case "cidr6", "cidr6-network" -> CidrInet6Network.parse(text);
             case "host-name" -> HostNameFormat.STANDARD.readHostName(text);
@@ -604,26 +604,26 @@ class HubVectorsTest {
     private static Reader address(Case c, Reads reads) {
         boolean four = c.format().equals("ipv4");
         if (four) {
-            Inet4AddressFormat.Builder formats = Inet4AddressFormat.builder();
+            Ipv4AddressFormat.Builder formats = Ipv4AddressFormat.builder();
             if (c.option("within") != null) {
                 formats.within(networks(c.option("within")));
             }
             if (c.option("excluding") != null) {
                 formats.excluding(networks(c.option("excluding")));
             }
-            Inet4AddressFormat format = formats.build();
+            Ipv4AddressFormat format = formats.build();
             reads.format("format", format::readInet4Address, format::readInet4Address, format::readInet4Address,
                     format::tryReadInet4Address, format::tryReadInet4Address, format::tryReadInet4Address,
                     format::isValid, format::isValid, format::isValid);
-            Inet4AddressFormat own = formats.readRefusal(new Inet4AddressFormat.ReadRefusal() {
+            Ipv4AddressFormat own = formats.readRefusal(new Ipv4AddressFormat.ReadRefusal() {
                 @Override
-                public RuntimeException syntax(CharSequence text, int from, int to, Inet4AddressFormat format,
+                public RuntimeException syntax(CharSequence text, int from, int to, Ipv4AddressFormat format,
                         InternetAddressSyntaxException.Reason reason, int index) {
                     return new Answered(new Refused(reason.name(), index));
                 }
 
                 @Override
-                public RuntimeException constraint(CharSequence text, int from, int to, Inet4AddressFormat format,
+                public RuntimeException constraint(CharSequence text, int from, int to, Ipv4AddressFormat format,
                         InternetAddressConstraintException.Constraint constraint) {
                     return new Answered(new Constrained(constraint.name()));
                 }
@@ -640,26 +640,26 @@ class HubVectorsTest {
                     v -> format.isWritable((Inet4Address) v) && format.isWritable(bits((Inet4Address) v)),
                     written((sink, v) -> format.write(sink, (Inet4Address) v)), format::readInet4Address);
         }
-        Inet6AddressFormat.Builder formats = Inet6AddressFormat.builder();
+        Ipv6AddressFormat.Builder formats = Ipv6AddressFormat.builder();
         if (c.option("within") != null) {
             formats.within(networks(c.option("within")));
         }
         if (c.option("excluding") != null) {
             formats.excluding(networks(c.option("excluding")));
         }
-        Inet6AddressFormat format = formats.build();
+        Ipv6AddressFormat format = formats.build();
         reads.format("format", format::readInet6Address, format::readInet6Address, format::readInet6Address,
                 format::tryReadInet6Address, format::tryReadInet6Address, format::tryReadInet6Address, format::isValid,
                 format::isValid, format::isValid);
-        Inet6AddressFormat own = formats.readRefusal(new Inet6AddressFormat.ReadRefusal() {
+        Ipv6AddressFormat own = formats.readRefusal(new Ipv6AddressFormat.ReadRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, Inet6AddressFormat format,
+            public RuntimeException syntax(CharSequence text, int from, int to, Ipv6AddressFormat format,
                     InternetAddressSyntaxException.Reason reason, int index) {
                 return new Answered(new Refused(reason.name(), index));
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, Inet6AddressFormat format,
+            public RuntimeException constraint(CharSequence text, int from, int to, Ipv6AddressFormat format,
                     InternetAddressConstraintException.Constraint constraint) {
                 return new Answered(new Constrained(constraint.name()));
             }
@@ -712,34 +712,34 @@ class HubVectorsTest {
     private static Reader networkFormat(Case c, Reads reads) {
         boolean four = c.format().startsWith("cidr4");
         if (four) {
-            CidrInet4NetworkFormat.Builder formats = CidrInet4NetworkFormat.builder();
+            Ipv4NetworkFormat.Builder formats = Ipv4NetworkFormat.builder();
             networkOptions(c, formats::minPrefix, formats::maxPrefix, n -> formats.within((List) n),
                     n -> formats.excluding((List) n));
-            CidrInet4NetworkFormat format = formats.build();
+            Ipv4NetworkFormat format = formats.build();
             reads.format("format", format::readCidrInet4Network, format::readCidrInet4Network,
                     format::readCidrInet4Network, format::tryReadCidrInet4Network, format::tryReadCidrInet4Network,
                     format::tryReadCidrInet4Network, format::isValid, format::isValid, format::isValid);
-            CidrInet4NetworkFormat own = formats.readRefusal(new CidrInet4NetworkFormat.ReadRefusal() {
+            Ipv4NetworkFormat own = formats.readRefusal(new Ipv4NetworkFormat.ReadRefusal() {
                 @Override
-                public RuntimeException syntax(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+                public RuntimeException syntax(CharSequence text, int from, int to, Ipv4NetworkFormat format,
                         CidrSyntaxException.Reason reason, int index) {
                     return new Answered(new Refused(reason.name(), index));
                 }
 
                 @Override
-                public RuntimeException constraint(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+                public RuntimeException constraint(CharSequence text, int from, int to, Ipv4NetworkFormat format,
                         CidrConstraintException.Constraint constraint) {
                     return new Answered(new Constrained(constraint.name()));
                 }
 
                 @Override
-                public RuntimeException hostBits(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+                public RuntimeException hostBits(CharSequence text, int from, int to, Ipv4NetworkFormat format,
                         long prefixLength) {
                     return new Answered(new Constrained(CidrConstraintException.Constraint.ZERO_HOST_BITS.name()));
                 }
 
                 @Override
-                public RuntimeException bound(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+                public RuntimeException bound(CharSequence text, int from, int to, Ipv4NetworkFormat format,
                         CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
                     return new Answered(new Constrained(constraint.name()));
                 }
@@ -758,34 +758,34 @@ class HubVectorsTest {
                             .prefix()), ((CidrNetwork) v).prefixLength()),
                     written((sink, v) -> format.write(sink, (CidrInet4Network) v)), format::readCidrInet4Network);
         }
-        CidrInet6NetworkFormat.Builder formats = CidrInet6NetworkFormat.builder();
+        Ipv6NetworkFormat.Builder formats = Ipv6NetworkFormat.builder();
         networkOptions(c, formats::minPrefix, formats::maxPrefix, n -> formats.within((List) n),
                 n -> formats.excluding((List) n));
-        CidrInet6NetworkFormat format = formats.build();
+        Ipv6NetworkFormat format = formats.build();
         reads.format("format", format::readCidrInet6Network, format::readCidrInet6Network, format::readCidrInet6Network,
                 format::tryReadCidrInet6Network, format::tryReadCidrInet6Network, format::tryReadCidrInet6Network,
                 format::isValid, format::isValid, format::isValid);
-        CidrInet6NetworkFormat own = formats.readRefusal(new CidrInet6NetworkFormat.ReadRefusal() {
+        Ipv6NetworkFormat own = formats.readRefusal(new Ipv6NetworkFormat.ReadRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
+            public RuntimeException syntax(CharSequence text, int from, int to, Ipv6NetworkFormat format,
                     CidrSyntaxException.Reason reason, int index) {
                 return new Answered(new Refused(reason.name(), index));
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
+            public RuntimeException constraint(CharSequence text, int from, int to, Ipv6NetworkFormat format,
                     CidrConstraintException.Constraint constraint) {
                 return new Answered(new Constrained(constraint.name()));
             }
 
             @Override
-            public RuntimeException hostBits(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
+            public RuntimeException hostBits(CharSequence text, int from, int to, Ipv6NetworkFormat format,
                     long prefixLength) {
                 return new Answered(new Constrained(CidrConstraintException.Constraint.ZERO_HOST_BITS.name()));
             }
 
             @Override
-            public RuntimeException bound(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
+            public RuntimeException bound(CharSequence text, int from, int to, Ipv6NetworkFormat format,
                     CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
                 return new Answered(new Constrained(constraint.name()));
             }
@@ -873,9 +873,9 @@ class HubVectorsTest {
     private static Reader eui(Case c, Reads reads) {
         boolean eui48 = c.format().equals("eui48");
         int octets = eui48 ? 6 : 8;
-        MacAddressFormat.Builder formats = MacAddressFormat.builder()
-                .width(eui48 ? MacAddressFormat.Width.EUI_48 : MacAddressFormat.Width.EUI_64);
-        MacAddressFormat format = formats.build();
+        EuiFormat.Builder formats = EuiFormat.builder()
+                .width(eui48 ? EuiFormat.Width.EUI_48 : EuiFormat.Width.EUI_64);
+        EuiFormat format = formats.build();
         reads.format("format", format::readBytes, format::readBytes, format::readBytes, format::tryReadBytes,
                 format::tryReadBytes, format::tryReadBytes, format::isValid, format::isValid, format::isValid);
         reads.format("format readLong", t -> new Seen(hex(format.readLong(t), octets)),
@@ -884,7 +884,7 @@ class HubVectorsTest {
                 t -> mapped(format.tryReadLong(t), octets), (t, f, e) -> mapped(format.tryReadLong(t, f, e), octets),
                 (t, f, e) -> mapped(format.tryReadLong(t, f, e), octets), format::isValid, format::isValid,
                 format::isValid);
-        MacAddressFormat ownFormat = formats.readRefusal((text, from, to, refusing, reason, index) ->
+        EuiFormat ownFormat = formats.readRefusal((text, from, to, refusing, reason, index) ->
                 new Answered(new Refused(reason.name(), index))).build();
         MacAddressValue<Object> seen = address -> new Seen(hex(address, octets));
         reads.format("format own", t -> ownFormat.readValue(t, seen), (t, f, e) -> ownFormat.readValue(t, f, e, seen),
@@ -906,8 +906,8 @@ class HubVectorsTest {
     private static String eui(byte[] octets) {
         long address = new BigInteger(1, octets).longValue();
         byte[] text = new byte[octets.length * 3 - 1];
-        MacAddressFormat format = octets.length == 6 ? MacAddressFormat.STANDARD
-                : MacAddressFormat.builder().width(MacAddressFormat.Width.EUI_64).build();
+        EuiFormat format = octets.length == 6 ? EuiFormat.STANDARD
+                : EuiFormat.builder().width(EuiFormat.Width.EUI_64).build();
         int end = format.write(text, 0, address);
         return new String(text, 0, end, StandardCharsets.US_ASCII);
     }
@@ -1367,8 +1367,8 @@ class HubVectorsTest {
         switch (format) {
             case "eui48", "eui64" -> {
                 byte[] octets = octets(value);
-                MacAddressFormat eui = MacAddressFormat.builder().width(octets.length == 6
-                        ? MacAddressFormat.Width.EUI_48 : MacAddressFormat.Width.EUI_64).build();
+                EuiFormat eui = EuiFormat.builder().width(octets.length == 6
+                        ? EuiFormat.Width.EUI_48 : EuiFormat.Width.EUI_64).build();
                 eui.write(sink, octets);
                 byte[] text = new byte[2 + octets.length * 3];
                 int end = eui.write(text, 2, new BigInteger(1, octets).longValue());
@@ -1377,18 +1377,18 @@ class HubVectorsTest {
             }
             case "ipv4" -> {
                 byte[] octets = octets(value);
-                Inet4AddressFormat.STANDARD.write(sink, (int) new BigInteger(1, octets).longValue());
+                Ipv4AddressFormat.STANDARD.write(sink, (int) new BigInteger(1, octets).longValue());
                 byte[] text = new byte[2 + 15];
-                int end = Inet4AddressFormat.STANDARD.write(text, 2, (int) new BigInteger(1, octets).longValue());
+                int end = Ipv4AddressFormat.STANDARD.write(text, 2, (int) new BigInteger(1, octets).longValue());
                 return agreed(sink, text, end);
             }
             case "ipv6" -> {
                 byte[] octets = octets(value);
                 long high = new BigInteger(1, octets).shiftRight(64).longValue();
                 long low = new BigInteger(1, octets).longValue();
-                Inet6AddressFormat.STANDARD.write(sink, high, low);
+                Ipv6AddressFormat.STANDARD.write(sink, high, low);
                 byte[] text = new byte[2 + 45];
-                int end = Inet6AddressFormat.STANDARD.write(text, 2, high, low);
+                int end = Ipv6AddressFormat.STANDARD.write(text, 2, high, low);
                 return agreed(sink, text, end);
             }
             case "cidr4", "cidr6" -> {
@@ -1402,11 +1402,11 @@ class HubVectorsTest {
                 byte[] text = new byte[2 + 49];
                 try {
                     if (prefix.length == 4) {
-                        CidrInet4NetworkFormat.STANDARD.write(sink, (int) low, length);
-                        return agreed(sink, text, CidrInet4NetworkFormat.STANDARD.write(text, 2, (int) low, length));
+                        Ipv4NetworkFormat.STANDARD.write(sink, (int) low, length);
+                        return agreed(sink, text, Ipv4NetworkFormat.STANDARD.write(text, 2, (int) low, length));
                     }
-                    CidrInet6NetworkFormat.STANDARD.write(sink, high, low, length);
-                    return agreed(sink, text, CidrInet6NetworkFormat.STANDARD.write(text, 2, high, low, length));
+                    Ipv6NetworkFormat.STANDARD.write(sink, high, low, length);
+                    return agreed(sink, text, Ipv6NetworkFormat.STANDARD.write(text, 2, high, low, length));
                 } catch (CidrConstraintException e) {
                     boolean zero = CidrNetwork.of(prefix, length).hostBitsAreZero();
                     return !zero && e.constraint() == CidrConstraintException.Constraint.ZERO_HOST_BITS

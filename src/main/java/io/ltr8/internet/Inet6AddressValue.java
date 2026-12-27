@@ -2,7 +2,7 @@ package io.ltr8.internet;
 
 /**
  * Makes the value of an IPv6 address a read admits, from its two 64-bit halves: given to
- * {@link Inet6AddressFormat#readValue(CharSequence, Inet6AddressValue)} at the read, in place of the JDK's factory, so
+ * {@link Ipv6AddressFormat#readValue(CharSequence, Inet6AddressValue)} at the read, in place of the JDK's factory, so
  * that the caller decides what is built.
  *
  * <p>A read calls it once for a text it admits, after the text is read and the format's options are judged, and

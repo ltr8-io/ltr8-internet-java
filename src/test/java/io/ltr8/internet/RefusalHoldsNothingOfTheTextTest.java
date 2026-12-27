@@ -116,11 +116,11 @@ class RefusalHoldsNothingOfTheTextTest {
 
     @Test
     void noRefusalOfAnAddressOrANetworkHoldsItsText() {
-        Inet4AddressFormat ipv4 = Inet4AddressFormat.STANDARD;
-        Inet6AddressFormat ipv6 = Inet6AddressFormat.STANDARD;
-        Inet4AddressFormat outside4 = Inet4AddressFormat.builder()
+        Ipv4AddressFormat ipv4 = Ipv4AddressFormat.STANDARD;
+        Ipv6AddressFormat ipv6 = Ipv6AddressFormat.STANDARD;
+        Ipv4AddressFormat outside4 = Ipv4AddressFormat.builder()
                 .excluding(List.of(CidrInet4Network.parse("198.51.100.0/24"))).build();
-        Inet6AddressFormat outside6 = Inet6AddressFormat.builder()
+        Ipv6AddressFormat outside6 = Ipv6AddressFormat.builder()
                 .within(List.of(CidrInet6Network.parse("2001:db8::/32"))).build();
         for (String text : List.of("198.51.100.07", "198.51.100.7.9", "198.51.100.256")) {
             each(text, ipv4::readInet4Address, ipv4::readInet4Address);
@@ -130,22 +130,22 @@ class RefusalHoldsNothingOfTheTextTest {
             each(text, ipv6::readInet6Address, ipv6::readInet6Address);
         }
         each("FE80:ABCD::7", outside6::readInet6Address, outside6::readInet6Address);
-        CidrInet4NetworkFormat cidr4 = CidrInet4NetworkFormat.STANDARD;
-        CidrInet4NetworkFormat narrow = CidrInet4NetworkFormat.builder().minPrefix(28).build();
+        Ipv4NetworkFormat cidr4 = Ipv4NetworkFormat.STANDARD;
+        Ipv4NetworkFormat narrow = Ipv4NetworkFormat.builder().minPrefix(28).build();
         for (String text : List.of("198.51.100.0/33", "198.51.100.256/24")) {
             each(text, CidrInet4Network::parse, cidr4::readCidrInet4Network);
         }
         each("198.51.100.0/24", narrow::readCidrInet4Network, narrow::readCidrInet4Network);
         each("198.51.100.7/28", narrow::readCidrInet4Network, narrow::readCidrInet4Network);
-        CidrInet6NetworkFormat cidr6 = CidrInet6NetworkFormat.STANDARD;
+        Ipv6NetworkFormat cidr6 = Ipv6NetworkFormat.STANDARD;
         for (String text : List.of("FE80:ABCD::/129", "FE80:ABCD::QZ/64")) {
             each(text, CidrInet6Network::parse, cidr6::readCidrInet6Network);
         }
-        CidrInet6NetworkFormat narrow6 = CidrInet6NetworkFormat.builder().maxPrefix(48).build();
+        Ipv6NetworkFormat narrow6 = Ipv6NetworkFormat.builder().maxPrefix(48).build();
         each("FE80:ABCD::7/64", narrow6::readCidrInet6Network, narrow6::readCidrInet6Network);
         each("FE80:ABCD::/64", narrow6::readCidrInet6Network, narrow6::readCidrInet6Network);
-        MacAddressFormat eui48 = MacAddressFormat.STANDARD;
-        MacAddressFormat eui64 = MacAddressFormat.builder().width(MacAddressFormat.Width.EUI_64).build();
+        EuiFormat eui48 = EuiFormat.STANDARD;
+        EuiFormat eui64 = EuiFormat.builder().width(EuiFormat.Width.EUI_64).build();
         for (String text : List.of("0A-1B-2C-3D-4E-5G", "0A-1B-2C-3D-4E-5F-6A-7B")) {
             each(text, eui48::readBytes, (octets, from, to) -> eui48.readValue(octets, from, to, address -> address));
         }
@@ -260,30 +260,30 @@ class RefusalHoldsNothingOfTheTextTest {
     @Test
     void noRefusedWriteHoldsWhatItWasAskedToWrite() {
         StringBuilder sink = new StringBuilder();
-        Inet4AddressFormat within4 = Inet4AddressFormat.builder()
-                .within(List.of(CidrInet4NetworkFormat.STANDARD.readCidrInet4Network("192.0.2.0/24"))).build();
-        holdsNothing("198.51.100.7", () -> within4.write(sink, Inet4AddressFormat.STANDARD.readInet4Address(
+        Ipv4AddressFormat within4 = Ipv4AddressFormat.builder()
+                .within(List.of(Ipv4NetworkFormat.STANDARD.readCidrInet4Network("192.0.2.0/24"))).build();
+        holdsNothing("198.51.100.7", () -> within4.write(sink, Ipv4AddressFormat.STANDARD.readInet4Address(
                 "198.51.100.7")));
         holdsNothing("198.51.100.7", () -> within4.write(sink, 0xC6336407));
         holdsNothing("198.51.100.7", () -> within4.write(new byte[16], 0, 0xC6336407));
         for (String text : List.of("198.51.100.7", "198.51.100.07")) {
             holdsNothing(text, () -> within4.write(sink, text));
         }
-        Inet6AddressFormat within6 = Inet6AddressFormat.builder()
-                .within(List.of(CidrInet6NetworkFormat.STANDARD.readCidrInet6Network("2001:db8::/32"))).build();
-        holdsNothing("fe80:abcd::7", () -> within6.write(sink, Inet6AddressFormat.STANDARD.readInet6Address(
+        Ipv6AddressFormat within6 = Ipv6AddressFormat.builder()
+                .within(List.of(Ipv6NetworkFormat.STANDARD.readCidrInet6Network("2001:db8::/32"))).build();
+        holdsNothing("fe80:abcd::7", () -> within6.write(sink, Ipv6AddressFormat.STANDARD.readInet6Address(
                 "FE80:ABCD::7")));
         for (String text : List.of("FE80:ABCD::7", "FE80:ABCD::QZ")) {
             holdsNothing(text, () -> within6.write(sink, text));
         }
-        CidrInet4NetworkFormat narrow4 = CidrInet4NetworkFormat.builder().minPrefix(28).build();
-        holdsNothing("198.51.100.0/24", () -> narrow4.write(sink, CidrInet4NetworkFormat.STANDARD
+        Ipv4NetworkFormat narrow4 = Ipv4NetworkFormat.builder().minPrefix(28).build();
+        holdsNothing("198.51.100.0/24", () -> narrow4.write(sink, Ipv4NetworkFormat.STANDARD
                 .readCidrInet4Network("198.51.100.0/24")));
         for (String text : List.of("198.51.100.0/24", "198.51.100.256/24")) {
             holdsNothing(text, () -> narrow4.write(sink, text));
         }
-        CidrInet6NetworkFormat narrow6 = CidrInet6NetworkFormat.builder().maxPrefix(48).build();
-        holdsNothing("fe80:abcd::/64", () -> narrow6.write(sink, CidrInet6NetworkFormat.STANDARD
+        Ipv6NetworkFormat narrow6 = Ipv6NetworkFormat.builder().maxPrefix(48).build();
+        holdsNothing("fe80:abcd::/64", () -> narrow6.write(sink, Ipv6NetworkFormat.STANDARD
                 .readCidrInet6Network("FE80:ABCD::/64")));
         HostNameFormat ascii = HostNameFormat.builder().allowIdn(false).build();
         holdsNothing("q\u00FCzx.qwz", () -> ascii.write(sink, HostNameFormat.STANDARD.readHostName("q\u00FCzx.qwz")));
@@ -306,7 +306,7 @@ class RefusalHoldsNothingOfTheTextTest {
         UriTemplateFormat levelOne = UriTemplateFormat.builder().maxLevel(1).build();
         holdsNothing("{+QZX}", () -> levelOne.write(sink, UriTemplateFormat.STANDARD.readUriTemplate("{+QZX}")));
         holdsNothing("{QZX", () -> levelOne.write(sink, "{QZX"));
-        holdsNothing("0A-1B-2C-3D-4E-5G", () -> MacAddressFormat.STANDARD.write(sink, "0A-1B-2C-3D-4E-5G"));
+        holdsNothing("0A-1B-2C-3D-4E-5G", () -> EuiFormat.STANDARD.write(sink, "0A-1B-2C-3D-4E-5G"));
         assertEquals(0, sink.length(), "a refused write appends nothing");
     }
 
@@ -318,26 +318,26 @@ class RefusalHoldsNothingOfTheTextTest {
     @Test
     void noUnwritableValueIsHeldByItsRefusal() throws Exception {
         StringBuilder sink = new StringBuilder();
-        Inet6Address scoped = Inet6Address.getByAddress(null, Inet6AddressFormat.STANDARD
+        Inet6Address scoped = Inet6Address.getByAddress(null, Ipv6AddressFormat.STANDARD
                 .readInet6Address("fe80:abcd::7").getAddress(), 3);
-        holdsNothing("fe80:abcd::7%3", () -> Inet6AddressFormat.STANDARD.write(sink, scoped));
+        holdsNothing("fe80:abcd::7%3", () -> Ipv6AddressFormat.STANDARD.write(sink, scoped));
         holdsNothing("fe80:abcd::7%3", () -> HostFormat.STANDARD.write(sink, new Host.Address(scoped)));
         holdsNothing("[fe80:abcd::7%3]:8080", () -> HostPortFormat.STANDARD.write(sink,
                 HostPort.of(new Host.Address(scoped), 8080)));
         holdsNothing("198.51.100.7:99999", () -> HostPortFormat.STANDARD.write(sink, 0xC6336407, 99999));
-        holdsNothing("198.51.100.0/40", () -> CidrInet4NetworkFormat.STANDARD.write(sink, 0xC6336400, 40));
-        holdsNothing("fe80:abcd::/200", () -> CidrInet6NetworkFormat.STANDARD.write(sink, 0xFE80ABCD00000000L, 0L,
+        holdsNothing("198.51.100.0/40", () -> Ipv4NetworkFormat.STANDARD.write(sink, 0xC6336400, 40));
+        holdsNothing("fe80:abcd::/200", () -> Ipv6NetworkFormat.STANDARD.write(sink, 0xFE80ABCD00000000L, 0L,
                 200));
-        holdsNothing("0A-1B-2C-3D-4E-5F-6A", () -> MacAddressFormat.STANDARD.write(sink, new byte[] {0x0A, 0x1B,
+        holdsNothing("0A-1B-2C-3D-4E-5F-6A", () -> EuiFormat.STANDARD.write(sink, new byte[] {0x0A, 0x1B,
             0x2C, 0x3D, 0x4E, 0x5F, 0x6A}));
-        holdsNothing("1A-0A-1B-2C-3D-4E-5F", () -> MacAddressFormat.STANDARD.write(sink, 0x1A0A1B2C3D4E5FL));
-        for (Executable unwritable : List.<Executable>of(() -> Inet6AddressFormat.STANDARD.write(sink, scoped),
+        holdsNothing("1A-0A-1B-2C-3D-4E-5F", () -> EuiFormat.STANDARD.write(sink, 0x1A0A1B2C3D4E5FL));
+        for (Executable unwritable : List.<Executable>of(() -> Ipv6AddressFormat.STANDARD.write(sink, scoped),
                 () -> HostFormat.STANDARD.write(sink, new Host.Address(scoped)),
                 () -> HostPortFormat.STANDARD.write(sink, HostPort.of(new Host.Address(scoped), 8080)),
                 () -> HostPortFormat.STANDARD.write(sink, 0xC6336407, 99999),
-                () -> CidrInet4NetworkFormat.STANDARD.write(sink, 0xC6336400, 40),
-                () -> CidrInet6NetworkFormat.STANDARD.write(sink, 0L, 0L, 200),
-                () -> MacAddressFormat.STANDARD.write(sink, new byte[7]))) {
+                () -> Ipv4NetworkFormat.STANDARD.write(sink, 0xC6336400, 40),
+                () -> Ipv6NetworkFormat.STANDARD.write(sink, 0L, 0L, 200),
+                () -> EuiFormat.STANDARD.write(sink, new byte[7]))) {
             InternetTextException refused = assertThrows(InternetTextException.class, unwritable);
             assertNull(refused.getCause(), refused::toString);
         }

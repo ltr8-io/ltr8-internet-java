@@ -91,20 +91,20 @@ class CharSequenceInputTest {
     private static final List<String[]> PADDING = List.of(new String[] {"", ""}, new String[] {"1", "1"},
             new String[] {"ab:/", "/:5f"}, new String[] {"\u00E9.", "0-"}, new String[] {"[", "]"});
 
-    private static final Inet4AddressFormat V4_WITHIN = Inet4AddressFormat.builder()
+    private static final Ipv4AddressFormat V4_WITHIN = Ipv4AddressFormat.builder()
             .within(List.of(CidrInet4Network.parse("192.0.2.0/24"), CidrInet4Network.parse("10.0.0.0/8")))
             .excluding(List.of(CidrInet4Network.parse("192.0.2.128/25"))).build();
 
-    private static final Inet6AddressFormat V6_WITHIN = Inet6AddressFormat.builder()
+    private static final Ipv6AddressFormat V6_WITHIN = Ipv6AddressFormat.builder()
             .within(List.of(CidrInet6Network.parse("2001:db8::/32"))).build();
 
-    private static final CidrInet4NetworkFormat NET4_BOUNDED = CidrInet4NetworkFormat.builder().minPrefix(8)
+    private static final Ipv4NetworkFormat NET4_BOUNDED = Ipv4NetworkFormat.builder().minPrefix(8)
             .maxPrefix(24).within(List.of(CidrInet4Network.parse("10.0.0.0/8"))).build();
 
-    private static final CidrInet6NetworkFormat NET6_WITHIN = CidrInet6NetworkFormat.builder()
+    private static final Ipv6NetworkFormat NET6_WITHIN = Ipv6NetworkFormat.builder()
             .within(List.of(CidrInet6Network.parse("2001:db8::/32"))).build();
 
-    private static final MacAddressFormat EUI64 = MacAddressFormat.builder().width(MacAddressFormat.Width.EUI_64)
+    private static final EuiFormat EUI64 = EuiFormat.builder().width(EuiFormat.Width.EUI_64)
             .build();
 
     private static final IriFormat WEB = IriFormat.builder().grammar(Iri.Grammar.URI).schemes(List.of("http"))
@@ -118,13 +118,13 @@ class CharSequenceInputTest {
     /** The entry points of the formats whose value is octets, each with its ranged form. */
     static List<Entry> octetEntries() {
         List<Entry> entries = new ArrayList<>();
-        for (Inet4AddressFormat format : List.of(Inet4AddressFormat.STANDARD, V4_WITHIN)) {
-            add(entries, format == V4_WITHIN ? "Inet4AddressFormat(within)" : "Inet4AddressFormat.STANDARD", IPV4,
+        for (Ipv4AddressFormat format : List.of(Ipv4AddressFormat.STANDARD, V4_WITHIN)) {
+            add(entries, format == V4_WITHIN ? "Ipv4AddressFormat(within)" : "Ipv4AddressFormat.STANDARD", IPV4,
                     format::readInet4Address, format::readInet4Address, format::tryReadInet4Address,
                     format::tryReadInet4Address, format::isValid, format::isValid);
         }
-        for (Inet6AddressFormat format : List.of(Inet6AddressFormat.STANDARD, V6_WITHIN)) {
-            add(entries, format == V6_WITHIN ? "Inet6AddressFormat(within)" : "Inet6AddressFormat.STANDARD", IPV6,
+        for (Ipv6AddressFormat format : List.of(Ipv6AddressFormat.STANDARD, V6_WITHIN)) {
+            add(entries, format == V6_WITHIN ? "Ipv6AddressFormat(within)" : "Ipv6AddressFormat.STANDARD", IPV6,
                     format::readInet6Address, format::readInet6Address, format::tryReadInet6Address,
                     format::tryReadInet6Address, format::isValid, format::isValid);
         }
@@ -140,18 +140,18 @@ class CharSequenceInputTest {
                 CidrInet6Network::tryParse));
         entries.add(new Entry("CidrInet6Network.isWellFormed", Kind.TEST, CIDR6, CidrInet6Network::isWellFormed,
                 CidrInet6Network::isWellFormed));
-        for (CidrInet4NetworkFormat format : List.of(CidrInet4NetworkFormat.STANDARD, NET4_BOUNDED)) {
-            add(entries, format == NET4_BOUNDED ? "CidrInet4NetworkFormat(bounded)" : "CidrInet4NetworkFormat.STANDARD",
+        for (Ipv4NetworkFormat format : List.of(Ipv4NetworkFormat.STANDARD, NET4_BOUNDED)) {
+            add(entries, format == NET4_BOUNDED ? "Ipv4NetworkFormat(bounded)" : "Ipv4NetworkFormat.STANDARD",
                     CIDR4, format::readCidrInet4Network, format::readCidrInet4Network, format::tryReadCidrInet4Network,
                     format::tryReadCidrInet4Network, format::isValid, format::isValid);
         }
-        for (CidrInet6NetworkFormat format : List.of(CidrInet6NetworkFormat.STANDARD, NET6_WITHIN)) {
-            add(entries, format == NET6_WITHIN ? "CidrInet6NetworkFormat(within)" : "CidrInet6NetworkFormat.STANDARD",
+        for (Ipv6NetworkFormat format : List.of(Ipv6NetworkFormat.STANDARD, NET6_WITHIN)) {
+            add(entries, format == NET6_WITHIN ? "Ipv6NetworkFormat(within)" : "Ipv6NetworkFormat.STANDARD",
                     CIDR6, format::readCidrInet6Network, format::readCidrInet6Network, format::tryReadCidrInet6Network,
                     format::tryReadCidrInet6Network, format::isValid, format::isValid);
         }
-        for (MacAddressFormat format : List.of(MacAddressFormat.STANDARD, EUI64)) {
-            add(entries, "MacAddressFormat(" + format.width() + ")", format == EUI64 ? MAC64 : MAC,
+        for (EuiFormat format : List.of(EuiFormat.STANDARD, EUI64)) {
+            add(entries, "EuiFormat(" + format.width() + ")", format == EUI64 ? MAC64 : MAC,
                     format::readBytes, format::readBytes, format::tryReadBytes, format::tryReadBytes, format::isValid,
                     format::isValid);
         }

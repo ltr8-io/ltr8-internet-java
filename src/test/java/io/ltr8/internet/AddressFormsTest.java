@@ -4,15 +4,15 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.ltr8.internet.MacAddressFormat.Width;
+import io.ltr8.internet.EuiFormat.Width;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /** The EUI grammars, against RFC 9542 and against the laxer readings beside it. */
 class AddressFormsTest {
 
-    private static final MacAddressFormat EUI48 = MacAddressFormat.STANDARD;
-    private static final MacAddressFormat EUI64 = MacAddressFormat.builder().width(Width.EUI_64).build();
+    private static final EuiFormat EUI48 = EuiFormat.STANDARD;
+    private static final EuiFormat EUI64 = EuiFormat.builder().width(Width.EUI_64).build();
 
     @Test
     void eui48IsSixOctetsWithOneSeparator() {

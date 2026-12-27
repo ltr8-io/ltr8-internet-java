@@ -51,20 +51,20 @@ class TryReadOfOctetsTest {
         List<String> references = List.of("https://user@www.example.com:8080/a/b?q=1#f", "a/b", "//h", "?q",
                 "http://b\u00FCcher.example/\u00E9", "mailto:a@b", "a:b", "http://[::1]/");
         List<Subject> subjects = new ArrayList<>();
-        subjects.add(new Subject("EUI-48", MacAddressFormat.STANDARD, macs));
-        subjects.add(new Subject("EUI-64", MacAddressFormat.builder().width(MacAddressFormat.Width.EUI_64).build(),
+        subjects.add(new Subject("EUI-48", EuiFormat.STANDARD, macs));
+        subjects.add(new Subject("EUI-64", EuiFormat.builder().width(EuiFormat.Width.EUI_64).build(),
                 macs));
-        subjects.add(new Subject("IPv4", Inet4AddressFormat.STANDARD, v4));
-        subjects.add(new Subject("IPv4 within", Inet4AddressFormat.builder().within(List.of(CidrInet4Network.parse(
+        subjects.add(new Subject("IPv4", Ipv4AddressFormat.STANDARD, v4));
+        subjects.add(new Subject("IPv4 within", Ipv4AddressFormat.builder().within(List.of(CidrInet4Network.parse(
                 "192.0.2.0/24"))).build(), v4));
-        subjects.add(new Subject("IPv6", Inet6AddressFormat.STANDARD, v6));
-        subjects.add(new Subject("IPv6 excluding", Inet6AddressFormat.builder().excluding(List.of(
+        subjects.add(new Subject("IPv6", Ipv6AddressFormat.STANDARD, v6));
+        subjects.add(new Subject("IPv6 excluding", Ipv6AddressFormat.builder().excluding(List.of(
                 CidrInet6Network.parse("2001:db8::/32"))).build(), v6));
-        subjects.add(new Subject("IPv4 network", CidrInet4NetworkFormat.STANDARD, cidr4));
-        subjects.add(new Subject("IPv4 network bounded", CidrInet4NetworkFormat.builder().minPrefix(8).maxPrefix(24)
+        subjects.add(new Subject("IPv4 network", Ipv4NetworkFormat.STANDARD, cidr4));
+        subjects.add(new Subject("IPv4 network bounded", Ipv4NetworkFormat.builder().minPrefix(8).maxPrefix(24)
                 .build(), cidr4));
-        subjects.add(new Subject("IPv6 network", CidrInet6NetworkFormat.STANDARD, cidr6));
-        subjects.add(new Subject("IPv6 network bounded", CidrInet6NetworkFormat.builder().maxPrefix(48).build(),
+        subjects.add(new Subject("IPv6 network", Ipv6NetworkFormat.STANDARD, cidr6));
+        subjects.add(new Subject("IPv6 network bounded", Ipv6NetworkFormat.builder().maxPrefix(48).build(),
                 cidr6));
         subjects.add(new Subject("host name", HostNameFormat.STANDARD, names));
         subjects.add(new Subject("host name of ASCII", HostNameFormat.builder().allowIdn(false).build(), names));

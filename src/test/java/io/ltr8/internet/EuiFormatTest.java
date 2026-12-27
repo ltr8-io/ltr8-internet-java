@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.ltr8.internet.MacAddressFormat.Width;
+import io.ltr8.internet.EuiFormat.Width;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
@@ -16,12 +16,12 @@ import java.util.SplittableRandom;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@link MacAddressFormat}: what it writes reads back to the same address, each form of a read answers and refuses
+ * {@link EuiFormat}: what it writes reads back to the same address, each form of a read answers and refuses
  * with the same reason and index, and its quiet reads call no refusal.
  */
-class MacAddressFormatTest {
+class EuiFormatTest {
 
-    private static final MacAddressFormat EUI64 = MacAddressFormat.builder().width(Width.EUI_64).build();
+    private static final EuiFormat EUI64 = EuiFormat.builder().width(Width.EUI_64).build();
 
     /** Texts of both widths, admitted and refused, ASCII and not, and what an EUI-48 and an EUI-64 format read. */
     private static final String[][] READS = {
@@ -48,7 +48,7 @@ class MacAddressFormatTest {
         SplittableRandom random = new SplittableRandom(48);
         for (int i = 0; i < 2_000; i++) {
             long bits = random.nextLong();
-            for (MacAddressFormat format : List.of(MacAddressFormat.STANDARD, EUI64)) {
+            for (EuiFormat format : List.of(EuiFormat.STANDARD, EUI64)) {
                 long address = format.width() == Width.EUI_48 ? bits >>> 16 : bits;
                 StringBuilder sink = new StringBuilder("> ");
                 format.write(sink, address);
@@ -70,14 +70,14 @@ class MacAddressFormatTest {
     @Test
     void aWriteChoosesUppercaseAndHyphens() {
         StringBuilder sink = new StringBuilder();
-        MacAddressFormat.STANDARD.write(sink, MacAddressFormat.STANDARD.readBytes("0a:bc:de:f0:12:34"));
+        EuiFormat.STANDARD.write(sink, EuiFormat.STANDARD.readBytes("0a:bc:de:f0:12:34"));
         assertEquals("0A-BC-DE-F0-12-34", sink.toString());
     }
 
     @Test
     void eachReadAnswersAndRefusesWithItsReasonAndIndex() {
         for (String[] row : READS) {
-            for (MacAddressFormat format : List.of(MacAddressFormat.STANDARD, EUI64)) {
+            for (EuiFormat format : List.of(EuiFormat.STANDARD, EUI64)) {
                 String text = row[0];
                 String expected = row[format == EUI64 ? 2 : 1];
                 boolean admitted = !expected.startsWith("refused");
@@ -113,17 +113,17 @@ class MacAddressFormatTest {
     void aRefusedWriteLeavesTheSinkAsItWas() {
         StringBuilder sink = new StringBuilder("kept");
         MacAddressSyntaxException refused = assertThrows(MacAddressSyntaxException.class,
-                () -> MacAddressFormat.STANDARD.write(sink, "00-00-5E-00-53:01"));
+                () -> EuiFormat.STANDARD.write(sink, "00-00-5E-00-53:01"));
         assertEquals(MacAddressSyntaxException.Reason.SEPARATOR, refused.reason());
         assertEquals(14, refused.index());
         assertEquals(InternetTextException.Reason.EUI_WIDTH, assertThrows(InternetTextException.class,
-                () -> MacAddressFormat.STANDARD.write(sink, new byte[8]),
+                () -> EuiFormat.STANDARD.write(sink, new byte[8]),
                 "an array of another width is no EUI-48 address").reason());
         assertEquals(InternetTextException.Reason.EUI_WIDTH, assertThrows(InternetTextException.class,
-                () -> MacAddressFormat.STANDARD.write(sink, 1L << 48),
+                () -> EuiFormat.STANDARD.write(sink, 1L << 48),
                 "a bit above the 48th is no EUI-48 address").reason());
         assertEquals(InternetTextException.Reason.EUI_WIDTH, assertThrows(InternetTextException.class,
-                () -> MacAddressFormat.STANDARD.write(new byte[17], 0, -1L)).reason());
+                () -> EuiFormat.STANDARD.write(new byte[17], 0, -1L)).reason());
         assertThrows(IndexOutOfBoundsException.class, () -> EUI64.write(new byte[22], 0, 0L));
         assertEquals("kept", sink.toString());
         StringBuilder full = new StringBuilder();
@@ -139,7 +139,7 @@ class MacAddressFormatTest {
         RuntimeException write = new RuntimeException("write");
         int[] handed = new int[3];
         Object[] formats = new Object[2];
-        MacAddressFormat format = MacAddressFormat.builder().width(Width.EUI_64)
+        EuiFormat format = EuiFormat.builder().width(Width.EUI_64)
                 .readRefusal((text, from, to, refusing, reason, index) -> {
                     handed[0] = refusing.width().bits();
                     handed[1] = from;
@@ -147,16 +147,16 @@ class MacAddressFormatTest {
                     formats[0] = refusing;
                     return read;
                 })
-                .writeRefusal(new MacAddressFormat.WriteRefusal() {
+                .writeRefusal(new EuiFormat.WriteRefusal() {
                     @Override
-                    public RuntimeException syntax(CharSequence text, MacAddressFormat refusing,
+                    public RuntimeException syntax(CharSequence text, EuiFormat refusing,
                             MacAddressSyntaxException.Reason reason, int index) {
                         formats[1] = refusing;
                         return write;
                     }
 
                     @Override
-                    public RuntimeException unwritable(MacAddressFormat refusing, InternetTextException.Reason reason) {
+                    public RuntimeException unwritable(EuiFormat refusing, InternetTextException.Reason reason) {
                         formats[1] = refusing;
                         return write;
                     }
@@ -170,29 +170,29 @@ class MacAddressFormatTest {
 
     @Test
     void anAddressIsWritableExactlyWhereItHasTheFormatsWidth() {
-        assertTrue(MacAddressFormat.STANDARD.isWritable(new byte[6]));
-        assertFalse(MacAddressFormat.STANDARD.isWritable(new byte[8]));
+        assertTrue(EuiFormat.STANDARD.isWritable(new byte[6]));
+        assertFalse(EuiFormat.STANDARD.isWritable(new byte[8]));
         assertTrue(EUI64.isWritable(new byte[8]));
         assertFalse(EUI64.isWritable(new byte[6]));
-        assertFalse(MacAddressFormat.STANDARD.isWritable((byte[]) null));
+        assertFalse(EuiFormat.STANDARD.isWritable((byte[]) null));
         assertFalse(EUI64.isWritable((byte[]) null));
         assertFalse(EUI64.isWritable((CharSequence) null));
         assertTrue(EUI64.isWritable("00-00-5E-FF-FE-00-53-01"));
         assertFalse(EUI64.isWritable("00-00-5E-00-53-01"));
-        assertTrue(MacAddressFormat.STANDARD.isWritable(0xFFFF_FFFF_FFFFL));
-        assertFalse(MacAddressFormat.STANDARD.isWritable(1L << 48));
-        assertFalse(MacAddressFormat.STANDARD.isWritable(-1L));
+        assertTrue(EuiFormat.STANDARD.isWritable(0xFFFF_FFFF_FFFFL));
+        assertFalse(EuiFormat.STANDARD.isWritable(1L << 48));
+        assertFalse(EuiFormat.STANDARD.isWritable(-1L));
         assertTrue(EUI64.isWritable(-1L));
-        assertEquals(Width.EUI_48, MacAddressFormat.STANDARD.width());
+        assertEquals(Width.EUI_48, EuiFormat.STANDARD.width());
         assertEquals(Width.EUI_64, EUI64.width());
     }
 
     @Test
     void theQuietReadsCallNoRefusalAndTheValueIsMadeOnceOfAnAddressAdmitted() {
-        MacAddressFormat.ReadRefusal never = (text, from, to, bits, reason, index) -> {
+        EuiFormat.ReadRefusal never = (text, from, to, bits, reason, index) -> {
             throw new AssertionError("a quiet read called the refusal");
         };
-        MacAddressFormat format = MacAddressFormat.builder().readRefusal(never).build();
+        EuiFormat format = EuiFormat.builder().readRefusal(never).build();
         int[] calls = new int[1];
         MacAddressValue<Long> counted = address -> {
             calls[0]++;
@@ -216,15 +216,15 @@ class MacAddressFormatTest {
 
     @Test
     void theBuilderDefaultsToEui48AndTheLibrarysRefusals() {
-        assertEquals(Width.EUI_48, MacAddressFormat.STANDARD.width());
-        assertEquals(Width.EUI_48, MacAddressFormat.builder().build().width());
+        assertEquals(Width.EUI_48, EuiFormat.STANDARD.width());
+        assertEquals(Width.EUI_48, EuiFormat.builder().build().width());
         assertEquals(48, Width.EUI_48.bits());
         assertEquals(64, Width.EUI_64.bits());
-        assertSame(MacAddressFormat.ReadRefusal.throwing(), MacAddressFormat.ReadRefusal.throwing());
-        assertThrows(NullPointerException.class, () -> MacAddressFormat.builder().width(null));
-        assertThrows(NullPointerException.class, () -> MacAddressFormat.builder().readRefusal(null));
-        assertThrows(NullPointerException.class, () -> MacAddressFormat.STANDARD.readValue("x", null));
-        assertThrows(NullPointerException.class, () -> MacAddressFormat.STANDARD.write(null, 0L));
+        assertSame(EuiFormat.ReadRefusal.throwing(), EuiFormat.ReadRefusal.throwing());
+        assertThrows(NullPointerException.class, () -> EuiFormat.builder().width(null));
+        assertThrows(NullPointerException.class, () -> EuiFormat.builder().readRefusal(null));
+        assertThrows(NullPointerException.class, () -> EuiFormat.STANDARD.readValue("x", null));
+        assertThrows(NullPointerException.class, () -> EuiFormat.STANDARD.write(null, 0L));
     }
 
     /** What a read answered, as text: the octets in hexadecimal, or the refusal's reason and index from {@code from}. */

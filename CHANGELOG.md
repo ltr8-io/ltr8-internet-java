@@ -7,15 +7,15 @@ is this port's own.
 
 What a caller of 1.0.1 gains, loses and must change.
 
-- **A format of each type reads it and writes it, under one set of options.** `MacAddressFormat`,
-  `Inet4AddressFormat`, `Inet6AddressFormat`, `CidrInet4NetworkFormat`, `CidrInet6NetworkFormat`, `HostNameFormat`,
+- **A format of each type reads it and writes it, under one set of options.** `EuiFormat`,
+  `Ipv4AddressFormat`, `Ipv6AddressFormat`, `Ipv4NetworkFormat`, `Ipv6NetworkFormat`, `HostNameFormat`,
   `HostFormat`, `HostPortFormat`, `MailboxFormat`, `IriFormat` and `UriTemplateFormat` are each made by a builder of
   the options the parser had, under their names, with a `readRefusal` and a `writeRefusal`, and each has a `STANDARD`
   of no option set. Each reads its type, a caller's value through a value function given at the read (`readValue`),
   and the text as given (`readString`), each with a `tryRead` beside it and `isValid`, of a whole `CharSequence`, of a
   range of one and of a range of a `byte[]`, but a template, which reads no octets. Each writes the value, its parts and
   a `String` into a `StringBuilder`, and an address, a network and an EUI into a `byte[]` too, refusing what its read
-  would refuse, and `isWritable` answers whether a write would succeed. `MacAddressFormat.Width` chooses EUI-48 or
+  would refuse, and `isWritable` answers whether a write would succeed. `EuiFormat.Width` chooses EUI-48 or
   EUI-64.
 - **The parsers and the statics that read are removed.** `InternetAddressParser`, `CidrNetworkParser`,
   `HostNameParser`, `HostParser`, `HostPortParser`, `IriReferenceParser`, `MailboxParser`, `MacAddressParser` and
@@ -41,7 +41,7 @@ What a caller of 1.0.1 gains, loses and must change.
   with its level. A network's host bits are refused at `hostBits`, handed the prefix length, where 1.0.1's
   `constraint` was handed `ZERO_HOST_BITS`; `constraint` keeps `WITHIN` and `EXCLUDING`, handed no address, as an
   address's `constraint` is handed none. A `length` refusal is handed the text's length in code points and the bound,
-  both `long`, where 1.0.1's was handed the bound alone, an `int`. `MacAddressFormat`'s `syntax` is handed no width,
+  both `long`, where 1.0.1's was handed the bound alone, an `int`. `EuiFormat`'s `syntax` is handed no width,
   which is the format's `width()`. The default refusals throw 1.0.1's exceptions, of the same reasons and constraints.
 - **A write refuses through the format's `WriteRefusal`, which is new.** It is handed the caller's own `String`, or
   the text the write of a value would have appended, spelled only once the write is refused; a write's `length` is
@@ -51,7 +51,7 @@ What a caller of 1.0.1 gains, loses and must change.
   `SCOPED_ADDRESS`, `EUI_WIDTH`, `PREFIX_LENGTH` or `PORT`, with no index and no cause.
 - **An EUI-48 past 48 bits is refused.** `MacAddress.writeEui48(address, destination, offset)` of an address with a
   bit set above the 48th wrote its low 48 bits and returned `offset + 17`: `1L << 48` wrote `00-00-00-00-00-00`, and
-  `-1L` `FF-FF-FF-FF-FF-FF`. `MacAddressFormat.STANDARD.write(destination, offset, address)` refuses it at
+  `-1L` `FF-FF-FF-FF-FF-FF`. `EuiFormat.STANDARD.write(destination, offset, address)` refuses it at
   `unwritable` with `EUI_WIDTH`, by default an `InternetTextException`, and writes nothing; and where the destination
   has too little room for such an address it refuses it so, where `writeEui48` threw an
   `IndexOutOfBoundsException`. An EUI-64 is written as `writeEui64` wrote it.
@@ -87,7 +87,7 @@ What a caller of 1.0.1 gains, loses and must change.
   formats, and `minPrefix` and `maxPrefix` of the network formats; ports and `maxLevel` stay `int`.
 - **`isWritable` replaces `violation`.** Each format's `isWritable(value)`, and `isWritable(parts...)` where it
   writes parts, answers whether that write would succeed, where `violation(value)` answered the constraint broken; it
-  never throws, answers false for null and calls no refusal. `MacAddressFormat`, `MailboxFormat` and `HostFormat`,
+  never throws, answers false for null and calls no refusal. `EuiFormat`, `MailboxFormat` and `HostFormat`,
   whose parsers had no `violation`, have it too, and every format has `isWritable(CharSequence)`.
 - **A builder's message names the format.** `schemes is empty, so the parser would admit nothing` is
   `schemes is empty, so the format would admit nothing`, and the same of `within`.

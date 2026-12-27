@@ -26,7 +26,7 @@ import java.util.OptionalLong;
  *
  * <p>Text must not change during a call, and nothing retains it after the call returns.
  */
-public final class MacAddressFormat {
+public final class EuiFormat {
 
     /** The width of the addresses a format reads and writes. */
     public enum Width {
@@ -52,7 +52,7 @@ public final class MacAddressFormat {
     private static final MacAddressValue<Object> ADMITTED = address -> Boolean.TRUE;
 
     /** The format of EUI-48 addresses: no option set, and the library's refusals. */
-    public static final MacAddressFormat STANDARD = builder().build();
+    public static final EuiFormat STANDARD = builder().build();
 
     private final Width width;
     private final MacAddressValue<byte[]> bytes;
@@ -61,7 +61,7 @@ public final class MacAddressFormat {
     /** {@link #readRefusal} as the read behind every form calls it, made once so that a read captures nothing. */
     private final MacAddressRefusal<Object> throwing;
 
-    private MacAddressFormat(Builder builder) {
+    private EuiFormat(Builder builder) {
         this.width = builder.width;
         this.bytes = width == Width.EUI_48 ? MacAddress.EUI48 : MacAddress.EUI64;
         this.readRefusal = builder.readRefusal;
@@ -400,7 +400,7 @@ public final class MacAddressFormat {
     }
 
     /**
-     * What a read of a {@link MacAddressFormat} throws in place of an address it refuses: the format is built with one,
+     * What a read of a {@link EuiFormat} throws in place of an address it refuses: the format is built with one,
      * and throws what it answers, so that the caller owns the refusal's type and its wording. It is given what the read
      * was, the sequence and the range, the format that refused, whose {@link #width()} the text is not of, and why it
      * refused, and answers the exception to throw, which must not be null. It is called only where a read refuses, and
@@ -418,7 +418,7 @@ public final class MacAddressFormat {
          * @param reason what was wrong, as {@link MacAddressSyntaxException#reason()} says it
          * @param index where, as {@link MacAddressSyntaxException#index()} says it: into {@code text}
          */
-        RuntimeException syntax(CharSequence text, int from, int to, MacAddressFormat format, Reason reason, int index);
+        RuntimeException syntax(CharSequence text, int from, int to, EuiFormat format, Reason reason, int index);
 
         /** The refusal a format reads with where it is given none: a {@link MacAddressSyntaxException}. */
         static ReadRefusal throwing() {
@@ -427,7 +427,7 @@ public final class MacAddressFormat {
     }
 
     /**
-     * What a write of a {@link MacAddressFormat} throws in place of a value it refuses: the format is built with one.
+     * What a write of a {@link EuiFormat} throws in place of a value it refuses: the format is built with one.
      * Each method is handed the format that refused and why, and {@link #syntax} the text, and answers the exception
      * to throw, which must not be null. It is called only where a write refuses; the sink is then as it was. No method
      * has a default, so that a refusal answers each kind itself.
@@ -442,14 +442,14 @@ public final class MacAddressFormat {
          * The exception for {@code text}, a {@code String} written, which the read of {@code format}, of its width,
          * refuses for {@code reason} at {@code index}, an index into {@code text}.
          */
-        RuntimeException syntax(CharSequence text, MacAddressFormat format, Reason reason, int index);
+        RuntimeException syntax(CharSequence text, EuiFormat format, Reason reason, int index);
 
         /**
          * The exception for octets or a number written that are no address of the width of {@code format}, which it
          * has no text for: {@code reason} is {@link InternetTextException.Reason#EUI_WIDTH}. Nothing of the value is
          * handed, since the format cannot spell it.
          */
-        RuntimeException unwritable(MacAddressFormat format, InternetTextException.Reason reason);
+        RuntimeException unwritable(EuiFormat format, InternetTextException.Reason reason);
 
         /**
          * The refusal a format writes with where it is given none: a {@link MacAddressSyntaxException}, or an
@@ -459,7 +459,7 @@ public final class MacAddressFormat {
             return ThrowingFormatRefusals.MAC_WRITE;
         }
     }
-    /** The width of a {@link MacAddressFormat} and its refusals, each the library's until given. */
+    /** The width of a {@link EuiFormat} and its refusals, each the library's until given. */
     public static final class Builder {
 
         private Width width = Width.EUI_48;
@@ -487,8 +487,8 @@ public final class MacAddressFormat {
             return this;
         }
 
-        public MacAddressFormat build() {
-            return new MacAddressFormat(this);
+        public EuiFormat build() {
+            return new EuiFormat(this);
         }
     }
 }

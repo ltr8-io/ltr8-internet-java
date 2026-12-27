@@ -51,24 +51,24 @@ class ReadRefusalHandedTest {
     }
 
     private static final List<Refused> REFUSED = List.of(
-            new Refused("MacAddressFormat", MacAddressFormat::builder, "00-00-5E-00-53-0G", "syntax"),
-            new Refused("Inet4AddressFormat", Inet4AddressFormat::builder, "192.0.2.01", "syntax"),
-            new Refused("Inet4AddressFormat", () -> Inet4AddressFormat.builder().within(List.of(
+            new Refused("EuiFormat", EuiFormat::builder, "00-00-5E-00-53-0G", "syntax"),
+            new Refused("Ipv4AddressFormat", Ipv4AddressFormat::builder, "192.0.2.01", "syntax"),
+            new Refused("Ipv4AddressFormat", () -> Ipv4AddressFormat.builder().within(List.of(
                     CidrInet4Network.parse("192.0.2.0/24"))), "198.51.100.1", "constraint"),
-            new Refused("Inet6AddressFormat", Inet6AddressFormat::builder, "1::2::3", "syntax"),
-            new Refused("Inet6AddressFormat", () -> Inet6AddressFormat.builder().excluding(List.of(
+            new Refused("Ipv6AddressFormat", Ipv6AddressFormat::builder, "1::2::3", "syntax"),
+            new Refused("Ipv6AddressFormat", () -> Ipv6AddressFormat.builder().excluding(List.of(
                     CidrInet6Network.parse("2001:db8::/32"))), "2001:db8::1", "constraint"),
-            new Refused("CidrInet4NetworkFormat", CidrInet4NetworkFormat::builder, "10.0.0.0/33", "syntax"),
-            new Refused("CidrInet4NetworkFormat", CidrInet4NetworkFormat::builder, "10.0.0.1/8", "hostBits"),
-            new Refused("CidrInet4NetworkFormat", () -> CidrInet4NetworkFormat.builder().within(List.of(
+            new Refused("Ipv4NetworkFormat", Ipv4NetworkFormat::builder, "10.0.0.0/33", "syntax"),
+            new Refused("Ipv4NetworkFormat", Ipv4NetworkFormat::builder, "10.0.0.1/8", "hostBits"),
+            new Refused("Ipv4NetworkFormat", () -> Ipv4NetworkFormat.builder().within(List.of(
                     CidrInet4Network.parse("192.0.2.0/24"))), "198.51.100.0/24", "constraint"),
-            new Refused("CidrInet4NetworkFormat", () -> CidrInet4NetworkFormat.builder().minPrefix(16), "10.0.0.0/8",
+            new Refused("Ipv4NetworkFormat", () -> Ipv4NetworkFormat.builder().minPrefix(16), "10.0.0.0/8",
                     "bound"),
-            new Refused("CidrInet6NetworkFormat", CidrInet6NetworkFormat::builder, "::/129", "syntax"),
-            new Refused("CidrInet6NetworkFormat", CidrInet6NetworkFormat::builder, "2001:db8::1/32", "hostBits"),
-            new Refused("CidrInet6NetworkFormat", () -> CidrInet6NetworkFormat.builder().excluding(List.of(
+            new Refused("Ipv6NetworkFormat", Ipv6NetworkFormat::builder, "::/129", "syntax"),
+            new Refused("Ipv6NetworkFormat", Ipv6NetworkFormat::builder, "2001:db8::1/32", "hostBits"),
+            new Refused("Ipv6NetworkFormat", () -> Ipv6NetworkFormat.builder().excluding(List.of(
                     CidrInet6Network.parse("2001:db8::/32"))), "2001:db8:1::/48", "constraint"),
-            new Refused("CidrInet6NetworkFormat", () -> CidrInet6NetworkFormat.builder().maxPrefix(32),
+            new Refused("Ipv6NetworkFormat", () -> Ipv6NetworkFormat.builder().maxPrefix(32),
                     "2001:db8::/64", "bound"),
             new Refused("HostNameFormat", HostNameFormat::builder, "a..b", "syntax"),
             new Refused("HostNameFormat", () -> HostNameFormat.builder().allowIdn(false), "xn--bcher-kva.example",
@@ -161,8 +161,8 @@ class ReadRefusalHandedTest {
     /** Each method of every format's read refusal is reached by a case above. */
     @Test
     void everyMethodOfEveryReadRefusalIsReached() throws Exception {
-        for (String format : List.of("MacAddressFormat", "Inet4AddressFormat", "Inet6AddressFormat",
-                "CidrInet4NetworkFormat", "CidrInet6NetworkFormat", "HostNameFormat", "HostFormat", "HostPortFormat",
+        for (String format : List.of("EuiFormat", "Ipv4AddressFormat", "Ipv6AddressFormat",
+                "Ipv4NetworkFormat", "Ipv6NetworkFormat", "HostNameFormat", "HostFormat", "HostPortFormat",
                 "MailboxFormat", "IriFormat", "UriTemplateFormat")) {
             for (Method method : Class.forName("io.ltr8.internet." + format + "$ReadRefusal").getDeclaredMethods()) {
                 if (Modifier.isStatic(method.getModifiers())) {

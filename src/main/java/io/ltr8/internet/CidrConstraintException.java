@@ -1,7 +1,7 @@
 package io.ltr8.internet;
 
 /**
- * Thrown by a read of {@link CidrInet4NetworkFormat} or {@link CidrInet6NetworkFormat} with its default refusal when
+ * Thrown by a read of {@link Ipv4NetworkFormat} or {@link Ipv6NetworkFormat} with its default refusal when
  * the text is a network and the format's options refuse it, and by a write that refuses a network: a different type
  * from {@link CidrSyntaxException} so that text not of the format and a value outside the options are told apart.
  * {@link #constraint()} names what refused it; the message is for reading, and may change.

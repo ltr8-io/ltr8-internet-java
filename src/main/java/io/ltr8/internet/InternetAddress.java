@@ -8,8 +8,8 @@ import java.util.Objects;
 /**
  * IPv4 and IPv6 addresses read from text and written back: RFC 3986's {@code IPv4address} (four {@code dec-octet}s,
  * no leading zeros, no short or integer forms) and RFC 4291 §2.2's IPv6 text forms, written in RFC 5952's spelling.
- * The value is the JDK's {@link Inet4Address} or {@link Inet6Address}. {@link Inet4AddressFormat} and
- * {@link Inet6AddressFormat} read and write them: {@code STANDARD} reads every address, and a builder adds the networks
+ * The value is the JDK's {@link Inet4Address} or {@link Inet6Address}. {@link Ipv4AddressFormat} and
+ * {@link Ipv6AddressFormat} read and write them: {@code STANDARD} reads every address, and a builder adds the networks
  * an address must lie within or outside, and the caller's own refusals in place of the library's exceptions; a read's
  * value function, given at the read, makes the caller's value in place of the JDK's. This class holds the JDK's value
  * of an address's bits and its text.
@@ -41,7 +41,7 @@ public final class InternetAddress {
 
     /**
      * The JDK's value of the IPv4 address {@code address}, as {@link Inet4AddressValue#of} receives one: the value
-     * {@link Inet4AddressFormat#readInet4Address(CharSequence)} makes, so that {@code InternetAddress::inet4Address} is
+     * {@link Ipv4AddressFormat#readInet4Address(CharSequence)} makes, so that {@code InternetAddress::inet4Address} is
      * that function.
      */
     public static Inet4Address inet4Address(int address) {
@@ -50,7 +50,7 @@ public final class InternetAddress {
 
     /**
      * The JDK's value of the IPv6 address whose halves are {@code high} and {@code low}, as
-     * {@link Inet6AddressValue#of} receives them: the value {@link Inet6AddressFormat#readInet6Address(CharSequence)}
+     * {@link Inet6AddressValue#of} receives them: the value {@link Ipv6AddressFormat#readInet6Address(CharSequence)}
      * makes, an {@link Inet6Address} for an IPv4-mapped address too, so that {@code InternetAddress::inet6Address} is
      * that function.
      */
@@ -68,12 +68,12 @@ public final class InternetAddress {
         return ipv6Text(address.getAddress());
     }
 
-    /** A builder of the engine of {@link Inet4AddressFormat}. */
+    /** A builder of the engine of {@link Ipv4AddressFormat}. */
     static InternetAddressParser.Builder<CidrInet4Network> ipv4Parser() {
         return new InternetAddressParser.Builder<>(AddressFamily.IPV4);
     }
 
-    /** A builder of the engine of {@link Inet6AddressFormat}. */
+    /** A builder of the engine of {@link Ipv6AddressFormat}. */
     static InternetAddressParser.Builder<CidrInet6Network> ipv6Parser() {
         return new InternetAddressParser.Builder<>(AddressFamily.IPV6);
     }

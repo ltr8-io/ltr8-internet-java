@@ -18,8 +18,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 /** A CIDR network's text, read to a value of its family, and the value's containment. */
 class CidrNetworkTest {
 
-    private static final Inet4AddressFormat IPV4 = Inet4AddressFormat.STANDARD;
-    private static final Inet6AddressFormat IPV6 = Inet6AddressFormat.STANDARD;
+    private static final Ipv4AddressFormat IPV4 = Ipv4AddressFormat.STANDARD;
+    private static final Ipv6AddressFormat IPV6 = Ipv6AddressFormat.STANDARD;
 
     @Test
     void aNetworkIsAValueWithContainment() {
@@ -87,7 +87,7 @@ class CidrNetworkTest {
         assertEquals(index, thrown.index(), text);
         assertTrue(CidrInet4Network.tryParse(text).isEmpty());
         assertFalse(CidrInet4Network.isWellFormed(text));
-        assertTrue(CidrInet4NetworkFormat.STANDARD.tryReadCidrInet4Network(text).isEmpty());
+        assertTrue(Ipv4NetworkFormat.STANDARD.tryReadCidrInet4Network(text).isEmpty());
     }
 
     @ParameterizedTest

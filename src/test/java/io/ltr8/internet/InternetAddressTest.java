@@ -20,8 +20,8 @@ import org.junit.jupiter.api.Test;
 /** RFC 3986's {@code IPv4address} and RFC 4291 §2.2's IPv6 text forms, read to the JDK's values and written back. */
 class InternetAddressTest {
 
-    private static final Inet4AddressFormat IPV4 = Inet4AddressFormat.STANDARD;
-    private static final Inet6AddressFormat IPV6 = Inet6AddressFormat.STANDARD;
+    private static final Ipv4AddressFormat IPV4 = Ipv4AddressFormat.STANDARD;
+    private static final Ipv6AddressFormat IPV6 = Ipv6AddressFormat.STANDARD;
 
     private static byte[] hex(String octets) {
         return HexFormat.of().parseHex(octets);

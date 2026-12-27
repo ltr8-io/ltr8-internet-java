@@ -17,8 +17,8 @@ import org.junit.jupiter.api.Test;
  */
 class AddressScannerEquivalenceTest {
 
-    private static final Inet4AddressFormat IPV4 = Inet4AddressFormat.STANDARD;
-    private static final Inet6AddressFormat IPV6 = Inet6AddressFormat.STANDARD;
+    private static final Ipv4AddressFormat IPV4 = Ipv4AddressFormat.STANDARD;
+    private static final Ipv6AddressFormat IPV6 = Ipv6AddressFormat.STANDARD;
 
     private static final String ALPHABET = "0125.:af%";
 

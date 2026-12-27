@@ -10,117 +10,117 @@ final class HeldWriteRefusals {
     private HeldWriteRefusals() {
     }
 
-    static MacAddressFormat.WriteRefusal mac(RuntimeException held) {
-        return new MacAddressFormat.WriteRefusal() {
+    static EuiFormat.WriteRefusal mac(RuntimeException held) {
+        return new EuiFormat.WriteRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, MacAddressFormat format,
+            public RuntimeException syntax(CharSequence text, EuiFormat format,
                     MacAddressSyntaxException.Reason reason, int index) {
                 return held;
             }
 
             @Override
-            public RuntimeException unwritable(MacAddressFormat format, InternetTextException.Reason reason) {
+            public RuntimeException unwritable(EuiFormat format, InternetTextException.Reason reason) {
                 return held;
             }
         };
     }
 
-    static Inet4AddressFormat.WriteRefusal inet4(RuntimeException held) {
-        return new Inet4AddressFormat.WriteRefusal() {
+    static Ipv4AddressFormat.WriteRefusal inet4(RuntimeException held) {
+        return new Ipv4AddressFormat.WriteRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, Inet4AddressFormat format,
+            public RuntimeException syntax(CharSequence text, Ipv4AddressFormat format,
                     InternetAddressSyntaxException.Reason reason, int index) {
                 return held;
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, Inet4AddressFormat format,
+            public RuntimeException constraint(CharSequence text, Ipv4AddressFormat format,
                     InternetAddressConstraintException.Constraint constraint) {
                 return held;
             }
         };
     }
 
-    static Inet6AddressFormat.WriteRefusal inet6(RuntimeException held) {
-        return new Inet6AddressFormat.WriteRefusal() {
+    static Ipv6AddressFormat.WriteRefusal inet6(RuntimeException held) {
+        return new Ipv6AddressFormat.WriteRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, Inet6AddressFormat format,
+            public RuntimeException syntax(CharSequence text, Ipv6AddressFormat format,
                     InternetAddressSyntaxException.Reason reason, int index) {
                 return held;
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, Inet6AddressFormat format,
+            public RuntimeException constraint(CharSequence text, Ipv6AddressFormat format,
                     InternetAddressConstraintException.Constraint constraint) {
                 return held;
             }
 
             @Override
-            public RuntimeException unwritable(Inet6AddressFormat format, InternetTextException.Reason reason) {
+            public RuntimeException unwritable(Ipv6AddressFormat format, InternetTextException.Reason reason) {
                 return held;
             }
         };
     }
 
-    static CidrInet4NetworkFormat.WriteRefusal cidr4(RuntimeException held) {
-        return new CidrInet4NetworkFormat.WriteRefusal() {
+    static Ipv4NetworkFormat.WriteRefusal cidr4(RuntimeException held) {
+        return new Ipv4NetworkFormat.WriteRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, CidrInet4NetworkFormat format,
+            public RuntimeException syntax(CharSequence text, Ipv4NetworkFormat format,
                     CidrSyntaxException.Reason reason, int index) {
                 return held;
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, CidrInet4NetworkFormat format,
+            public RuntimeException constraint(CharSequence text, Ipv4NetworkFormat format,
                     CidrConstraintException.Constraint constraint) {
                 return held;
             }
 
             @Override
-            public RuntimeException hostBits(CharSequence text, CidrInet4NetworkFormat format, long prefixLength) {
+            public RuntimeException hostBits(CharSequence text, Ipv4NetworkFormat format, long prefixLength) {
                 return held;
             }
 
             @Override
-            public RuntimeException bound(CharSequence text, CidrInet4NetworkFormat format,
+            public RuntimeException bound(CharSequence text, Ipv4NetworkFormat format,
                     CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
                 return held;
             }
 
             @Override
-            public RuntimeException unwritable(CidrInet4NetworkFormat format, InternetTextException.Reason reason) {
+            public RuntimeException unwritable(Ipv4NetworkFormat format, InternetTextException.Reason reason) {
                 return held;
             }
         };
     }
 
-    static CidrInet6NetworkFormat.WriteRefusal cidr6(RuntimeException held) {
-        return new CidrInet6NetworkFormat.WriteRefusal() {
+    static Ipv6NetworkFormat.WriteRefusal cidr6(RuntimeException held) {
+        return new Ipv6NetworkFormat.WriteRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, CidrInet6NetworkFormat format,
+            public RuntimeException syntax(CharSequence text, Ipv6NetworkFormat format,
                     CidrSyntaxException.Reason reason, int index) {
                 return held;
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, CidrInet6NetworkFormat format,
+            public RuntimeException constraint(CharSequence text, Ipv6NetworkFormat format,
                     CidrConstraintException.Constraint constraint) {
                 return held;
             }
 
             @Override
-            public RuntimeException hostBits(CharSequence text, CidrInet6NetworkFormat format, long prefixLength) {
+            public RuntimeException hostBits(CharSequence text, Ipv6NetworkFormat format, long prefixLength) {
                 return held;
             }
 
             @Override
-            public RuntimeException bound(CharSequence text, CidrInet6NetworkFormat format,
+            public RuntimeException bound(CharSequence text, Ipv6NetworkFormat format,
                     CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
                 return held;
             }
 
             @Override
-            public RuntimeException unwritable(CidrInet6NetworkFormat format, InternetTextException.Reason reason) {
+            public RuntimeException unwritable(Ipv6NetworkFormat format, InternetTextException.Reason reason) {
                 return held;
             }
         };

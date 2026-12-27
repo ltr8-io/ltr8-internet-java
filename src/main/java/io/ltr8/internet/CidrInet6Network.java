@@ -13,7 +13,7 @@ import java.util.Optional;
  * share; the arithmetic itself is {@code CidrBits}, which this delegates to over its own octets.
  *
  * <p>{@link #parse} reads a network and leaves its host bits to {@link #hostBitsAreZero};
- * {@link CidrInet6NetworkFormat} reads one with its host bits judged and its options, and writes it. Text is any
+ * {@link Ipv6NetworkFormat} reads one with its host bits judged and its options, and writes it. Text is any
  * {@link CharSequence}, read in place: copied only to build a refusal, and taken whole or as a range
  * {@code [from, to)}. It must not change during a call, and nothing retains it after the call returns.
  */

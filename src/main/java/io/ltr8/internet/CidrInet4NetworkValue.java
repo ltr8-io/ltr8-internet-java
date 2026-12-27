@@ -2,7 +2,7 @@ package io.ltr8.internet;
 
 /**
  * Makes the value of an IPv4 network a read admits, from its address and prefix length: given to
- * {@link CidrInet4NetworkFormat#readValue(CharSequence, CidrInet4NetworkValue)} at the read, in place of
+ * {@link Ipv4NetworkFormat#readValue(CharSequence, CidrInet4NetworkValue)} at the read, in place of
  * {@link CidrInet4Network}'s constructor, so that the caller decides what is built. A read calls it once for a text
  * it admits, after the options are judged, and never for one it refuses.
  *

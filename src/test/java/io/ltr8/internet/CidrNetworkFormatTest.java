@@ -17,7 +17,7 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@link CidrInet4NetworkFormat} and {@link CidrInet6NetworkFormat}: what each writes reads back to the same network,
+ * {@link Ipv4NetworkFormat} and {@link Ipv6NetworkFormat}: what each writes reads back to the same network,
  * each form of a read answers and refuses as the whole read does, and a network of host bits set, or one the options
  * refuse, is not written.
  */
@@ -58,10 +58,10 @@ class CidrNetworkFormatTest {
         {"1::2::3/64", "syntax ADDRESS at 5, caused by SECOND_COMPRESSION at 5",
             "syntax ADDRESS at 5, caused by SECOND_COMPRESSION at 5"}};
 
-    private static final CidrInet4NetworkFormat FOUR = CidrInet4NetworkFormat.builder().minPrefix(8).maxPrefix(30)
+    private static final Ipv4NetworkFormat FOUR = Ipv4NetworkFormat.builder().minPrefix(8).maxPrefix(30)
             .within(List.of(CidrInet4Network.parse("10.0.0.0/8"))).excluding(List.of(CidrInet4Network.parse(
                     "10.1.0.0/16"))).build();
-    private static final CidrInet6NetworkFormat SIX = CidrInet6NetworkFormat.builder().minPrefix(16).maxPrefix(64)
+    private static final Ipv6NetworkFormat SIX = Ipv6NetworkFormat.builder().minPrefix(16).maxPrefix(64)
             .within(List.of(CidrInet6Network.parse("2001:db8::/32"))).excluding(List.of(CidrInet6Network.parse(
                     "2001:db8:1::/48"))).build();
 
@@ -72,16 +72,16 @@ class CidrNetworkFormatTest {
             int length4 = random.nextInt(33);
             int address = length4 == 0 ? 0 : random.nextInt() & -1 << 32 - length4;
             StringBuilder sink = new StringBuilder();
-            CidrInet4NetworkFormat.STANDARD.write(sink, address, length4);
+            Ipv4NetworkFormat.STANDARD.write(sink, address, length4);
             String text = sink.toString();
-            CidrInet4Network network = CidrInet4NetworkFormat.STANDARD.readCidrInet4Network(text);
+            CidrInet4Network network = Ipv4NetworkFormat.STANDARD.readCidrInet4Network(text);
             assertEquals(CidrInet4Network.of(address, length4), network, text);
             assertEquals(network.text(), text, "the format writes what the value's text is");
             StringBuilder again = new StringBuilder();
-            CidrInet4NetworkFormat.STANDARD.write(again, network);
+            Ipv4NetworkFormat.STANDARD.write(again, network);
             assertEquals(text, again.toString());
             byte[] octets = new byte[24];
-            int end = CidrInet4NetworkFormat.STANDARD.write(octets, 2, address, length4);
+            int end = Ipv4NetworkFormat.STANDARD.write(octets, 2, address, length4);
             assertEquals(text, new String(octets, 2, end - 2, StandardCharsets.US_ASCII));
 
             int length6 = random.nextInt(129);
@@ -92,22 +92,22 @@ class CidrNetworkFormatTest {
             high &= highMask;
             low &= lowMask;
             StringBuilder six = new StringBuilder();
-            CidrInet6NetworkFormat.STANDARD.write(six, high, low, length6);
+            Ipv6NetworkFormat.STANDARD.write(six, high, low, length6);
             String text6 = six.toString();
-            CidrInet6Network network6 = CidrInet6NetworkFormat.STANDARD.readCidrInet6Network(text6);
+            CidrInet6Network network6 = Ipv6NetworkFormat.STANDARD.readCidrInet6Network(text6);
             assertEquals(CidrInet6Network.of(high, low, length6), network6, text6);
             assertEquals(network6.text(), text6);
             byte[] octets6 = new byte[60];
-            int end6 = CidrInet6NetworkFormat.STANDARD.write(octets6, 1, high, low, length6);
+            int end6 = Ipv6NetworkFormat.STANDARD.write(octets6, 1, high, low, length6);
             assertEquals(text6, new String(octets6, 1, end6 - 1, StandardCharsets.US_ASCII));
-            assertEquals(List.of(high, low, length6), CidrInet6NetworkFormat.STANDARD.readValue(text6, List::of));
+            assertEquals(List.of(high, low, length6), Ipv6NetworkFormat.STANDARD.readValue(text6, List::of));
         }
     }
 
     @Test
     void eachReadAnswersAndRefusesWithItsReasonIndexAndConstraint() {
         for (String[] row : READS4) {
-            for (CidrInet4NetworkFormat format : List.of(CidrInet4NetworkFormat.STANDARD, FOUR)) {
+            for (Ipv4NetworkFormat format : List.of(Ipv4NetworkFormat.STANDARD, FOUR)) {
                 String text = row[0];
                 String expected = row[format == FOUR ? 2 : 1];
                 InternetAddressFormatTest.same(text, expected, CidrNetworkFormatTest::outcome,
@@ -119,7 +119,7 @@ class CidrNetworkFormatTest {
             }
         }
         for (String[] row : READS6) {
-            for (CidrInet6NetworkFormat format : List.of(CidrInet6NetworkFormat.STANDARD, SIX)) {
+            for (Ipv6NetworkFormat format : List.of(Ipv6NetworkFormat.STANDARD, SIX)) {
                 String text = row[0];
                 String expected = row[format == SIX ? 2 : 1];
                 InternetAddressFormatTest.same(text, expected, CidrNetworkFormatTest::outcome,
@@ -132,12 +132,12 @@ class CidrNetworkFormatTest {
         }
         assertEquals(OptionalLong.of(8), FOUR.minPrefix());
         assertEquals(OptionalLong.of(64), SIX.maxPrefix());
-        assertEquals(OptionalLong.empty(), CidrInet6NetworkFormat.STANDARD.minPrefix());
-        assertEquals(OptionalLong.empty(), CidrInet4NetworkFormat.STANDARD.maxPrefix());
+        assertEquals(OptionalLong.empty(), Ipv6NetworkFormat.STANDARD.minPrefix());
+        assertEquals(OptionalLong.empty(), Ipv4NetworkFormat.STANDARD.maxPrefix());
         assertEquals(Optional.of(List.of(CidrInet4Network.parse("10.0.0.0/8"))), FOUR.within());
         assertEquals(Optional.of(List.of(CidrInet6Network.parse("2001:db8:1::/48"))), SIX.excluding());
-        assertEquals(Optional.empty(), CidrInet4NetworkFormat.STANDARD.within());
-        assertEquals(Optional.empty(), CidrInet6NetworkFormat.STANDARD.excluding());
+        assertEquals(Optional.empty(), Ipv4NetworkFormat.STANDARD.within());
+        assertEquals(Optional.empty(), Ipv6NetworkFormat.STANDARD.excluding());
     }
 
     /**
@@ -161,10 +161,10 @@ class CidrNetworkFormatTest {
     void aWriteOfHostBitsOrOfANetworkTheOptionsRefuseAppendsNothing() {
         StringBuilder sink = new StringBuilder("kept");
         assertEquals(Constraint.ZERO_HOST_BITS, assertThrows(CidrConstraintException.class,
-                () -> CidrInet4NetworkFormat.STANDARD.write(sink, CidrInet4Network.parse("192.0.2.1/24")))
+                () -> Ipv4NetworkFormat.STANDARD.write(sink, CidrInet4Network.parse("192.0.2.1/24")))
                 .constraint());
         assertEquals(Constraint.ZERO_HOST_BITS, assertThrows(CidrConstraintException.class,
-                () -> CidrInet6NetworkFormat.STANDARD.write(sink, CidrInet6Network.parse("2001:db8::1/32")))
+                () -> Ipv6NetworkFormat.STANDARD.write(sink, CidrInet6Network.parse("2001:db8::1/32")))
                 .constraint());
         assertEquals(Constraint.MIN_PREFIX, assertThrows(CidrConstraintException.class,
                 () -> FOUR.write(sink, 0x0A000000, 7)).constraint());
@@ -179,21 +179,21 @@ class CidrNetworkFormatTest {
         assertEquals(Constraint.WITHIN, assertThrows(CidrConstraintException.class,
                 () -> SIX.write(new byte[60], 0, 0x20010DB900000000L, 0, 32)).constraint());
         assertEquals(InternetTextException.Reason.PREFIX_LENGTH, assertThrows(InternetTextException.class,
-                () -> CidrInet4NetworkFormat.STANDARD.write(sink, 0, 33)).reason());
+                () -> Ipv4NetworkFormat.STANDARD.write(sink, 0, 33)).reason());
         assertEquals(InternetTextException.Reason.PREFIX_LENGTH, assertThrows(InternetTextException.class,
-                () -> CidrInet6NetworkFormat.STANDARD.write(sink, 0, 0, -1)).reason());
+                () -> Ipv6NetworkFormat.STANDARD.write(sink, 0, 0, -1)).reason());
         assertEquals(InternetTextException.Reason.PREFIX_LENGTH, assertThrows(InternetTextException.class,
-                () -> CidrInet6NetworkFormat.STANDARD.write(new byte[50], 0, 0, 0, 129)).reason());
+                () -> Ipv6NetworkFormat.STANDARD.write(new byte[50], 0, 0, 0, 129)).reason());
         assertEquals(InternetTextException.Reason.PREFIX_LENGTH, assertThrows(InternetTextException.class,
-                () -> CidrInet4NetworkFormat.STANDARD.write(new byte[20], 0, 0, -1)).reason());
+                () -> Ipv4NetworkFormat.STANDARD.write(new byte[20], 0, 0, -1)).reason());
         assertEquals("kept", sink.toString());
-        assertFalse(CidrInet6NetworkFormat.STANDARD.isWritable(0, 0, 129));
-        assertFalse(CidrInet6NetworkFormat.STANDARD.isWritable(0, 0, -1));
-        assertFalse(CidrInet4NetworkFormat.STANDARD.isWritable(0, 33));
-        assertFalse(CidrInet4NetworkFormat.STANDARD.isWritable(0, -1));
-        assertTrue(CidrInet6NetworkFormat.STANDARD.isWritable(0, 0, 128));
-        assertTrue(CidrInet4NetworkFormat.STANDARD.isWritable(0, 32));
-        assertFalse(CidrInet4NetworkFormat.STANDARD.isWritable(1, 31), "host bits set");
+        assertFalse(Ipv6NetworkFormat.STANDARD.isWritable(0, 0, 129));
+        assertFalse(Ipv6NetworkFormat.STANDARD.isWritable(0, 0, -1));
+        assertFalse(Ipv4NetworkFormat.STANDARD.isWritable(0, 33));
+        assertFalse(Ipv4NetworkFormat.STANDARD.isWritable(0, -1));
+        assertTrue(Ipv6NetworkFormat.STANDARD.isWritable(0, 0, 128));
+        assertTrue(Ipv4NetworkFormat.STANDARD.isWritable(0, 32));
+        assertFalse(Ipv4NetworkFormat.STANDARD.isWritable(1, 31), "host bits set");
         assertTrue(FOUR.isWritable(CidrInet4Network.parse("10.2.0.0/16")));
         assertFalse(FOUR.isWritable(0x0A000000, 31));
         assertFalse(SIX.isWritable(CidrInet6Network.parse("2001:db9::/32")));
@@ -212,28 +212,28 @@ class CidrNetworkFormatTest {
         RuntimeException answered = new RuntimeException();
         int[] handed = new int[2];
         List<Object> formats = new ArrayList<>();
-        CidrInet4NetworkFormat format = CidrInet4NetworkFormat.builder().maxPrefix(24)
-                .readRefusal(new CidrInet4NetworkFormat.ReadRefusal() {
+        Ipv4NetworkFormat format = Ipv4NetworkFormat.builder().maxPrefix(24)
+                .readRefusal(new Ipv4NetworkFormat.ReadRefusal() {
                     @Override
-                    public RuntimeException syntax(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+                    public RuntimeException syntax(CharSequence text, int from, int to, Ipv4NetworkFormat format,
                             CidrSyntaxException.Reason reason, int index) {
                         throw new AssertionError("refused as syntax");
                     }
 
                     @Override
                     public RuntimeException constraint(CharSequence text, int from, int to,
-                            CidrInet4NetworkFormat format, Constraint constraint) {
+                            Ipv4NetworkFormat format, Constraint constraint) {
                         throw new AssertionError("refused for " + constraint + ", which is a bound");
                     }
 
                     @Override
-                    public RuntimeException hostBits(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+                    public RuntimeException hostBits(CharSequence text, int from, int to, Ipv4NetworkFormat format,
                             long prefixLength) {
                         throw new AssertionError("refused for host bits, which is no bound");
                     }
 
                     @Override
-                    public RuntimeException bound(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+                    public RuntimeException bound(CharSequence text, int from, int to, Ipv4NetworkFormat format,
                             Constraint constraint, long prefixLength, long bound) {
                         handed[0] = (int) prefixLength;
                         handed[1] = (int) bound;
@@ -241,37 +241,37 @@ class CidrNetworkFormatTest {
                         return answered;
                     }
                 })
-                .writeRefusal(new CidrInet4NetworkFormat.WriteRefusal() {
+                .writeRefusal(new Ipv4NetworkFormat.WriteRefusal() {
                     @Override
-                    public RuntimeException syntax(CharSequence text, CidrInet4NetworkFormat format,
+                    public RuntimeException syntax(CharSequence text, Ipv4NetworkFormat format,
                             CidrSyntaxException.Reason reason, int index) {
                         formats.add(format);
                         return answered;
                     }
 
                     @Override
-                    public RuntimeException bound(CharSequence text, CidrInet4NetworkFormat format,
+                    public RuntimeException bound(CharSequence text, Ipv4NetworkFormat format,
                             Constraint constraint, long prefixLength, long bound) {
                         formats.add(format);
                         return answered;
                     }
 
                     @Override
-                    public RuntimeException unwritable(CidrInet4NetworkFormat format,
+                    public RuntimeException unwritable(Ipv4NetworkFormat format,
                             InternetTextException.Reason reason) {
                         formats.add(format);
                         return answered;
                     }
 
                     @Override
-                    public RuntimeException constraint(CharSequence text, CidrInet4NetworkFormat format,
+                    public RuntimeException constraint(CharSequence text, Ipv4NetworkFormat format,
                             Constraint constraint) {
                         formats.add(format);
                         return answered;
                     }
 
                     @Override
-                    public RuntimeException hostBits(CharSequence text, CidrInet4NetworkFormat format,
+                    public RuntimeException hostBits(CharSequence text, Ipv4NetworkFormat format,
                             long prefixLength) {
                         formats.add(format);
                         return answered;
@@ -302,14 +302,14 @@ class CidrNetworkFormatTest {
     @Test
     void theBuilderRefusesIncoherentOptions() {
         assertEquals("minPrefix 33 is outside 0-32, the prefix lengths of an IPv4 network", assertThrows(
-                IllegalArgumentException.class, () -> CidrInet4NetworkFormat.builder().minPrefix(33).build())
+                IllegalArgumentException.class, () -> Ipv4NetworkFormat.builder().minPrefix(33).build())
                 .getMessage());
         assertEquals("maxPrefix 4294967424 is outside 0-128, the prefix lengths of an IPv6 network", assertThrows(
-                IllegalArgumentException.class, () -> CidrInet6NetworkFormat.builder().maxPrefix(0x1_0000_0080L)
+                IllegalArgumentException.class, () -> Ipv6NetworkFormat.builder().maxPrefix(0x1_0000_0080L)
                         .build()).getMessage(), "a long beyond an int is refused, not cut to one");
-        assertThrows(IllegalArgumentException.class, () -> CidrInet6NetworkFormat.builder().minPrefix(64)
+        assertThrows(IllegalArgumentException.class, () -> Ipv6NetworkFormat.builder().minPrefix(64)
                 .maxPrefix(32).build());
         assertEquals("within is empty, so the format would admit nothing", assertThrows(IllegalArgumentException.class,
-                () -> CidrInet6NetworkFormat.builder().within(List.of()).build()).getMessage());
+                () -> Ipv6NetworkFormat.builder().within(List.of()).build()).getMessage());
     }
 }

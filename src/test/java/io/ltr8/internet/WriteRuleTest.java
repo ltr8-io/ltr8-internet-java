@@ -444,32 +444,32 @@ class WriteRuleTest {
     void anAddressReadIsWrittenAndReadBack() {
         Run four = new Run("IPv4");
         List<String> v4 = texts(this::ipv4);
-        rule(four, v4, Inet4AddressFormat.STANDARD::tryReadInet4Address, Inet4AddressFormat.STANDARD::isWritable,
-                Inet4AddressFormat.STANDARD::write, InetAddress::getHostAddress);
-        rule(four, v4, Inet4AddressFormat.STANDARD::tryReadInet4Address,
-                a -> Inet4AddressFormat.STANDARD.isWritable(bits(a)),
-                (sink, a) -> Inet4AddressFormat.STANDARD.write(sink, bits(a)), InetAddress::getHostAddress);
+        rule(four, v4, Ipv4AddressFormat.STANDARD::tryReadInet4Address, Ipv4AddressFormat.STANDARD::isWritable,
+                Ipv4AddressFormat.STANDARD::write, InetAddress::getHostAddress);
+        rule(four, v4, Ipv4AddressFormat.STANDARD::tryReadInet4Address,
+                a -> Ipv4AddressFormat.STANDARD.isWritable(bits(a)),
+                (sink, a) -> Ipv4AddressFormat.STANDARD.write(sink, bits(a)), InetAddress::getHostAddress);
         four.check(TEXTS);
         Run six = new Run("IPv6");
         List<String> v6 = texts(this::ipv6);
-        rule(six, v6, Inet6AddressFormat.STANDARD::tryReadInet6Address, Inet6AddressFormat.STANDARD::isWritable,
-                Inet6AddressFormat.STANDARD::write, a -> hex(a.getAddress()));
-        rule(six, v6, Inet6AddressFormat.STANDARD::tryReadInet6Address,
-                a -> Inet6AddressFormat.STANDARD.isWritable(high(a.getAddress()), low(a.getAddress())),
-                (sink, a) -> Inet6AddressFormat.STANDARD.write(sink, high(a.getAddress()), low(a.getAddress())),
+        rule(six, v6, Ipv6AddressFormat.STANDARD::tryReadInet6Address, Ipv6AddressFormat.STANDARD::isWritable,
+                Ipv6AddressFormat.STANDARD::write, a -> hex(a.getAddress()));
+        rule(six, v6, Ipv6AddressFormat.STANDARD::tryReadInet6Address,
+                a -> Ipv6AddressFormat.STANDARD.isWritable(high(a.getAddress()), low(a.getAddress())),
+                (sink, a) -> Ipv6AddressFormat.STANDARD.write(sink, high(a.getAddress()), low(a.getAddress())),
                 a -> hex(a.getAddress()));
         six.check(TEXTS);
     }
 
     @Test
     void anAddressOfEveryOptionIsWritableExactlyWhereItIsWritten() throws Exception {
-        Inet4AddressFormat four = Inet4AddressFormat.builder()
+        Ipv4AddressFormat four = Ipv4AddressFormat.builder()
                 .within(List.of(CidrInet4Network.parse("10.0.0.0/8"), CidrInet4Network.parse("192.0.2.0/24")))
                 .excluding(List.of(CidrInet4Network.parse("10.1.0.0/16"))).build();
         Run run = new Run("IPv4 of options");
         List<String> v4 = texts(this::ipv4);
         rule(run, v4, four::tryReadInet4Address, four::isWritable, four::write, InetAddress::getHostAddress);
-        List<Inet4Address> values = v4.stream().flatMap(t -> Inet4AddressFormat.STANDARD.tryReadInet4Address(t)
+        List<Inet4Address> values = v4.stream().flatMap(t -> Ipv4AddressFormat.STANDARD.tryReadInet4Address(t)
                 .stream()).toList();
         agreement(run, values, four::isWritable, four::write, four::tryReadInet4Address, InetAddress::getHostAddress);
         for (Inet4Address value : values) {
@@ -479,13 +479,13 @@ class WriteRuleTest {
                     () -> four.write(new byte[15], 0, bits(value)));
         }
         run.check(100);
-        Inet6AddressFormat six = Inet6AddressFormat.builder()
+        Ipv6AddressFormat six = Ipv6AddressFormat.builder()
                 .within(List.of(CidrInet6Network.parse("::/1"))).excluding(List.of(CidrInet6Network.parse("::/96")))
                 .build();
         Run sixRun = new Run("IPv6 of options");
         List<String> v6 = texts(this::ipv6);
         rule(sixRun, v6, six::tryReadInet6Address, six::isWritable, six::write, a -> hex(a.getAddress()));
-        List<Inet6Address> sixes = new ArrayList<>(v6.stream().flatMap(t -> Inet6AddressFormat.STANDARD
+        List<Inet6Address> sixes = new ArrayList<>(v6.stream().flatMap(t -> Ipv6AddressFormat.STANDARD
                 .tryReadInet6Address(t).stream()).toList());
         sixes.add(Inet6Address.getByAddress(null, new byte[16], 3));
         agreement(sixRun, sixes, six::isWritable, six::write, six::tryReadInet6Address, a -> hex(a.getAddress())
@@ -504,8 +504,8 @@ class WriteRuleTest {
         int width = four ? 32 : 128;
         int prefixLength = pick(width + 1);
         String address = four ? ipv4() : ipv6();
-        Optional<byte[]> octets = four ? Inet4AddressFormat.STANDARD.tryReadInet4Address(address)
-                .map(InetAddress::getAddress) : Inet6AddressFormat.STANDARD.tryReadInet6Address(address)
+        Optional<byte[]> octets = four ? Ipv4AddressFormat.STANDARD.tryReadInet4Address(address)
+                .map(InetAddress::getAddress) : Ipv6AddressFormat.STANDARD.tryReadInet6Address(address)
                 .map(InetAddress::getAddress);
         if (octets.isPresent() && chance(85)) {
             BigInteger bits = new BigInteger(1, octets.get());
@@ -530,7 +530,7 @@ class WriteRuleTest {
                 texts.add((four ? "255.255.255.255/" : "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/") + prefixLength);
             }
             if (four) {
-                CidrInet4NetworkFormat format = CidrInet4NetworkFormat.STANDARD;
+                Ipv4NetworkFormat format = Ipv4NetworkFormat.STANDARD;
                 rule(run, texts, format::tryReadCidrInet4Network, format::isWritable, format::write,
                         CidrInet4Network::text);
                 rule(run, texts, format::tryReadCidrInet4Network,
@@ -538,7 +538,7 @@ class WriteRuleTest {
                         (sink, n) -> format.write(sink, (int) low(n.prefix()), n.prefixLength()),
                         CidrInet4Network::text);
             } else {
-                CidrInet6NetworkFormat format = CidrInet6NetworkFormat.STANDARD;
+                Ipv6NetworkFormat format = Ipv6NetworkFormat.STANDARD;
                 rule(run, texts, format::tryReadCidrInet6Network, format::isWritable, format::write,
                         CidrInet6Network::text);
                 rule(run, texts, format::tryReadCidrInet6Network,
@@ -552,10 +552,10 @@ class WriteRuleTest {
 
     @Test
     void aNetworkOfEveryOptionIsWritableExactlyWhereItIsWritten() {
-        CidrInet4NetworkFormat four = CidrInet4NetworkFormat.builder().minPrefix(8).maxPrefix(28)
+        Ipv4NetworkFormat four = Ipv4NetworkFormat.builder().minPrefix(8).maxPrefix(28)
                 .within(List.of(CidrInet4Network.parse("0.0.0.0/1"))).excluding(List.of(CidrInet4Network.parse(
                         "10.0.0.0/8"))).build();
-        CidrInet6NetworkFormat six = CidrInet6NetworkFormat.builder().minPrefix(16).maxPrefix(112)
+        Ipv6NetworkFormat six = Ipv6NetworkFormat.builder().minPrefix(16).maxPrefix(112)
                 .within(List.of(CidrInet6Network.parse("::/1"))).excluding(List.of(CidrInet6Network.parse("::/96")))
                 .build();
         Run run = new Run("networks of options");
@@ -568,8 +568,8 @@ class WriteRuleTest {
         List<CidrInet6Network> sixes = v6.stream().flatMap(t -> CidrInet6Network.tryParse(t).stream()).toList();
         agreement(run, fours, four::isWritable, four::write, four::tryReadCidrInet4Network, CidrInet4Network::text);
         agreement(run, sixes, six::isWritable, six::write, six::tryReadCidrInet6Network, CidrInet6Network::text);
-        agreement(run, fours, CidrInet4NetworkFormat.STANDARD::isWritable, CidrInet4NetworkFormat.STANDARD::write,
-                CidrInet4NetworkFormat.STANDARD::tryReadCidrInet4Network, CidrInet4Network::text);
+        agreement(run, fours, Ipv4NetworkFormat.STANDARD::isWritable, Ipv4NetworkFormat.STANDARD::write,
+                Ipv4NetworkFormat.STANDARD::tryReadCidrInet4Network, CidrInet4Network::text);
         for (CidrInet4Network network : fours) {
             int address = (int) low(network.prefix());
             for (int prefixLength : new int[] {network.prefixLength(), -1, 33, Integer.MIN_VALUE}) {
@@ -596,17 +596,17 @@ class WriteRuleTest {
 
     @Test
     void aMacAddressOfEitherWidthIsWrittenAndReadBack() {
-        MacAddressFormat eui48 = MacAddressFormat.STANDARD;
-        MacAddressFormat eui64 = MacAddressFormat.builder().width(MacAddressFormat.Width.EUI_64).build();
+        EuiFormat eui48 = EuiFormat.STANDARD;
+        EuiFormat eui64 = EuiFormat.builder().width(EuiFormat.Width.EUI_64).build();
         List<String> texts = texts(this::mac);
-        for (MacAddressFormat format : List.of(eui48, eui64)) {
+        for (EuiFormat format : List.of(eui48, eui64)) {
             Run run = new Run("MAC " + format.width());
             rule(run, texts, format::tryReadBytes, format::isWritable, format::write, WriteRuleTest::hex);
             rule(run, texts, format::tryReadBytes, b -> format.isWritable(low(b)),
                     (sink, b) -> format.write(sink, low(b)), WriteRuleTest::hex);
             // Each width is asked the other's octets and numbers, which it does not write.
             List<byte[]> octets = new ArrayList<>();
-            for (MacAddressFormat other : List.of(eui48, eui64)) {
+            for (EuiFormat other : List.of(eui48, eui64)) {
                 texts.forEach(t -> other.tryReadBytes(t).ifPresent(octets::add));
             }
             agreement(run, octets, format::isWritable, format::write, format::tryReadBytes, WriteRuleTest::hex);

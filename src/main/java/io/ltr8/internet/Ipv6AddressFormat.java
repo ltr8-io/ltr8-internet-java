@@ -2,96 +2,100 @@ package io.ltr8.internet;
 
 import io.ltr8.internet.InternetAddressConstraintException.Constraint;
 import io.ltr8.internet.InternetAddressSyntaxException.Reason;
-import java.net.Inet4Address;
+import java.net.Inet6Address;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Reads an IPv4 address and writes it, under one set of options: from {@link #builder()}. Immutable, and as safe to
+ * Reads an IPv6 address and writes it, under one set of options: from {@link #builder()}. Immutable, and as safe to
  * share between threads as the refusals it is built with; safe where it is given none.
  *
  * <p>A read takes a whole text, a range {@code [from, to)} of one, or a range of the octets of a {@code byte[]}, as
- * ASCII or UTF-8. It reads RFC 3986's {@code IPv4address}, the dotted quad, as {@link InternetAddress} does, and then
- * judges the address against the networks it must lie within one of and those it must lie within none of, on its
- * bits, so that a refused address is never made. Each read is named for what it answers: {@link #readInet4Address},
- * the JDK's value; {@link #readString}, the text as given; and {@link #readValue(CharSequence, Inet4AddressValue)},
- * what the caller's value function makes of the address's bits, given at the read. A refused read throws what the
+ * ASCII or UTF-8. It reads RFC 4291 section 2.2's text, with no zone identifier, as {@link InternetAddress} does, and
+ * then judges the address against the networks it must lie within one of and those it must lie within none of, on its
+ * bits, so that a refused address is never made. Each read is named for what it answers: {@link #readInet6Address},
+ * the JDK's value; {@link #readString}, the text as given; and {@link #readValue(CharSequence, Inet6AddressValue)},
+ * what the caller's value function makes of the address's two halves, given at the read. A refused read throws what the
  * format's {@link ReadRefusal} answers. {@code tryRead} and its siblings answer empty in place of refusing, and
  * {@link #isValid} a boolean; neither calls the refusal, and neither makes an exception.
  *
  * <p>A write appends to a {@link StringBuilder} the text that a read of this format gives back as the same address:
- * the dotted quad, each octet in its fewest decimal digits, which is the one spelling an IPv4 address has. It refuses
- * an address the options refuse, through the format's {@link WriteRefusal}, and the sink is then as it was. A write of
- * a {@code String} appends it as given, where a read of it would succeed.
+ * RFC 5952's, lowercase hexadecimal, no leading zero in a group, the leftmost longest run of two or more zero groups
+ * as {@code ::}, and an IPv4-mapped address with its dotted tail. A read also takes uppercase digits, leading zeros,
+ * other compressions or none, and a dotted tail on any address, which only a write of a {@code String} appends. It
+ * refuses an address the options refuse, through the format's {@link WriteRefusal}, and the sink is then as it was. A
+ * write of a {@code String} appends it as given, where a read of it would succeed.
  *
  * <p>Text must not change during a call, and nothing retains it after the call returns.
  */
-public final class Inet4AddressFormat {
+public final class Ipv6AddressFormat {
 
-    private static final Inet4AddressValue<Object> ADMITTED = address -> Boolean.TRUE;
+    private static final Inet6AddressValue<Object> ADMITTED = (high, low) -> Boolean.TRUE;
 
-    /** The format of every IPv4 address: no option set, and the library's refusals. */
-    public static final Inet4AddressFormat STANDARD = builder().build();
+    /** The format of every IPv6 address: no option set, and the library's refusals. */
+    public static final Ipv6AddressFormat STANDARD = builder().build();
 
-    private final InternetAddressParser<CidrInet4Network> parser;
+    private final InternetAddressParser<CidrInet6Network> parser;
     private final Networks within;
     private final Networks excluding;
-    private final Optional<List<CidrInet4Network>> withinGiven;
-    private final Optional<List<CidrInet4Network>> excludingGiven;
+    private final Optional<List<CidrInet6Network>> withinGiven;
+    private final Optional<List<CidrInet6Network>> excludingGiven;
     private final ReadRefusal readRefusal;
     private final WriteRefusal writeRefusal;
     /** {@link #readRefusal} as the read behind every form calls it, made once so that a read captures nothing. */
-    private final Inet4AddressRefusal<Object> throwing;
+    private final Inet6AddressRefusal<Object> throwing;
     /** {@link #writeRefusal}, as the judging of a {@code String} written calls it. */
-    private final Inet4AddressRefusal<Object> writing;
+    private final Inet6AddressRefusal<Object> writing;
 
-    private Inet4AddressFormat(Builder builder) {
-        InternetAddressParser.Builder<CidrInet4Network> options =
-                InternetAddress.ipv4Parser().excluding(builder.excluding != null ? builder.excluding : List.of());
+    private Ipv6AddressFormat(Builder builder) {
+        InternetAddressParser.Builder<CidrInet6Network> options =
+                InternetAddress.ipv6Parser().excluding(builder.excluding != null ? builder.excluding : List.of());
         if (builder.within != null) {
             options.within(builder.within);
         }
         this.parser = options.build();
         this.withinGiven = Optional.ofNullable(builder.within);
         this.excludingGiven = Optional.ofNullable(builder.excluding).filter(networks -> !networks.isEmpty());
-        this.within = new Networks(AddressFamily.IPV4, parser.within());
-        this.excluding = new Networks(AddressFamily.IPV4, parser.excluding());
+        this.within = new Networks(AddressFamily.IPV6, parser.within());
+        this.excluding = new Networks(AddressFamily.IPV6, parser.excluding());
         this.readRefusal = builder.readRefusal;
         this.writeRefusal = builder.writeRefusal;
         ReadRefusal read = readRefusal;
-        this.throwing = new Inet4AddressRefusal<>() {
+        this.throwing = new Inet6AddressRefusal<>() {
             @Override
             public Object syntax(CharSequence text, int from, int to, Reason reason, int index) {
-                throw read.syntax(text, from, to, Inet4AddressFormat.this, reason, index);
+                throw read.syntax(text, from, to, Ipv6AddressFormat.this, reason, index);
             }
 
             @Override
-            public Object constraint(CharSequence text, int from, int to, Constraint constraint, int address) {
-                throw read.constraint(text, from, to, Inet4AddressFormat.this, constraint);
+            public Object constraint(CharSequence text, int from, int to, Constraint constraint, long high,
+                    long low) {
+                throw read.constraint(text, from, to, Ipv6AddressFormat.this, constraint);
             }
         };
         WriteRefusal write = writeRefusal;
-        this.writing = new Inet4AddressRefusal<>() {
+        this.writing = new Inet6AddressRefusal<>() {
             @Override
             public Object syntax(CharSequence text, int from, int to, Reason reason, int index) {
-                throw write.syntax(text, Inet4AddressFormat.this, reason, index);
+                throw write.syntax(text, Ipv6AddressFormat.this, reason, index);
             }
 
             @Override
-            public Object constraint(CharSequence text, int from, int to, Constraint constraint, int address) {
-                throw write.constraint(text, Inet4AddressFormat.this, constraint);
+            public Object constraint(CharSequence text, int from, int to, Constraint constraint, long high,
+                    long low) {
+                throw write.constraint(text, Ipv6AddressFormat.this, constraint);
             }
         };
     }
 
-    /** A builder of every IPv4 address, no option set, and the library's refusals. */
+    /** A builder of every IPv6 address, no option set, and the library's refusals. */
     public static Builder builder() {
         return new Builder();
     }
 
     /** The networks given for {@code within}, as given; empty where it was not given. */
-    public Optional<List<CidrInet4Network>> within() {
+    public Optional<List<CidrInet6Network>> within() {
         return withinGiven;
     }
 
@@ -99,13 +103,13 @@ public final class Inet4AddressFormat {
      * The networks given for {@code excluding}, as given; empty where it was not given or was given empty, each of
      * which excludes none.
      */
-    public Optional<List<CidrInet4Network>> excluding() {
+    public Optional<List<CidrInet6Network>> excluding() {
         return excludingGiven;
     }
 
-    /** As {@link #readInet4Address(CharSequence, int, int)}, of the whole of {@code text}. */
-    public Inet4Address readInet4Address(CharSequence text) {
-        return readInet4Address(text, 0, Formats.length(text));
+    /** As {@link #readInet6Address(CharSequence, int, int)}, of the whole of {@code text}. */
+    public Inet6Address readInet6Address(CharSequence text) {
+        return readInet6Address(text, 0, Formats.length(text));
     }
 
     /**
@@ -117,26 +121,26 @@ public final class Inet4AddressFormat {
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if {@code text} is null
      */
-    public Inet4Address readInet4Address(CharSequence text, int from, int to) {
-        return parser.read(text, from, to, InternetAddressParser.NEW_INET4, throwing);
+    public Inet6Address readInet6Address(CharSequence text, int from, int to) {
+        return parser.read(text, from, to, InternetAddressParser.NEW_INET6, throwing);
     }
 
     /**
-     * As {@link #readInet4Address(CharSequence, int, int)}, of the octets {@code [from, to)} of {@code text}, as ASCII
+     * As {@link #readInet6Address(CharSequence, int, int)}, of the octets {@code [from, to)} of {@code text}, as ASCII
      * or UTF-8, read in place. The refusal is handed them as a {@link CharSequence} whose every character is the octet
      * of its value, and its index counts octets; every octet before it is ASCII, so it counts characters too.
      */
-    public Inet4Address readInet4Address(byte[] text, int from, int to) {
-        return parser.read(text, from, to, InternetAddressParser.NEW_INET4, throwing);
+    public Inet6Address readInet6Address(byte[] text, int from, int to) {
+        return parser.read(text, from, to, InternetAddressParser.NEW_INET6, throwing);
     }
 
-    /** As {@link #readValue(CharSequence, int, int, Inet4AddressValue)}, of the whole of {@code text}. */
-    public <T> T readValue(CharSequence text, Inet4AddressValue<T> value) {
+    /** As {@link #readValue(CharSequence, int, int, Inet6AddressValue)}, of the whole of {@code text}. */
+    public <T> T readValue(CharSequence text, Inet6AddressValue<T> value) {
         return readValue(text, 0, Formats.length(text), value);
     }
 
     /**
-     * What {@code value} makes of the bits of the address {@code [from, to)} of {@code text} names, if the options
+     * What {@code value} makes of the halves of the address {@code [from, to)} of {@code text} names, if the options
      * admit it. The options are judged before {@code value} is called, so it is called once for a text admitted and
      * never for one refused; what it returns or throws is the read's, but for null, which the read refuses with a
      * {@link NullPointerException} naming the function.
@@ -145,13 +149,13 @@ public final class Inet4AddressFormat {
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if {@code text} or {@code value} is null
      */
-    public <T> T readValue(CharSequence text, int from, int to, Inet4AddressValue<T> value) {
-        return Formats.answered(parser.read(text, from, to, Formats.value(value), throwing), "Inet4AddressValue");
+    public <T> T readValue(CharSequence text, int from, int to, Inet6AddressValue<T> value) {
+        return Formats.answered(parser.read(text, from, to, Formats.value(value), throwing), "Inet6AddressValue");
     }
 
-    /** As {@link #readValue(CharSequence, int, int, Inet4AddressValue)}, of the octets {@code [from, to)}. */
-    public <T> T readValue(byte[] text, int from, int to, Inet4AddressValue<T> value) {
-        return Formats.answered(parser.read(text, from, to, Formats.value(value), throwing), "Inet4AddressValue");
+    /** As {@link #readValue(CharSequence, int, int, Inet6AddressValue)}, of the octets {@code [from, to)}. */
+    public <T> T readValue(byte[] text, int from, int to, Inet6AddressValue<T> value) {
+        return Formats.answered(parser.read(text, from, to, Formats.value(value), throwing), "Inet6AddressValue");
     }
 
     /** As {@link #readString(CharSequence, int, int)}, of the whole of {@code text}. */
@@ -160,7 +164,7 @@ public final class Inet4AddressFormat {
     }
 
     /**
-     * The text {@code [from, to)} of {@code text}, as given, where {@link #readInet4Address(CharSequence, int, int)}
+     * The text {@code [from, to)} of {@code text}, as given, where {@link #readInet6Address(CharSequence, int, int)}
      * would read it: judged by every option, and refused as that read refuses it.
      *
      * @throws RuntimeException what the format's {@link ReadRefusal} answers, where the text is refused
@@ -178,36 +182,36 @@ public final class Inet4AddressFormat {
         return Formats.string(text, from, to);
     }
 
-    public Optional<Inet4Address> tryReadInet4Address(CharSequence text) {
-        return tryReadInet4Address(text, 0, Formats.length(text));
+    public Optional<Inet6Address> tryReadInet6Address(CharSequence text) {
+        return tryReadInet6Address(text, 0, Formats.length(text));
     }
 
-    /** What {@link #readInet4Address(CharSequence, int, int)} would answer, or empty; the refusal is not called. */
-    public Optional<Inet4Address> tryReadInet4Address(CharSequence text, int from, int to) {
-        return Formats.optional(parser.read(text, from, to, InternetAddressParser.NEW_INET4, Formats.QUIET));
+    /** What {@link #readInet6Address(CharSequence, int, int)} would answer, or empty; the refusal is not called. */
+    public Optional<Inet6Address> tryReadInet6Address(CharSequence text, int from, int to) {
+        return Formats.optional(parser.read(text, from, to, InternetAddressParser.NEW_INET6, Formats.QUIET));
     }
 
-    /** As {@link #tryReadInet4Address(CharSequence, int, int)}, of the octets {@code [from, to)} of {@code text}. */
-    public Optional<Inet4Address> tryReadInet4Address(byte[] text, int from, int to) {
-        return Formats.optional(parser.read(text, from, to, InternetAddressParser.NEW_INET4, Formats.QUIET));
+    /** As {@link #tryReadInet6Address(CharSequence, int, int)}, of the octets {@code [from, to)} of {@code text}. */
+    public Optional<Inet6Address> tryReadInet6Address(byte[] text, int from, int to) {
+        return Formats.optional(parser.read(text, from, to, InternetAddressParser.NEW_INET6, Formats.QUIET));
     }
 
-    public <T> Optional<T> tryReadValue(CharSequence text, Inet4AddressValue<T> value) {
+    public <T> Optional<T> tryReadValue(CharSequence text, Inet6AddressValue<T> value) {
         return tryReadValue(text, 0, Formats.length(text), value);
     }
 
     /**
-     * What {@link #readValue(CharSequence, int, int, Inet4AddressValue)} would answer, or empty where it would refuse
+     * What {@link #readValue(CharSequence, int, int, Inet6AddressValue)} would answer, or empty where it would refuse
      * the text; a value function's null is a {@link NullPointerException} naming the function, as there. The refusal is
      * not called.
      */
-    public <T> Optional<T> tryReadValue(CharSequence text, int from, int to, Inet4AddressValue<T> value) {
-        return Formats.optional(parser.read(text, from, to, Formats.value(value), Formats.QUIET), "Inet4AddressValue");
+    public <T> Optional<T> tryReadValue(CharSequence text, int from, int to, Inet6AddressValue<T> value) {
+        return Formats.optional(parser.read(text, from, to, Formats.value(value), Formats.QUIET), "Inet6AddressValue");
     }
 
-    /** As {@link #tryReadValue(CharSequence, int, int, Inet4AddressValue)}, of the octets {@code [from, to)}. */
-    public <T> Optional<T> tryReadValue(byte[] text, int from, int to, Inet4AddressValue<T> value) {
-        return Formats.optional(parser.read(text, from, to, Formats.value(value), Formats.QUIET), "Inet4AddressValue");
+    /** As {@link #tryReadValue(CharSequence, int, int, Inet6AddressValue)}, of the octets {@code [from, to)}. */
+    public <T> Optional<T> tryReadValue(byte[] text, int from, int to, Inet6AddressValue<T> value) {
+        return Formats.optional(parser.read(text, from, to, Formats.value(value), Formats.QUIET), "Inet6AddressValue");
     }
 
     public Optional<String> tryReadString(CharSequence text) {
@@ -239,20 +243,24 @@ public final class Inet4AddressFormat {
     }
 
     /**
-     * Whether {@link #write(StringBuilder, Inet4Address)} would write {@code address}: true exactly where every option
-     * admits it. It never throws, and answers false for null; it calls neither refusal.
+     * Whether {@link #write(StringBuilder, Inet6Address)} would write {@code address}: true exactly where it has no
+     * scope and every option admits it. It never throws, and answers false for null; it calls neither refusal.
      */
-    public boolean isWritable(Inet4Address address) {
-        return address != null && judge(bits(address)) == null;
+    public boolean isWritable(Inet6Address address) {
+        if (address == null || InternetAddress.isScoped(address)) {
+            return false;
+        }
+        byte[] octets = address.getAddress();
+        return judge(Networks.high(octets), Networks.low(octets)) == null;
     }
 
     /**
-     * Whether {@link #write(StringBuilder, int)} would write the address of the bits {@code address}, as
-     * {@link Inet4AddressValue#of} is handed them: true exactly where every option admits it. It never throws, calls
-     * neither refusal, and allocates nothing.
+     * Whether {@link #write(StringBuilder, long, long)} would write the address of the halves {@code high} and
+     * {@code low}, as {@link Inet6AddressValue#of} is handed them: true exactly where every option admits it. It never
+     * throws, calls neither refusal, and allocates nothing.
      */
-    public boolean isWritable(int address) {
-        return judge(address) == null;
+    public boolean isWritable(long high, long low) {
+        return judge(high, low) == null;
     }
 
     /**
@@ -264,31 +272,39 @@ public final class Inet4AddressFormat {
     }
 
     /**
-     * Appends {@code address} as its dotted quad, which {@link #readInet4Address} reads back to an equal address.
+     * Appends {@code address} in RFC 5952's text, which {@link #readInet6Address} reads back to an equal address.
      *
      * @throws RuntimeException what the format's {@link WriteRefusal} answers, by default an
-     *         {@link InternetAddressConstraintException}, for an address the options refuse
+     *         {@link InternetAddressConstraintException}, for an address the options refuse; or what
+     *         {@link WriteRefusal#unwritable} answers, by default an {@link InternetTextException} for
+     *         {@link InternetTextException.Reason#SCOPED_ADDRESS}, for an address with a scope, which the text has no
+     *         place for and no read answers
      * @throws NullPointerException if an argument is null
      */
-    public void write(StringBuilder sink, Inet4Address address) {
+    public void write(StringBuilder sink, Inet6Address address) {
         Formats.sink(sink);
-        int bits = bits(Objects.requireNonNull(address, "address"));
-        refuse(bits);
-        InternetAddress.writeIpv4(bits, (Object) sink, 0);
+        if (InternetAddress.isScoped(Objects.requireNonNull(address, "address"))) {
+            throw writeRefusal.unwritable(this, InternetTextException.Reason.SCOPED_ADDRESS);
+        }
+        byte[] octets = address.getAddress();
+        long high = Networks.high(octets);
+        long low = Networks.low(octets);
+        refuse(high, low);
+        InternetAddress.writeIpv6(high, low, (Object) sink, 0);
     }
 
     /**
-     * Appends the address of the bits {@code address}, as {@link Inet4AddressValue#of} is handed them, which
-     * {@link #readValue(CharSequence, Inet4AddressValue)} reads back to the same bits.
+     * Appends the address of the halves {@code high} and {@code low}, as {@link Inet6AddressValue#of} is handed them,
+     * which {@link #readValue(CharSequence, Inet6AddressValue)} reads back to the same halves.
      *
      * @throws RuntimeException what the format's {@link WriteRefusal} answers, as
-     *         {@link #write(StringBuilder, Inet4Address)} refuses
+     *         {@link #write(StringBuilder, Inet6Address)} refuses
      * @throws NullPointerException if {@code sink} is null
      */
-    public void write(StringBuilder sink, int address) {
+    public void write(StringBuilder sink, long high, long low) {
         Formats.sink(sink);
-        refuse(address);
-        InternetAddress.writeIpv4(address, (Object) sink, 0);
+        refuse(high, low);
+        InternetAddress.writeIpv6(high, low, (Object) sink, 0);
     }
 
     /**
@@ -305,8 +321,8 @@ public final class Inet4AddressFormat {
     }
 
     /**
-     * Writes the address of the bits {@code address} into {@code destination} from {@code offset}, in at most 15 ASCII
-     * octets, as {@link #write(StringBuilder, int)} appends it.
+     * Writes the address of the halves {@code high} and {@code low} into {@code destination} from {@code offset}, in
+     * at most 45 ASCII octets, as {@link #write(StringBuilder, long, long)} appends it.
      *
      * @return the index after the last octet written
      * @throws RuntimeException what the format's {@link WriteRefusal} answers, for an address the options refuse
@@ -314,40 +330,39 @@ public final class Inet4AddressFormat {
      *         is written
      * @throws NullPointerException if {@code destination} is null
      */
-    public int write(byte[] destination, int offset, int address) {
+    public int write(byte[] destination, int offset, long high, long low) {
         Objects.requireNonNull(destination, "destination");
-        refuse(address);
-        return InternetAddress.writeIpv4(address, destination, offset);
+        refuse(high, low);
+        return InternetAddress.writeIpv6(high, low, destination, offset);
     }
 
-    /**
-     * Refuses the address of the bits {@code address} where an option refuses it: its spelling, the dotted quad, made
-     * only now, is judged as a {@code String} written is, so that the write's refusal is handed what that write's is.
-     */
-    private void refuse(int address) {
-        if (judge(address) != null) {
-            StringBuilder spelling = new StringBuilder(15);
-            InternetAddress.writeIpv4(address, (Object) spelling, 0);
-            String text = spelling.toString();
-            parser.read(text, 0, text.length(), ADMITTED, writing);
-            throw Formats.admitted();
+    /** Refuses the address of the halves {@code high} and {@code low} where an option refuses it, by its spelling. */
+    private void refuse(long high, long low) {
+        if (judge(high, low) != null) {
+            StringBuilder spelling = new StringBuilder(39);
+            InternetAddress.writeIpv6(high, low, (Object) spelling, 0);
+            refused(spelling.toString());
         }
     }
 
-    private static int bits(Inet4Address address) {
-        return (int) Networks.low(address.getAddress());
+    /**
+     * Throws what the format's {@link WriteRefusal} answers for {@code spelling}, the spelling of a value it refuses,
+     * judged as a {@code String} written is, so that the refusal is handed what that write's is.
+     */
+    private void refused(String spelling) {
+        parser.read(spelling, 0, spelling.length(), ADMITTED, writing);
+        throw Formats.admitted();
     }
 
-    private Constraint judge(int address) {
-        long low = address & 0xFFFFFFFFL;
-        if (!within.isEmpty() && !within.anyContains(0, low)) {
+    private Constraint judge(long high, long low) {
+        if (!within.isEmpty() && !within.anyContains(high, low)) {
             return Constraint.WITHIN;
         }
-        return excluding.anyContains(0, low) ? Constraint.EXCLUDING : null;
+        return excluding.anyContains(high, low) ? Constraint.EXCLUDING : null;
     }
 
     /**
-     * What a read of an {@link Inet4AddressFormat} throws in place of an address it refuses: the format is built with
+     * What a read of an {@link Ipv6AddressFormat} throws in place of an address it refuses: the format is built with
      * one, and throws what it answers, so that the caller owns the refusal's type and its wording. Each method is given
      * what the read was, the sequence and the range, the format that refused, and why it refused, and answers the
      * exception to throw, which must not be null. It is called only where a read refuses, and never by a {@code
@@ -360,19 +375,19 @@ public final class Inet4AddressFormat {
     public interface ReadRefusal {
 
         /**
-         * The exception for {@code [from, to)} of {@code text}, which is not an IPv4 address.
+         * The exception for {@code [from, to)} of {@code text}, which is not an IPv6 address.
          *
          * @param reason what was wrong, as {@link InternetAddressSyntaxException#reason()} says it
          * @param index where, as {@link InternetAddressSyntaxException#index()} says it: into {@code text}
          */
-        RuntimeException syntax(CharSequence text, int from, int to, Inet4AddressFormat format, Reason reason,
+        RuntimeException syntax(CharSequence text, int from, int to, Ipv6AddressFormat format, Reason reason,
                 int index);
 
         /**
          * The exception for {@code [from, to)} of {@code text}, an address, which breaks {@code constraint}, the first
          * option of {@code format} in judging order it breaks.
          */
-        RuntimeException constraint(CharSequence text, int from, int to, Inet4AddressFormat format,
+        RuntimeException constraint(CharSequence text, int from, int to, Ipv6AddressFormat format,
                 Constraint constraint);
 
         /**
@@ -380,20 +395,21 @@ public final class Inet4AddressFormat {
          * {@link InternetAddressConstraintException}, with what its method is given and nothing of the text.
          */
         static ReadRefusal throwing() {
-            return ThrowingFormatRefusals.INET4_READ;
+            return ThrowingFormatRefusals.INET6_READ;
         }
     }
 
     /**
-     * What a write of an {@link Inet4AddressFormat} throws in place of a value it refuses: the format is built with
+     * What a write of an {@link Ipv6AddressFormat} throws in place of a value it refuses: the format is built with
      * one, and throws what it answers, which must not be null. A write refuses where the format's read would refuse the
      * text it would write. Each method is handed the text of what the write was asked to write, then the format that
      * refused, then why it refused. It is called only where a write refuses, and the sink is then as it was. No method
      * has a default, so that a refusal answers each kind itself.
      *
-     * <p>A write of a {@code String} hands the caller's own {@code String}. A write of an address or of its bits hands
-     * the address's dotted quad, as the format writes it, made only for the refusal; every address has one, so it is
-     * refused only for a constraint.
+     * <p>A write of a {@code String} hands the caller's own {@code String}. A write of an address or of its halves
+     * that an option refuses hands the text the write would have appended: RFC 5952's text, made only for the refusal.
+     * An {@link Inet6Address} with a scope, which RFC 4291's text has no place for, is refused by {@link #unwritable},
+     * handed nothing of the address.
      */
     public interface WriteRefusal {
 
@@ -401,34 +417,41 @@ public final class Inet4AddressFormat {
          * The exception for {@code text}, a {@code String} written, which the format's read refuses for
          * {@code reason} at {@code index}, an index into {@code text}.
          */
-        RuntimeException syntax(CharSequence text, Inet4AddressFormat format, Reason reason, int index);
+        RuntimeException syntax(CharSequence text, Ipv6AddressFormat format, Reason reason, int index);
 
         /**
          * The exception for {@code text}, a {@code String} written or the spelling of an address written, which names
          * an address that breaks {@code constraint}.
          */
-        RuntimeException constraint(CharSequence text, Inet4AddressFormat format, Constraint constraint);
+        RuntimeException constraint(CharSequence text, Ipv6AddressFormat format, Constraint constraint);
 
         /**
-         * The refusal a format writes with where it is given none: an {@link InternetAddressSyntaxException} or an
-         * {@link InternetAddressConstraintException}, holding nothing of the value.
+         * The exception for an {@link Inet6Address} written that has a scope, which the text has no place for:
+         * {@code reason} is {@link InternetTextException.Reason#SCOPED_ADDRESS}. Nothing of the address is handed,
+         * since the format cannot spell it.
+         */
+        RuntimeException unwritable(Ipv6AddressFormat format, InternetTextException.Reason reason);
+
+        /**
+         * The refusal a format writes with where it is given none: an {@link InternetAddressSyntaxException}, an
+         * {@link InternetAddressConstraintException} or an {@link InternetTextException}, holding nothing of the value.
          */
         static WriteRefusal throwing() {
-            return ThrowingFormatRefusals.INET4_WRITE;
+            return ThrowingFormatRefusals.INET6_WRITE;
         }
     }
 
     /**
-     * The options of an {@link Inet4AddressFormat} and its refusals, each unset or the library's until given; an
+     * The options of an {@link Ipv6AddressFormat} and its refusals, each unset or the library's until given; an
      * option given twice is the second. A list is the set it holds: an empty {@code within} admits no address and is
      * refused, and an empty {@code excluding} excludes none, as unset does.
      */
     public static final class Builder {
 
         /** Null where unset. */
-        private List<CidrInet4Network> within;
+        private List<CidrInet6Network> within;
         /** Null where unset. */
-        private List<CidrInet4Network> excluding;
+        private List<CidrInet6Network> excluding;
         private ReadRefusal readRefusal = ReadRefusal.throwing();
         private WriteRefusal writeRefusal = WriteRefusal.throwing();
 
@@ -436,13 +459,13 @@ public final class Inet4AddressFormat {
         }
 
         /** The networks an address must lie inside one of; unset, every address is admitted. */
-        public Builder within(List<CidrInet4Network> networks) {
+        public Builder within(List<CidrInet6Network> networks) {
             within = List.copyOf(networks);
             return this;
         }
 
         /** The networks an address must lie inside none of. */
-        public Builder excluding(List<CidrInet4Network> networks) {
+        public Builder excluding(List<CidrInet6Network> networks) {
             excluding = List.copyOf(networks);
             return this;
         }
@@ -465,8 +488,8 @@ public final class Inet4AddressFormat {
          * @throws IllegalArgumentException naming the option, where {@code within} is empty or a list holds a network
          *         of the other family
          */
-        public Inet4AddressFormat build() {
-            return new Inet4AddressFormat(this);
+        public Ipv6AddressFormat build() {
+            return new Ipv6AddressFormat(this);
         }
     }
 }

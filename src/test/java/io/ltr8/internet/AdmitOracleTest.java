@@ -3,7 +3,7 @@ package io.ltr8.internet;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.fail;
 
-import io.ltr8.internet.MacAddressFormat.Width;
+import io.ltr8.internet.EuiFormat.Width;
 import java.nio.CharBuffer;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
@@ -39,20 +39,20 @@ class AdmitOracleTest {
     private static final Recording RECORDING = new Recording();
 
     /** Each set of options, as a builder still to be given its refusal. */
-    private static final List<Supplier<Inet4AddressFormat.Builder>> V4_OPTIONS = List.of(Inet4AddressFormat::builder,
-            () -> Inet4AddressFormat.builder().within(List.of(CidrInet4Network.parse("192.0.2.0/24"),
+    private static final List<Supplier<Ipv4AddressFormat.Builder>> V4_OPTIONS = List.of(Ipv4AddressFormat::builder,
+            () -> Ipv4AddressFormat.builder().within(List.of(CidrInet4Network.parse("192.0.2.0/24"),
                     CidrInet4Network.parse("10.0.0.0/8"))).excluding(List.of(CidrInet4Network.parse("10.128.0.0/9"),
                     CidrInet4Network.parse("192.0.2.7/32"))));
-    private static final List<Supplier<Inet6AddressFormat.Builder>> V6_OPTIONS = List.of(Inet6AddressFormat::builder,
-            () -> Inet6AddressFormat.builder().within(List.of(CidrInet6Network.parse("2001:db8::/32"),
+    private static final List<Supplier<Ipv6AddressFormat.Builder>> V6_OPTIONS = List.of(Ipv6AddressFormat::builder,
+            () -> Ipv6AddressFormat.builder().within(List.of(CidrInet6Network.parse("2001:db8::/32"),
                     CidrInet6Network.parse("::/96"))).excluding(List.of(CidrInet6Network.parse("2001:db8:8000::/33"),
                     CidrInet6Network.parse("::1/128"))));
-    private static final List<Supplier<CidrInet4NetworkFormat.Builder>> NET4_OPTIONS = List.of(
-            CidrInet4NetworkFormat::builder, () -> CidrInet4NetworkFormat.builder().minPrefix(4).maxPrefix(28)
+    private static final List<Supplier<Ipv4NetworkFormat.Builder>> NET4_OPTIONS = List.of(
+            Ipv4NetworkFormat::builder, () -> Ipv4NetworkFormat.builder().minPrefix(4).maxPrefix(28)
                     .within(List.of(CidrInet4Network.parse("10.0.0.0/8"), CidrInet4Network.parse("128.0.0.0/1")))
                     .excluding(List.of(CidrInet4Network.parse("10.16.0.0/12"))));
-    private static final List<Supplier<CidrInet6NetworkFormat.Builder>> NET6_OPTIONS = List.of(
-            CidrInet6NetworkFormat::builder, () -> CidrInet6NetworkFormat.builder().minPrefix(16).maxPrefix(120)
+    private static final List<Supplier<Ipv6NetworkFormat.Builder>> NET6_OPTIONS = List.of(
+            Ipv6NetworkFormat::builder, () -> Ipv6NetworkFormat.builder().minPrefix(16).maxPrefix(120)
                     .within(List.of(CidrInet6Network.parse("2001:db8::/32"), CidrInet6Network.parse("8000::/1")))
                     .excluding(List.of(CidrInet6Network.parse("2001:db8:ff00::/40"))));
 
@@ -66,9 +66,9 @@ class AdmitOracleTest {
                     + random.nextInt(256));
         }
         every(valid, random, "0123456789.:/ a", text -> {
-            for (Supplier<Inet4AddressFormat.Builder> options : V4_OPTIONS) {
-                Inet4AddressFormat format = options.get().build();
-                Inet4AddressFormat recorded = options.get().readRefusal(RECORDING).build();
+            for (Supplier<Ipv4AddressFormat.Builder> options : V4_OPTIONS) {
+                Ipv4AddressFormat format = options.get().build();
+                Ipv4AddressFormat recorded = options.get().readRefusal(RECORDING).build();
                 for (List<String> padding : PADDING) {
                     agree(text, padding, sequence -> ipv4Judge(format, sequence),
                             (input, from, to) -> recorded(() -> input instanceof byte[] octets
@@ -99,9 +99,9 @@ class AdmitOracleTest {
             valid.add(InternetAddress.ipv6Text(octets));
         }
         every(valid, random, "0123456789abcdefABCDEF:.:/ g", text -> {
-            for (Supplier<Inet6AddressFormat.Builder> options : V6_OPTIONS) {
-                Inet6AddressFormat format = options.get().build();
-                Inet6AddressFormat recorded = options.get().readRefusal(RECORDING).build();
+            for (Supplier<Ipv6AddressFormat.Builder> options : V6_OPTIONS) {
+                Ipv6AddressFormat format = options.get().build();
+                Ipv6AddressFormat recorded = options.get().readRefusal(RECORDING).build();
                 for (List<String> padding : PADDING) {
                     agree(text, padding, sequence -> ipv6Judge(format, sequence),
                             (input, from, to) -> recorded(() -> input instanceof byte[] octets
@@ -134,9 +134,9 @@ class AdmitOracleTest {
             valid6.add(InternetAddress.ipv6Text(octets) + "/" + random.nextInt(129));
         }
         every(valid4, random, "0123456789./:a ", text -> {
-            for (Supplier<CidrInet4NetworkFormat.Builder> options : NET4_OPTIONS) {
-                CidrInet4NetworkFormat format = options.get().build();
-                CidrInet4NetworkFormat recorded = options.get().readRefusal(RECORDING).build();
+            for (Supplier<Ipv4NetworkFormat.Builder> options : NET4_OPTIONS) {
+                Ipv4NetworkFormat format = options.get().build();
+                Ipv4NetworkFormat recorded = options.get().readRefusal(RECORDING).build();
                 Options judged = new Options(format.minPrefix(), format.maxPrefix(),
                         format.within().orElse(List.of()), format.excluding().orElse(List.of()));
                 for (List<String> padding : PADDING) {
@@ -157,9 +157,9 @@ class AdmitOracleTest {
             }
         });
         every(valid6, random, "0123456789abcdef:./ g", text -> {
-            for (Supplier<CidrInet6NetworkFormat.Builder> options : NET6_OPTIONS) {
-                CidrInet6NetworkFormat format = options.get().build();
-                CidrInet6NetworkFormat recorded = options.get().readRefusal(RECORDING).build();
+            for (Supplier<Ipv6NetworkFormat.Builder> options : NET6_OPTIONS) {
+                Ipv6NetworkFormat format = options.get().build();
+                Ipv6NetworkFormat recorded = options.get().readRefusal(RECORDING).build();
                 Options judged = new Options(format.minPrefix(), format.maxPrefix(),
                         format.within().orElse(List.of()), format.excluding().orElse(List.of()));
                 for (List<String> padding : PADDING) {
@@ -203,8 +203,8 @@ class AdmitOracleTest {
                 valid.add(i % 3 == 0 ? text.toUpperCase() : text);
             }
             Width width = octets == 6 ? Width.EUI_48 : Width.EUI_64;
-            MacAddressFormat format = MacAddressFormat.builder().width(width).build();
-            MacAddressFormat recorded = MacAddressFormat.builder().width(width).readRefusal(RECORDING).build();
+            EuiFormat format = EuiFormat.builder().width(width).build();
+            EuiFormat recorded = EuiFormat.builder().width(width).readRefusal(RECORDING).build();
             every(valid, random, "0123456789abcdefABCDEF:-- g", text -> {
                 for (List<String> padding : PADDING) {
                     agree(text, padding, sequence -> macJudge(octets, sequence),
@@ -362,7 +362,7 @@ class AdmitOracleTest {
     }
 
     /** The scan's verdict, and for an address it accepts, the constraint the networks' own containment gives. */
-    private static String ipv4Judge(Inet4AddressFormat format, Ranged ranged) {
+    private static String ipv4Judge(Ipv4AddressFormat format, Ranged ranged) {
         byte[] octets = new byte[4];
         long scanned = AddressGrammar.ipv4(ranged.text, ranged.from, ranged.to, octets, 0);
         if (scanned != AddressGrammar.ACCEPTED) {
@@ -373,7 +373,7 @@ class AdmitOracleTest {
         return constraint == null ? "value " + (int) Networks.low(octets) : "constraint " + constraint;
     }
 
-    private static String ipv6Judge(Inet6AddressFormat format, Ranged ranged) {
+    private static String ipv6Judge(Ipv6AddressFormat format, Ranged ranged) {
         byte[] octets = new byte[16];
         long scanned = AddressGrammar.ipv6(ranged.text, ranged.from, ranged.to, octets);
         if (scanned != AddressGrammar.ACCEPTED) {
@@ -456,9 +456,9 @@ class AdmitOracleTest {
      * whose every character is the octet of its value.
      */
     static final class Recording implements Inet4AddressValue<String>, Inet6AddressValue<String>,
-            Inet4AddressFormat.ReadRefusal, Inet6AddressFormat.ReadRefusal, CidrInet4NetworkValue<String>,
-            CidrInet6NetworkValue<String>, CidrInet4NetworkFormat.ReadRefusal, CidrInet6NetworkFormat.ReadRefusal,
-            MacAddressValue<String>, MacAddressFormat.ReadRefusal {
+            Ipv4AddressFormat.ReadRefusal, Ipv6AddressFormat.ReadRefusal, CidrInet4NetworkValue<String>,
+            CidrInet6NetworkValue<String>, Ipv4NetworkFormat.ReadRefusal, Ipv6NetworkFormat.ReadRefusal,
+            MacAddressValue<String>, EuiFormat.ReadRefusal {
 
         private Object expected;
         private int from;
@@ -497,91 +497,91 @@ class AdmitOracleTest {
         }
 
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, Inet4AddressFormat format,
+        public RuntimeException syntax(CharSequence text, int from, int to, Ipv4AddressFormat format,
                 InternetAddressSyntaxException.Reason reason, int index) {
             check(text, from, to);
             return new Recorded("syntax " + reason + " at " + index);
         }
 
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, Inet6AddressFormat format,
+        public RuntimeException syntax(CharSequence text, int from, int to, Ipv6AddressFormat format,
                 InternetAddressSyntaxException.Reason reason, int index) {
             check(text, from, to);
             return new Recorded("syntax " + reason + " at " + index);
         }
 
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+        public RuntimeException syntax(CharSequence text, int from, int to, Ipv4NetworkFormat format,
                 CidrSyntaxException.Reason reason, int index) {
             check(text, from, to);
             return new Recorded("syntax " + reason + " at " + index);
         }
 
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
+        public RuntimeException syntax(CharSequence text, int from, int to, Ipv6NetworkFormat format,
                 CidrSyntaxException.Reason reason, int index) {
             check(text, from, to);
             return new Recorded("syntax " + reason + " at " + index);
         }
 
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, MacAddressFormat format,
+        public RuntimeException syntax(CharSequence text, int from, int to, EuiFormat format,
                 MacAddressSyntaxException.Reason reason, int index) {
             check(text, from, to);
             return new Recorded("syntax " + format.width().bits() + " " + reason + " at " + index);
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to, Inet4AddressFormat format,
+        public RuntimeException constraint(CharSequence text, int from, int to, Ipv4AddressFormat format,
                 InternetAddressConstraintException.Constraint constraint) {
             check(text, from, to);
             return new Recorded("constraint " + constraint);
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to, Inet6AddressFormat format,
+        public RuntimeException constraint(CharSequence text, int from, int to, Ipv6AddressFormat format,
                 InternetAddressConstraintException.Constraint constraint) {
             check(text, from, to);
             return new Recorded("constraint " + constraint);
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+        public RuntimeException constraint(CharSequence text, int from, int to, Ipv4NetworkFormat format,
                 CidrConstraintException.Constraint constraint) {
             check(text, from, to);
             return new Recorded("constraint " + constraint);
         }
 
         @Override
-        public RuntimeException hostBits(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+        public RuntimeException hostBits(CharSequence text, int from, int to, Ipv4NetworkFormat format,
                 long prefixLength) {
             check(text, from, to);
             return new Recorded("constraint " + CidrConstraintException.Constraint.ZERO_HOST_BITS);
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
+        public RuntimeException constraint(CharSequence text, int from, int to, Ipv6NetworkFormat format,
                 CidrConstraintException.Constraint constraint) {
             check(text, from, to);
             return new Recorded("constraint " + constraint);
         }
 
         @Override
-        public RuntimeException hostBits(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
+        public RuntimeException hostBits(CharSequence text, int from, int to, Ipv6NetworkFormat format,
                 long prefixLength) {
             check(text, from, to);
             return new Recorded("constraint " + CidrConstraintException.Constraint.ZERO_HOST_BITS);
         }
 
         @Override
-        public RuntimeException bound(CharSequence text, int from, int to, CidrInet4NetworkFormat format,
+        public RuntimeException bound(CharSequence text, int from, int to, Ipv4NetworkFormat format,
                 CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
             check(text, from, to);
             return new Recorded("constraint " + constraint + " " + prefixLength + " of " + bound);
         }
 
         @Override
-        public RuntimeException bound(CharSequence text, int from, int to, CidrInet6NetworkFormat format,
+        public RuntimeException bound(CharSequence text, int from, int to, Ipv6NetworkFormat format,
                 CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
             check(text, from, to);
             return new Recorded("constraint " + constraint + " " + prefixLength + " of " + bound);

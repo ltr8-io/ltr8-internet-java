@@ -1,8 +1,8 @@
 package io.ltr8.internet;
 
 /**
- * Thrown by a write of {@link MacAddressFormat}, {@link Inet6AddressFormat}, {@link CidrInet4NetworkFormat},
- * {@link CidrInet6NetworkFormat}, {@link HostFormat} and {@link HostPortFormat}, through its write refusal's
+ * Thrown by a write of {@link EuiFormat}, {@link Ipv6AddressFormat}, {@link Ipv4NetworkFormat},
+ * {@link Ipv6NetworkFormat}, {@link HostFormat} and {@link HostPortFormat}, through its write refusal's
  * {@code unwritable} by default, when the form has no text for the value: the value is a Java one, or parts a write
  * is handed, which hold what the form cannot spell, and it is refused rather than written as text a read would refuse
  * or read to another value. {@link #reason()} says what is wrong with the value, and is the same in every format that
@@ -20,7 +20,7 @@ public final class InternetTextException extends IllegalArgumentException {
 
         /**
          * An IPv6 address with a scope id or a scoped interface, which RFC 4291's text has no place for: refused by
-         * {@link Inet6AddressFormat}, {@link HostFormat} and {@link HostPortFormat} alike.
+         * {@link Ipv6AddressFormat}, {@link HostFormat} and {@link HostPortFormat} alike.
          */
         SCOPED_ADDRESS,
 

@@ -7,7 +7,7 @@ import java.util.List;
 
 /**
  * Reads an address of one family and judges it against the networks it must lie within and those it must not: the
- * engine of {@link Inet4AddressFormat} and {@link Inet6AddressFormat}, from {@link InternetAddress#ipv4Parser()} or
+ * engine of {@link Ipv4AddressFormat} and {@link Ipv6AddressFormat}, from {@link InternetAddress#ipv4Parser()} or
  * {@link InternetAddress#ipv6Parser()}. Immutable, and safe to share between threads.
  *
  * <p>An address must lie inside at least one {@code within} network where that list is set, and inside none

@@ -6,14 +6,14 @@
  *       java.net.URI} where it can hold one and from one the grammar admits, and {@link
  *       io.ltr8.internet.IriFormat}, which may require a scheme, admit only some schemes or refuse a fragment.</li>
  *   <li>{@link io.ltr8.internet.InternetAddress} -- RFC 3986's IPv4 and RFC 4291's IPv6 text forms, to the JDK's
- *       {@code Inet4Address} and {@code Inet6Address} and back, and {@link io.ltr8.internet.Inet4AddressFormat} and
- *       {@link io.ltr8.internet.Inet6AddressFormat}, which admit only the addresses within or outside the networks
+ *       {@code Inet4Address} and {@code Inet6Address} and back, and {@link io.ltr8.internet.Ipv4AddressFormat} and
+ *       {@link io.ltr8.internet.Ipv6AddressFormat}, which admit only the addresses within or outside the networks
  *       they are given.</li>
  *   <li>{@link io.ltr8.internet.CidrNetwork} -- CIDR networks, one type per family, with containment and the host-bits
- *       rule, and {@link io.ltr8.internet.CidrInet4NetworkFormat} and {@link io.ltr8.internet.CidrInet6NetworkFormat},
+ *       rule, and {@link io.ltr8.internet.Ipv4NetworkFormat} and {@link io.ltr8.internet.Ipv6NetworkFormat},
  *       which add prefix-length bounds and networks.</li>
  *   <li>{@link io.ltr8.internet.MacAddress} -- RFC 9542's EUI-48 and EUI-64 text forms, and
- *       {@link io.ltr8.internet.MacAddressFormat}, of one width.</li>
+ *       {@link io.ltr8.internet.EuiFormat}, of one width.</li>
  *   <li>{@link io.ltr8.internet.HostName} -- a domain name in either label form, judged by IDNA2008, and
  *       {@link io.ltr8.internet.HostNameFormat}, which may refuse an internationalized one.</li>
  *   <li>{@link io.ltr8.internet.Idna} -- IDNA2008 over a label of a domain name: RFC 5892's derived property and
@@ -32,9 +32,9 @@
  * </ul>
  *
  * <p><b>Each type has a format, which reads it and writes it under one set of options</b>:
- * {@link io.ltr8.internet.MacAddressFormat}, {@link io.ltr8.internet.Inet4AddressFormat},
- * {@link io.ltr8.internet.Inet6AddressFormat}, {@link io.ltr8.internet.CidrInet4NetworkFormat},
- * {@link io.ltr8.internet.CidrInet6NetworkFormat}, {@link io.ltr8.internet.HostNameFormat},
+ * {@link io.ltr8.internet.EuiFormat}, {@link io.ltr8.internet.Ipv4AddressFormat},
+ * {@link io.ltr8.internet.Ipv6AddressFormat}, {@link io.ltr8.internet.Ipv4NetworkFormat},
+ * {@link io.ltr8.internet.Ipv6NetworkFormat}, {@link io.ltr8.internet.HostNameFormat},
  * {@link io.ltr8.internet.HostFormat}, {@link io.ltr8.internet.HostPortFormat}, {@link io.ltr8.internet.MailboxFormat},
  * {@link io.ltr8.internet.IriFormat} and {@link io.ltr8.internet.UriTemplateFormat}. A format is made by its builder,
  * and its {@code STANDARD} is the format of no option set. Its reads answer the library's value, a caller's value

@@ -37,8 +37,8 @@ class PublicSurfaceTest {
             "MacAddressReader", "HostNameReader", "HostReader", "IriReader", "MailboxReader", "HostPortReader");
 
     /** The formats, each a public type with its builder and its two refusals, whose members FormatSurfaceTest holds. */
-    private static final List<String> FORMATS = List.of("MacAddressFormat", "Inet4AddressFormat", "Inet6AddressFormat",
-            "CidrInet4NetworkFormat", "CidrInet6NetworkFormat", "HostNameFormat", "HostFormat", "HostPortFormat",
+    private static final List<String> FORMATS = List.of("EuiFormat", "Ipv4AddressFormat", "Ipv6AddressFormat",
+            "Ipv4NetworkFormat", "Ipv6NetworkFormat", "HostNameFormat", "HostFormat", "HostPortFormat",
             "MailboxFormat", "IriFormat", "UriTemplateFormat");
 
     /**
@@ -108,7 +108,7 @@ class PublicSurfaceTest {
                 "UriTemplateSyntaxException$Reason", "UriTemplateValue", "InternetAddressParserException",
                 "CidrNetworkParserException", "HostParserException", "HostPortParserException",
                 "IriReferenceParserException", "MailboxParserException", "UriTemplateParserException",
-                "MacAddressFormat$Width"));
+                "EuiFormat$Width"));
         assertEquals(settled, exported);
     }
 

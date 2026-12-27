@@ -98,13 +98,13 @@ class WriteRefusalHandedTest {
     @Test
     void anIpv4AddressIsHandedAsTheTextItsWriteAppends() throws Throwable {
         Recorded refusal = new Recorded();
-        Inet4AddressFormat format = Inet4AddressFormat.builder()
-                .within(List.of(CidrInet4NetworkFormat.STANDARD.readCidrInet4Network("192.0.2.0/24")))
-                .writeRefusal(refusal.as(Inet4AddressFormat.WriteRefusal.class)).build();
-        Inet4Address outside = Inet4AddressFormat.STANDARD.readInet4Address("198.51.100.7");
+        Ipv4AddressFormat format = Ipv4AddressFormat.builder()
+                .within(List.of(Ipv4NetworkFormat.STANDARD.readCidrInet4Network("192.0.2.0/24")))
+                .writeRefusal(refusal.as(Ipv4AddressFormat.WriteRefusal.class)).build();
+        Inet4Address outside = Ipv4AddressFormat.STANDARD.readInet4Address("198.51.100.7");
         InternetAddressConstraintException.Constraint within = InternetAddressConstraintException.Constraint.WITHIN;
         StringBuilder sink = sink();
-        Spelled spelled = new Spelled(appended(s -> Inet4AddressFormat.STANDARD.write(s, outside)));
+        Spelled spelled = new Spelled(appended(s -> Ipv4AddressFormat.STANDARD.write(s, outside)));
         assertEquals("198.51.100.7", spelled.text());
         refusal.refuses(() -> format.write(sink, outside), sink, "constraint", spelled, format, within);
         refusal.refuses(() -> format.write(sink, 0xC6336407), sink, "constraint", spelled, format, within);
@@ -122,14 +122,14 @@ class WriteRefusalHandedTest {
     @Test
     void anIpv6AddressIsHandedAsTheTextItsWriteAppends() throws Throwable {
         Recorded refusal = new Recorded();
-        Inet6AddressFormat format = Inet6AddressFormat.builder()
-                .within(List.of(CidrInet6NetworkFormat.STANDARD.readCidrInet6Network("2001:db8::/32")))
-                .writeRefusal(refusal.as(Inet6AddressFormat.WriteRefusal.class)).build();
-        Inet6Address outside = Inet6AddressFormat.STANDARD.readInet6Address("2001:db9::1");
+        Ipv6AddressFormat format = Ipv6AddressFormat.builder()
+                .within(List.of(Ipv6NetworkFormat.STANDARD.readCidrInet6Network("2001:db8::/32")))
+                .writeRefusal(refusal.as(Ipv6AddressFormat.WriteRefusal.class)).build();
+        Inet6Address outside = Ipv6AddressFormat.STANDARD.readInet6Address("2001:db9::1");
         InternetAddressConstraintException.Constraint within = InternetAddressConstraintException.Constraint.WITHIN;
         StringBuilder sink = sink();
         Spelled spelled = new Spelled("2001:db9::1");
-        assertEquals(spelled.text(), appended(s -> Inet6AddressFormat.STANDARD.write(s, outside)));
+        assertEquals(spelled.text(), appended(s -> Ipv6AddressFormat.STANDARD.write(s, outside)));
         refusal.refuses(() -> format.write(sink, outside), sink, "constraint", spelled, format, within);
         refusal.refuses(() -> format.write(sink, 0x20010DB900000000L, 1L), sink, "constraint", spelled, format,
                 within);
@@ -146,10 +146,10 @@ class WriteRefusalHandedTest {
     @Test
     void aNetworkIsHandedAsTheTextItsWriteAppends() throws Throwable {
         Recorded four = new Recorded();
-        CidrInet4NetworkFormat narrow4 = CidrInet4NetworkFormat.builder().minPrefix(16).excluding(List.of(
-                CidrInet4NetworkFormat.STANDARD.readCidrInet4Network("10.9.0.0/16")))
-                .writeRefusal(four.as(CidrInet4NetworkFormat.WriteRefusal.class)).build();
-        CidrInet4Network wide4 = CidrInet4NetworkFormat.STANDARD.readCidrInet4Network("10.0.0.0/8");
+        Ipv4NetworkFormat narrow4 = Ipv4NetworkFormat.builder().minPrefix(16).excluding(List.of(
+                Ipv4NetworkFormat.STANDARD.readCidrInet4Network("10.9.0.0/16")))
+                .writeRefusal(four.as(Ipv4NetworkFormat.WriteRefusal.class)).build();
+        CidrInet4Network wide4 = Ipv4NetworkFormat.STANDARD.readCidrInet4Network("10.0.0.0/8");
         CidrConstraintException.Constraint min = CidrConstraintException.Constraint.MIN_PREFIX;
         StringBuilder sink = sink();
         Spelled text8 = new Spelled("10.0.0.0/8");
@@ -175,9 +175,9 @@ class WriteRefusalHandedTest {
                 InternetTextException.Reason.PREFIX_LENGTH);
         four.admits(s -> narrow4.write(s, 0x0A000000, 16), "10.0.0.0/16");
         Recorded six = new Recorded();
-        CidrInet6NetworkFormat narrow6 = CidrInet6NetworkFormat.builder().maxPrefix(48)
-                .writeRefusal(six.as(CidrInet6NetworkFormat.WriteRefusal.class)).build();
-        CidrInet6Network long6 = CidrInet6NetworkFormat.STANDARD.readCidrInet6Network("2001:db8::/64");
+        Ipv6NetworkFormat narrow6 = Ipv6NetworkFormat.builder().maxPrefix(48)
+                .writeRefusal(six.as(Ipv6NetworkFormat.WriteRefusal.class)).build();
+        CidrInet6Network long6 = Ipv6NetworkFormat.STANDARD.readCidrInet6Network("2001:db8::/64");
         CidrConstraintException.Constraint max = CidrConstraintException.Constraint.MAX_PREFIX;
         Spelled text64 = new Spelled("2001:db8::/64");
         six.refuses(() -> narrow6.write(sink, long6), sink, "bound", text64, narrow6, max, 64L, 48L);
@@ -291,7 +291,7 @@ class WriteRefusalHandedTest {
     void aFormatThatRefusesOnlyTextIsHandedTheTextOrNothingOfTheValue() throws Throwable {
         StringBuilder sink = sink();
         Recorded macs = new Recorded();
-        MacAddressFormat mac = MacAddressFormat.builder().writeRefusal(macs.as(MacAddressFormat.WriteRefusal.class))
+        EuiFormat mac = EuiFormat.builder().writeRefusal(macs.as(EuiFormat.WriteRefusal.class))
                 .build();
         String broken = "00-00-5E-00-53-0G";
         macs.refuses(() -> mac.write(sink, broken), sink, "syntax", broken, mac,
