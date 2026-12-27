@@ -5,73 +5,91 @@ is this port's own.
 
 ## Unreleased
 
+What a caller of 1.0.1 gains, loses and must change.
+
 - **A format of each type reads it and writes it, under one set of options.** `MacAddressFormat`,
   `Inet4AddressFormat`, `Inet6AddressFormat`, `CidrInet4NetworkFormat`, `CidrInet6NetworkFormat`, `HostNameFormat`,
   `HostFormat`, `HostPortFormat`, `MailboxFormat`, `IriFormat` and `UriTemplateFormat` are each made by a builder of
-  the parser's options under their present names, with a `readRefusal` and a `writeRefusal` that answer the exception
-  to throw. Each reads its type, a caller's value through a value function given at the read, and the text as given,
-  with `tryRead` and `isValid` beside them, and writes the value, its parts and a `String` into a `StringBuilder`, an
-  address and an EUI into a `byte[]` too, refusing what its read would refuse. The hub's suite runs through the
-  formats.
-- **The parsers are removed, a change a caller sees.** The nine parsers, their builders and `reading`, the eleven
-  refusal interfaces, and the statics that read, wrote or built a parser (`HostName.parse`, `InternetAddress.parseIpv4`,
-  `MacAddress.writeEui48`, `Iri.uriParser()` and the rest) are gone; each has its equal on a format. The README's
-  "What the formats replace" lists each with its replacement.
-- **A refusal is handed text, not a value.** A read's refusal is handed the very sequence the read was given, the
-  same reference, with the range; a read of octets hands a `CharSequence` view of them. A write of a `String` hands
-  the caller's own `String`, and a write of a value or of its parts hands the text the write would have appended, the
-  format's own spelling, which it spells only once the write is refused. No refusal method takes a value or its parts:
-  each `WriteRefusal` method of a value (`constraint(Inet4Address, ...)`, `constraint(long, ...)`,
-  `constraint(HostName, ...)`, `constraint(HostPort, ...)`, `constraint(CidrInet4Network, ...)` and the rest) is
-  removed, and a read's `constraint` of an address or a network is handed no address. The library's own refusal holds
-  nothing of what it is handed.
-- **A bound broken is refused at `bound`, with the figure and the bound.** A network's `MIN_PREFIX` and `MAX_PREFIX`
-  are handed the prefix length and the bound, a host and port's `MIN_PORT` and `MAX_PORT` the port and the bound, and
-  a template's `MAX_LEVEL` the level and the bound, on read and on write. A template's refusals have no `constraint`.
-- **A length refused is handed its count.** A `length` refusal of a reference, a mailbox and a template is handed the
-  text's length in code points and the bound, counted only once the text is refused. A write's `length` is handed no
-  text: `length(format, constraint, count, bound)`.
-- **A value with no text is refused at `unwritable`, not with an `IllegalArgumentException`.** An IPv6 address with
-  a scope, written by `Inet6AddressFormat`, `HostFormat` or `HostPortFormat`, a prefix length outside 0 to the width,
-  a port outside -1 to 65535, and an EUI of another width are refused through the `WriteRefusal`'s new
-  `unwritable(format, InternetTextException.Reason reason)`, handed the format and a reason and nothing of the value.
-  The reason is the library's own: `SCOPED_ADDRESS` in all three formats alike, `EUI_WIDTH`, `PREFIX_LENGTH` and
-  `PORT`. The library's own refusal throws the new `InternetTextException` of that reason, with no index and no cause.
-  `isWritable` answers false for each. `MacAddressFormat.WriteRefusal` and `HostFormat.WriteRefusal` are no longer
-  functional interfaces.
-- **A network's host bits are refused at `hostBits`, with its prefix length.** Both network formats' `ReadRefusal`
-  and `WriteRefusal` gain `hostBits(text, from, to, format, prefixLength)` and `hostBits(text, format, prefixLength)`,
-  which every read and write of a network or its parts with host bits set reaches, handed the text as `constraint` is;
-  `ZERO_HOST_BITS` no longer arrives at `constraint`, where `WITHIN` and `EXCLUDING` stay. The default refusal still
-  throws `CidrConstraintException` of `ZERO_HOST_BITS`.
-- **`isWritable(CharSequence)` on every format** answers whether `write` of the text as a `String` would succeed.
-- **`HostFormat` writes a `Host.Address`**: `write(StringBuilder, Host.Address)` and `isWritable(Host.Address)`.
+  the options the parser had, under their names, with a `readRefusal` and a `writeRefusal`, and each has a `STANDARD`
+  of no option set. Each reads its type, a caller's value through a value function given at the read (`readValue`),
+  and the text as given (`readString`), each with a `tryRead` beside it and `isValid`, of a whole `CharSequence`, of a
+  range of one and of a range of a `byte[]`, but a template, which reads no octets. Each writes the value, its parts and
+  a `String` into a `StringBuilder`, and an address, a network and an EUI into a `byte[]` too, refusing what its read
+  would refuse, and `isWritable` answers whether a write would succeed. `MacAddressFormat.Width` chooses EUI-48 or
+  EUI-64.
+- **The parsers and the statics that read are removed.** `InternetAddressParser`, `CidrNetworkParser`,
+  `HostNameParser`, `HostParser`, `HostPortParser`, `IriReferenceParser`, `MailboxParser`, `MacAddressParser` and
+  `UriTemplateParser`, with their builders, `reading`, `violation` and constants (`IPV4`, `IPV6`, `ANY`, `SMTP`,
+  `URI_REFERENCE`, `IRI_REFERENCE`); the eleven refusal interfaces (`Inet4AddressRefusal` and the rest), with their
+  `of`, their `…Function` interfaces and `throwing`; and the statics that read, wrote or built a parser:
+  `parse`, `tryParse`, `isValid` and `parser()` of `HostName`, `Host`, `HostPort`, `Mailbox` and `UriTemplate`;
+  `parseIpv4`, `tryParseIpv4`, `isIpv4`, `writeIpv4`, `ipv4Parser()` and the IPv6 forms of `InternetAddress`;
+  `parseEui48`, `tryParseEui48`, `isEui48`, `writeEui48`, `eui48Parser()` and the EUI-64 forms of `MacAddress`;
+  `Iri.parse`, `tryParse` and `isValid` of a grammar, `Iri.uriParser()` and `iriParser()`; and
+  `CidrInet4Network.parser()` and `CidrInet6Network.parser()`. Each has its equal on a format: the README's "What the
+  formats replace" lists them. Kept are the networks' `parse`, `tryParse`, `isWellFormed` and `writeText`, which admit
+  host bits, `InternetAddress.text`, `inet4Address` and `inet6Address`, the value functions `HostName.value()`,
+  `HostPort.value()` and `Mailbox.value()`, the `…Value` interfaces, and every exception but `IriConversionException`.
+- **A refusal answers the exception to throw.** Each method of a format's `ReadRefusal` and `WriteRefusal` returns a
+  `RuntimeException`, which the read or the write throws: a refusal of 1.0.1 that answered a value for the parse to
+  return has no equal, and such a caller uses a `tryRead`, which answers empty, or `isValid`. Each method is handed the
+  format that refused after the text, so that a refusal reads the options back from it. A read's refusal is handed the
+  very sequence the read was given, with the range, and a read of octets a `CharSequence` view of them, as in 1.0.1.
+- **What a read's refusal is handed differs by kind.** A bound broken is refused at `bound`, handed the figure and the
+  bound: a network's `MIN_PREFIX` and `MAX_PREFIX`, a host and port's `MIN_PORT` and `MAX_PORT`, and a template's
+  `MAX_LEVEL`, which 1.0.1 handed to `constraint`, the network's with its address and prefix length and the template's
+  with its level. A network's host bits are refused at `hostBits`, handed the prefix length, where 1.0.1's
+  `constraint` was handed `ZERO_HOST_BITS`; `constraint` keeps `WITHIN` and `EXCLUDING`, handed no address, as an
+  address's `constraint` is handed none. A `length` refusal is handed the text's length in code points and the bound,
+  both `long`, where 1.0.1's was handed the bound alone, an `int`. `MacAddressFormat`'s `syntax` is handed no width,
+  which is the format's `width()`. The default refusals throw 1.0.1's exceptions, of the same reasons and constraints.
+- **A write refuses through the format's `WriteRefusal`, which is new.** It is handed the caller's own `String`, or
+  the text the write of a value would have appended, spelled only once the write is refused; a write's `length` is
+  handed no text. A value with no text, an IPv6 address with a scope, a prefix length outside 0 to the width, a port
+  outside -1 to 65535 and an EUI of another width, is refused at `unwritable(format, InternetTextException.Reason)`,
+  handed nothing of the value. The library's own refusal throws the new `InternetTextException` of that reason,
+  `SCOPED_ADDRESS`, `EUI_WIDTH`, `PREFIX_LENGTH` or `PORT`, with no index and no cause.
+- **An EUI-48 past 48 bits is refused.** `MacAddress.writeEui48(address, destination, offset)` of an address with a
+  bit set above the 48th wrote its low 48 bits and returned `offset + 17`: `1L << 48` wrote `00-00-00-00-00-00`, and
+  `-1L` `FF-FF-FF-FF-FF-FF`. `MacAddressFormat.STANDARD.write(destination, offset, address)` refuses it at
+  `unwritable` with `EUI_WIDTH`, by default an `InternetTextException`, and writes nothing; and where the destination
+  has too little room for such an address it refuses it so, where `writeEui48` threw an
+  `IndexOutOfBoundsException`. An EUI-64 is written as `writeEui64` wrote it.
+- **A null sink is named `sink`.** `InternetAddress.writeIpv4(address, sink)` of a null `StringBuilder` threw a
+  `NullPointerException` whose message was `destination`; every format's `write` into a `StringBuilder` names it
+  `sink`.
 - **`Iri.fromJavaUri` and `Iri.tryFromJavaUri` take an `IriFormat`**, in place of an `Iri.Grammar`, and read the
   `URI`'s text through it, its options, its bound and its refusal with it. `IriConversionException` is removed: the
   format's refusal, by default an `IriSyntaxException`, is thrown in its place.
-- **An empty `excluding` list is unset.** `excluding()` answers an empty `Optional` where an empty list was given, on
-  every format that has it.
-- **`MailboxFormat.maxLength()` is held in every mode.** Without `allowDotAtomDomain` it answers 1,024 as before, and
-  the sides' bounds keep every mailbox the format admits within 318 code points, so no longer text is admitted.
-- **Every refusal is handed the format that refused**, typed as that format, after what was read or written and
-  before the reason, constraint or limit, so that a caller's refusal reads the options back from it. Each method of
-  every `ReadRefusal` and `WriteRefusal` takes it. `MacAddressFormat`'s refusals no longer take the width in bits,
-  which is the format's `width()`. `IriFormat`'s and `UriTemplateFormat`'s `throwing()` take no grammar or level,
-  and word their exceptions from the format they are handed.
-- **Figures and length options are `long`.** A `length` refusal is handed its count and its bound as `long`s, and a
-  template's `bound` its level. `minLength` and `maxLength` of the mailbox, reference and template formats, and `minPrefix`
-  and `maxPrefix` of the network formats, take a `long`. Ports and `maxLevel` stay `int`.
-- **`isWritable` replaces `violation`.** Each format's `isWritable(value)`, and `isWritable(parts...)` where it
-  writes parts, answers whether that write would succeed; it never throws, answers false for null and calls no
-  refusal. `MacAddressFormat`, `MailboxFormat` and `HostFormat` have it too. `violation` is removed.
-- **An accessor answers what holds in the format.** `maxLength()` answers the bound in force as a `long`, the
-  default until one is given, and `minLength()` the least in force, 0 until one is given. `minPrefix()` and
-  `maxPrefix()` answer an `OptionalLong`, and `within()`, `excluding()` and `IriFormat.schemes()` an `Optional` of
-  the list, empty until given.
+- **A `URI` with no scheme whose first segment holds a `:` is read with `./` before it.** `relativize` makes one:
+  `URI.create("http://x/").relativize(URI.create("http://x/a:b"))` is the `URI` `a:b` with no scheme. 1.0.1's
+  `Iri.fromJavaUri` answered the absolute reference `a:b`, of the scheme `a`; it answers the relative reference
+  `./a:b`, as RFC 3986 §4.2 writes it, which resolves against every base as the `URI` does. Its `toJavaUri()` is the
+  `URI` `./a:b`, which `URI.equals` holds apart from `a:b`. A format that refuses a relative reference, or that admits
+  only some schemes, refuses it.
+- **`UriTemplate.expand` of an `IriFormat` answers an `Iri`**, in place of `expand` of an `IriReferenceParser<T>`,
+  which answered what its parser built.
 - **A value function that answers null is refused.** `readValue` and `tryReadValue` throw a `NullPointerException`
-  that names the function, where `readValue` returned null and `tryReadValue` answered empty.
-- **A builder's message names the format**: `schemes is empty, so the format would admit nothing`, and the same of
-  `within`.
+  that names the function, where a parser bound to it by `reading` returned null from `parse` and answered empty from
+  `tryParse`.
+- **An accessor answers what holds in the format.** `maxLength()` answers the bound in force as a `long`, and
+  `minLength()` the least in force, 0 until one is given: a mailbox's `maxLength()` is 1,024 in every mode, where 1.0.1's
+  `MailboxParser.maxLength()` was empty without `allowDotAtomDomain` and its `minLength()` empty until given, and a
+  reference's and a template's were `int`s. The sides' bounds keep every mailbox the default format admits within 318
+  code points, so no longer text is admitted. `minPrefix()` and `maxPrefix()` answer an `OptionalLong`, in place of an
+  `OptionalInt`; `within()`, `excluding()` and `IriFormat.schemes()` an `Optional` of the list, empty until given, in
+  place of the list, empty until given. An empty `excluding` list is unset: `excluding()` answers an empty `Optional`.
+- **Length and prefix options take a `long`.** `minLength` and `maxLength` of the mailbox, reference and template
+  formats, and `minPrefix` and `maxPrefix` of the network formats; ports and `maxLevel` stay `int`.
+- **`isWritable` replaces `violation`.** Each format's `isWritable(value)`, and `isWritable(parts...)` where it
+  writes parts, answers whether that write would succeed, where `violation(value)` answered the constraint broken; it
+  never throws, answers false for null and calls no refusal. `MacAddressFormat`, `MailboxFormat` and `HostFormat`,
+  whose parsers had no `violation`, have it too, and every format has `isWritable(CharSequence)`.
+- **A builder's message names the format.** `schemes is empty, so the parser would admit nothing` is
+  `schemes is empty, so the format would admit nothing`, and the same of `within`.
+- **A null scheme is named.** `IriFormat.Builder.schemes` of a list that holds null throws a `NullPointerException`
+  whose message is `schemes holds null, at index ` and the index, where 1.0.1's `List.copyOf` threw one with no
+  message; of a null list, its message is `schemes`.
 
 ## 1.0.1 - 2026-12-17
 

@@ -379,7 +379,7 @@ not a value, and the figures a bound needs, so that a caller's refusal can word 
   refused, and hands the refusal what a write of that `String` would. A host name, a mailbox, a reference and a
   template hand the text they hold, and make none;
 - a value the form has no text for, an IPv6 address with a scope, a prefix length outside 0 to the width, a port
-  outside -1 to 65535, or an EUI of another width, is handed by nothing of it: `unwritable(format, reason)` is handed
+  outside -1 to 65535, or an EUI of another width, is handed nothing of it: `unwritable(format, reason)` is handed
   the format and an `InternetTextException.Reason`, the library's one enum for what the value holds that no form
   spells, so that one fault has one reason in every format; the library's own exception for it is an
   `InternetTextException` of that reason. `isWritable` is false for such a value.
@@ -419,7 +419,7 @@ removed, and each type is read and written by its format alone. Each removed nam
 |---|---|
 | `MacAddress.parseEui48`, `tryParseEui48`, `isEui48` | `MacAddressFormat.STANDARD`'s `readBytes`, `tryReadBytes`, `isValid` |
 | `MacAddress.parseEui64`, `tryParseEui64`, `isEui64` | the same of `MacAddressFormat.builder().width(Width.EUI_64).build()` |
-| `MacAddress.writeEui48(address, destination, offset)` | `MacAddressFormat.STANDARD.write(destination, offset, address)` |
+| `MacAddress.writeEui48(address, destination, offset)` | `MacAddressFormat.STANDARD.write(destination, offset, address)`, which refuses an address with a bit set above the 48th, as `writeEui48` did not: it wrote the low 48 bits |
 | `MacAddress.writeEui64(address, destination, offset)` | the EUI-64 format's `write(destination, offset, address)` |
 | `MacAddress.eui48Parser()`, `eui64Parser()`, `MacAddressParser` | `MacAddressFormat.builder()` |
 | `InternetAddress.parseIpv4`, `tryParseIpv4`, `isIpv4` | `Inet4AddressFormat.STANDARD`'s `readInet4Address`, `tryReadInet4Address`, `isValid` |
@@ -438,26 +438,18 @@ removed, and each type is read and written by its format alone. Each removed nam
 | `UriTemplate.parse`, `tryParse`, `isValid`, `parser()`, `UriTemplateParser`, its `ANY` | `UriTemplateFormat`: `readUriTemplate`, `tryReadUriTemplate`, `isValid`, `builder()`, `STANDARD` |
 | `UriTemplate.expand(variables, IriReferenceParser<T>)` | `UriTemplate.expand(variables, IriFormat)`, which answers an `Iri` |
 | a builder's `reading(value, refusal)` | the value function given at the read, `readValue(text, value)`, and the refusal on the format's builder, `readRefusal(...)` |
-| the eleven `*Refusal<T>` interfaces, their `throwing()` and `of(...)` | each format's `ReadRefusal` and `WriteRefusal`, and their `throwing()` |
-| each format's `violation(value)` and `violation(parts...)` | `isWritable(value)` and `isWritable(parts...)`, true where the write would succeed; a write's refusal is handed the constraint |
-| `IriFormat.ReadRefusal.throwing(grammar)`, `UriTemplateFormat.ReadRefusal.throwing(maxLevel)`, and their `WriteRefusal`'s | `throwing()`, which words its exception from the format it is handed |
-| `Inet4AddressFormat.ReadRefusal.constraint(text, from, to, format, constraint, address)` | `constraint(text, from, to, format, constraint)` |
-| `Inet6AddressFormat.ReadRefusal.constraint(text, from, to, format, constraint, high, low)` | `constraint(text, from, to, format, constraint)` |
-| `Inet4AddressFormat.WriteRefusal.constraint(Inet4Address, format, constraint)` and `constraint(long address, format, constraint)` | `constraint(text, format, constraint)`, handed the address's text |
-| `Inet6AddressFormat.WriteRefusal.constraint(Inet6Address, format, constraint)` and `constraint(high, low, format, constraint)` | `constraint(text, format, constraint)`, handed the address's text; `unwritable(format, reason)` for an address with a scope |
-| `CidrInet4NetworkFormat.ReadRefusal.constraint(text, from, to, format, constraint, address, prefixLength)` | `constraint(text, from, to, format, constraint)`, and `bound(text, from, to, format, constraint, prefixLength, bound)` for `MIN_PREFIX` and `MAX_PREFIX` |
-| `CidrInet6NetworkFormat.ReadRefusal.constraint(text, from, to, format, constraint, high, low, prefixLength)` | the same, as the IPv4 network's |
-| `CidrInet4NetworkFormat.WriteRefusal.constraint(CidrInet4Network, format, constraint)` and `constraint(address, prefixLength, format, constraint)` | `constraint(text, format, constraint)` and `bound(text, format, constraint, prefixLength, bound)`, handed the network's text; `unwritable(format, reason)` for a prefix length outside 0 to 32 |
-| `CidrInet6NetworkFormat.WriteRefusal.constraint(CidrInet6Network, format, constraint)` and `constraint(high, low, prefixLength, format, constraint)` | the same, as the IPv4 network's, for a prefix length outside 0 to 128 |
-| `HostNameFormat.WriteRefusal.constraint(HostName, format, constraint)` | `constraint(text, format, constraint)`, handed the text the name holds |
-| `HostPortFormat.WriteRefusal.constraint(HostPort, format, constraint)`, `constraint(address, port, format, constraint)` and `constraint(high, low, port, format, constraint)` | `constraint(text, format, constraint)` and `bound(text, format, constraint, port, bound)`, handed the text; `unwritable(format, reason)` for a scoped address or a port outside -1 to 65535 |
-| `MailboxFormat.ReadRefusal.length(text, from, to, format, constraint, bound)`, and the same of `IriFormat` and `UriTemplateFormat` | `length(text, from, to, format, constraint, count, bound)` |
-| `MailboxFormat.WriteRefusal.length(text, format, constraint, bound)`, and the same of `IriFormat` and `UriTemplateFormat` | `length(format, constraint, count, bound)`, handed no text |
-| `UriTemplateFormat.ReadRefusal.constraint(text, from, to, format, constraint, level)` | `bound(text, from, to, format, constraint, level, bound)` |
-| `UriTemplateFormat.WriteRefusal.constraint(text, format, constraint, level)` | `bound(text, format, constraint, level, bound)` |
+| a refusal that answered a value, the parse answering it | a `tryRead`, which answers empty, or `isValid`: a format's refusal answers the exception to throw, a `RuntimeException`, and the read throws it |
+| the eleven `*Refusal<T>` interfaces, their `of(...)` and `*Function` interfaces | each format's `ReadRefusal`, every method of which is handed the format after the text and its range |
+| their `throwing()`, and `IriRefusal.throwing(grammar)` | `ReadRefusal.throwing()`, which words its exception from the format it is handed |
+| `Inet4AddressRefusal.constraint(text, from, to, constraint, address)`, and the IPv6 address's of `high, low` | `constraint(text, from, to, format, constraint)`, handed no address |
+| `CidrInet4NetworkRefusal.constraint(text, from, to, constraint, address, prefixLength)`, and the IPv6 network's of `high, low, prefixLength` | `constraint(text, from, to, format, constraint)` for `WITHIN` and `EXCLUDING`, `bound(text, from, to, format, constraint, prefixLength, bound)` for `MIN_PREFIX` and `MAX_PREFIX`, and `hostBits(text, from, to, format, prefixLength)` for `ZERO_HOST_BITS` |
+| `HostPortRefusal.constraint(text, from, to, constraint)` of `MIN_PORT` or `MAX_PORT` | `bound(text, from, to, format, constraint, port, bound)` |
+| `MailboxRefusal.length(text, from, to, constraint, bound)`, and the same of `IriRefusal` and `UriTemplateRefusal` | `length(text, from, to, format, constraint, count, bound)`, handed the text's length in code points |
+| `UriTemplateRefusal.constraint(text, from, to, constraint, level)` | `bound(text, from, to, format, constraint, level, bound)` |
+| `MacAddressRefusal.syntax(text, from, to, bits, reason, index)` | `syntax(text, from, to, format, reason, index)`, the width being the format's `width()` |
+| each parser's `violation(value)` | `isWritable(value)`, and `isWritable(parts...)`, true where the format's write would succeed |
 | `Iri.fromJavaUri(uri, grammar)`, `Iri.tryFromJavaUri(uri, grammar)` | `Iri.fromJavaUri(uri, format)`, `Iri.tryFromJavaUri(uri, format)`, which read the `URI`'s text through the format |
 | `IriConversionException` | the format's refusal of the `URI`'s text, by default an `IriSyntaxException` or an `IriConstraintException` |
-| each `WriteRefusal.unwritable(format, reason)` handed a syntax `Reason`, `MacAddressSyntaxException`'s `LENGTH`, `InternetAddressSyntaxException`'s `UNEXPECTED_CHARACTER`, `CidrSyntaxException`'s `PREFIX_LENGTH` and `PREFIX_ABOVE_WIDTH`, `HostSyntaxException`'s `ZONE_IDENTIFIER`, `HostPortSyntaxException`'s `HOST` and `PORT_RANGE`, and the syntax exception of index -1 it threw | `unwritable(format, InternetTextException.Reason reason)`, `SCOPED_ADDRESS`, `EUI_WIDTH`, `PREFIX_LENGTH` or `PORT`, and an `InternetTextException` of that reason |
 
 Each range form of a removed read, `parse(text, from, to)` and its siblings, is the same of the format's read. The
 `Width` of the EUI-64 row is `MacAddressFormat.Width`. Kept, since no format's call equals them:
@@ -624,8 +616,8 @@ no other constraint.
 // A reference's scheme, compared in place, without building the reference.
 IriValue<Boolean> secure = (text, from, to, schemeEnd, userinfoEnd, hostFrom, hostTo, kind, portAt, pathFrom,
         queryAt, fragmentAt) -> schemeEnd - from == 5 && text.charAt(from + 4) == 's';
-boolean https = uri.tryReadValue(buffer, from, to, secure).orElse(false);  // false too past 8,192 code points
-boolean inOctets = uri.readValue(utf8, from, to, secure);                  // refused as the format's refusal answers
+boolean https = uri.tryReadValue(buffer, start, end, secure).orElse(false);  // false too past 8,192 code points
+boolean inOctets = uri.readValue(utf8, start, end, secure);                  // refused as the format's refusal answers
 ```
 
 A refusal has no default method, so that none is left to throw where the caller meant to answer. Each
@@ -748,7 +740,9 @@ IDNA2008. Read from a `byte[]`, a function is handed the octets as a `CharSequen
 and so does one refused through a refusal that answers an exception it holds, but for that view of octets. A
 validating read, whose value function answers `TRUE` and whose refusal records the reason and index in fields of the
 caller's and answers an exception it holds, allocates nothing either; so does `tryReadValue` refused, which calls no
-refusal.
+refusal. A `tryRead` of octets refused allocates no more than one of the same text's characters: nothing, but where
+IDNA2008 judges a host-name label beyond ASCII, 2,480 bytes from the octets of `bücher.example` against 2,368 from its
+characters, as `isValid` of the octets does.
 
 **A refused write**, through a refusal that answers an exception it holds, allocates nothing where it is of a
 `String`, which the refusal is handed as itself, or of a host name, a mailbox, a reference or a template, which hand
@@ -757,7 +751,13 @@ text is what it allocates: 112 bytes of an IPv4 address's bits, 136 of an IPv6 a
 and an IPv6 network's parts, 120 and 152 of a host and port's parts, and 64 of a `HostPort` of a name, its text. A JDK
 address or a network adds the octets it copies, as a write that succeeds does: 136 bytes in all of an `Inet4Address`,
 168 of an `Inet6Address`, 144 of a `CidrInet4Network` and 176 of a `CidrInet6Network`. A value with no text, refused at
-`unwritable`, allocates nothing. `isWritable` of a text allocates nothing.
+`unwritable`, allocates nothing. A host name's text that holds a label beyond ASCII or an A-label is the exception,
+judged by IDNA2008 before `allowIdn` refuses it: a refused write of the `String` `bücher.example` allocates 2,368 bytes.
+
+**`isWritable`** allocates nothing, of a text or of a value, but where IDNA2008 judges a host-name label: of a text,
+2,368 bytes for `bücher.example` and 2,616 for `xn--bcher-kva.example`, as a host name, a host, a host and port or a
+mailbox's domain; and of a `Mailbox`, whose text it reads again, as much for such a domain. Of a `HostName`, a
+`HostPort` and an `Iri` it allocates nothing, since none of them is judged again.
 
 ### Addresses
 
