@@ -269,7 +269,7 @@ class NameParseAllocationTest {
                 HTTPS), https, 16);
         ledger.none("schemes(https), no relative, no fragment isValid", () -> sink = HTTPS_ONLY.isValid(HTTPS));
         ledger.throwsAtMost("schemes(https), no relative, no fragment readIri refused \"" + HTTP + "\"",
-                IriConstraintException.class, () -> sink = HTTPS_ONLY.readIri(HTTP), 2896);
+                IriConstraintException.class, () -> sink = HTTPS_ONLY.readIri(HTTP), 2904);
         ledger.none("schemes(https), no relative, no fragment tryReadIri refused", () -> sink = HTTPS_ONLY.tryReadIri(
                 HTTP));
         ledger.none("schemes(https), no relative, no fragment isValid refused", () -> sink = HTTPS_ONLY.isValid(

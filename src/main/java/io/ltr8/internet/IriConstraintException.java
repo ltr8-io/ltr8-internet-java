@@ -4,7 +4,8 @@ package io.ltr8.internet;
  * Thrown by a read of {@link IriFormat} with its default refusal when the format's options refuse a text for its
  * length, or the reference it is, and by a write that refuses one: a different type from {@link IriSyntaxException} so
  * that text not of the format and what is outside the options are told apart. {@link #constraint()} names the option,
- * and {@link #bound()} the figure a length was held to; the message is for reading, and may change.
+ * {@link #bound()} the figure a length was held to and {@link #count()} the text's length; the message is for reading,
+ * and may change.
  */
 public final class IriConstraintException extends IriReferenceParserException {
 
@@ -34,6 +35,8 @@ public final class IriConstraintException extends IriReferenceParserException {
 
     private final Constraint constraint;
     private final int bound;
+    /** The code points of the text a length was held to, or -1. */
+    private final long count;
 
     /** {@code hasScheme} words {@link Constraint#SCHEMES}, which refuses a reference with no scheme or another. */
     IriConstraintException(Constraint constraint, boolean hasScheme) {
@@ -46,13 +49,18 @@ public final class IriConstraintException extends IriReferenceParserException {
         });
         this.constraint = constraint;
         this.bound = -1;
+        this.count = -1;
     }
 
-    /** {@code constraint} is {@code MIN_LENGTH} or {@code MAX_LENGTH}, which refuses the text and knows no reference. */
-    IriConstraintException(Constraint constraint, int bound) {
+    /**
+     * {@code constraint} is {@code MIN_LENGTH} or {@code MAX_LENGTH}, which refuses the text and knows no reference, and
+     * {@code count} the text's code points.
+     */
+    IriConstraintException(Constraint constraint, int bound, long count) {
         super(LengthBound.refusal(constraint == Constraint.MIN_LENGTH, bound));
         this.constraint = constraint;
         this.bound = bound;
+        this.count = count;
     }
 
     /** The option that refused the text or the reference. */
@@ -67,5 +75,14 @@ public final class IriConstraintException extends IriReferenceParserException {
      */
     public int bound() {
         return bound;
+    }
+
+    /**
+     * The length in code points of the text {@link #constraint()} held to {@link #bound()}, where it is
+     * {@code MIN_LENGTH} or {@code MAX_LENGTH}: of the text read, or of the text a write would have written; -1 for every
+     * other constraint. It is a count and nothing of the text.
+     */
+    public long count() {
+        return count;
     }
 }

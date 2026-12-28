@@ -297,7 +297,7 @@ final class ThrowingFormatRefusals {
         @Override
         public RuntimeException length(CharSequence text, int from, int to, MailboxFormat format,
                 MailboxConstraintException.Constraint constraint, long count, long bound) {
-            return new MailboxConstraintException(constraint, LengthBound.narrow(bound));
+            return new MailboxConstraintException(constraint, LengthBound.narrow(bound), count);
         }
     };
 
@@ -311,7 +311,7 @@ final class ThrowingFormatRefusals {
         @Override
         public RuntimeException length(MailboxFormat format, MailboxConstraintException.Constraint constraint,
                 long count, long bound) {
-            return new MailboxConstraintException(constraint, LengthBound.narrow(bound));
+            return new MailboxConstraintException(constraint, LengthBound.narrow(bound), count);
         }
     };
 
@@ -325,7 +325,7 @@ final class ThrowingFormatRefusals {
         @Override
         public RuntimeException length(CharSequence text, int from, int to, IriFormat format,
                 IriConstraintException.Constraint constraint, long count, long bound) {
-            return new IriConstraintException(constraint, LengthBound.narrow(bound));
+            return new IriConstraintException(constraint, LengthBound.narrow(bound), count);
         }
 
         @Override
@@ -345,7 +345,7 @@ final class ThrowingFormatRefusals {
         @Override
         public RuntimeException length(IriFormat format, IriConstraintException.Constraint constraint, long count,
                 long bound) {
-            return new IriConstraintException(constraint, LengthBound.narrow(bound));
+            return new IriConstraintException(constraint, LengthBound.narrow(bound), count);
         }
 
         @Override
@@ -365,7 +365,7 @@ final class ThrowingFormatRefusals {
         @Override
         public RuntimeException length(CharSequence text, int from, int to, UriTemplateFormat format,
                 UriTemplateConstraintException.Constraint constraint, long count, long bound) {
-            return new UriTemplateConstraintException(constraint, LengthBound.narrow(bound));
+            return new UriTemplateConstraintException(constraint, LengthBound.narrow(bound), count);
         }
 
         @Override
@@ -385,7 +385,7 @@ final class ThrowingFormatRefusals {
         @Override
         public RuntimeException length(UriTemplateFormat format, UriTemplateConstraintException.Constraint constraint,
                 long count, long bound) {
-            return new UriTemplateConstraintException(constraint, LengthBound.narrow(bound));
+            return new UriTemplateConstraintException(constraint, LengthBound.narrow(bound), count);
         }
 
         @Override

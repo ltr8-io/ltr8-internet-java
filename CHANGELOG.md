@@ -89,6 +89,12 @@ What a caller of 1.0.1 gains, loses and must change.
   writes parts, answers whether that write would succeed, where `violation(value)` answered the constraint broken; it
   never throws, answers false for null and calls no refusal. `EuiFormat`, `MailboxFormat` and `HostFormat`,
   whose parsers had no `violation`, have it too, and every format has `isWritable(CharSequence)`.
+- **A refusal for a text's length carries the length.** `IriConstraintException.count()`,
+  `MailboxConstraintException.count()` and `UriTemplateConstraintException.count()`, a `long`, answer the code points
+  of the text a `MIN_LENGTH` or `MAX_LENGTH` was held to: of the text or the range read, the octets' code points of a
+  read of a `byte[]`, or of the text a write would have written. Every other constraint, `SCHEMES` or `MAX_LEVEL`
+  among them, answers -1. The message is as it was, and states the bound alone. A throwing read refused for its length
+  allocates 2,904 bytes, where it allocated 2,896, for the field.
 - **A builder's message names the format.** `schemes is empty, so the parser would admit nothing` is
   `schemes is empty, so the format would admit nothing`, and the same of `within`.
 - **A null scheme is named.** `IriFormat.Builder.schemes` of a list that holds null throws a `NullPointerException`

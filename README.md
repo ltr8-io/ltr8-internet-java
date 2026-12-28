@@ -736,7 +736,7 @@ and `UriTemplateParseAllocationTest` hold the mailbox, the host and port and the
 `LengthParseAllocationTest` a text refused for its length, and `FormatParseAllocationTest` the formats' writes.
 
 **A text refused for its length** allocates nothing by `tryRead`, `tryReadValue` or `isValid`, 16 bytes by a
-`readValue` of octets whose refusal answers an exception it holds, the octets' view, and 2,896 bytes by a throwing
+`readValue` of octets whose refusal answers an exception it holds, the octets' view, and 2,904 bytes by a throwing
 read, whatever its length: the exception holds none of the text.
 
 **Every format reads the text by index, in place**, and copies it only into a value or a refusal: a whole `String`
@@ -897,7 +897,7 @@ by `IriFormat.STANDARD`.
 | `tryReadIri` | `Optional<Iri>` | 16 | | 0 |
 | `isValid` | `boolean` | 0 | | 0 |
 | `readValue` of a `Boolean` value function, of text / of a `byte[]` | `TRUE` | 0 / 16: the octets' view | | 0, by `tryReadValue` |
-| `schemes(https)`, `allowRelative(false)`, `allowFragment(false)`, `readIri` of `https://example.com/a?q=1` | `Iri` (336) | 0 | 2,896, `http://example.com/a?q=1` | |
+| `schemes(https)`, `allowRelative(false)`, `allowFragment(false)`, `readIri` of `https://example.com/a?q=1` | `Iri` (336) | 0 | 2,904, `http://example.com/a?q=1` | |
 | the same format's `tryReadIri` | `Optional<Iri>` | 16 | | 0: the options are judged on the boundaries |
 | the same format's `isValid` | `boolean` | 0 | | 0 |
 | `Iri.toJavaUri` of the IRI / of `https://例え.jp/a` U+3000 `b` | `java.net.URI` | 0 / 192: the percent-encoded text's builder, and the character's UTF-8 bytes | | |

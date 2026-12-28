@@ -83,11 +83,12 @@ class RefusalHoldsNothingOfTheTextTest {
         }
     }
 
-    /** What an accessor may answer: a code, a number, a sentence holding nothing, or the next refusal in the chain. */
+    /** What an accessor may answer: a code, a number or a count, a sentence holding nothing, or the next refusal in the chain. */
     private static void answersNothing(String text, Object answer, Throwable refused) {
         switch (answer) {
             case Enum<?> code -> { }
             case Integer number -> { }
+            case Long count -> { }
             case String sentence -> holdsNothing(text, sentence, refused);
             case Throwable cause -> assertTrue(cause == refused.getCause(), refused::toString);
             case Optional<?> optional -> optional.ifPresent(present -> {

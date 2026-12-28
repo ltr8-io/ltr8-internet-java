@@ -80,12 +80,12 @@ class LengthParseAllocationTest {
         ledger.throwsAtMost("the same, readValue of octets, a held refusal", RuntimeException.class,
                 () -> sink = REFERENCE_HELD.readValue(OCTETS, 0, OCTETS.length, REFERENCE_NOTHING), 16);
         ledger.throwsAtMost("IriFormat of URI, readIri", IriConstraintException.class, () -> sink = URI.readIri(LONG),
-                2896);
+                2904);
         ledger.none("UriTemplateFormat.STANDARD.isValid", () -> sink = UriTemplateFormat.STANDARD.isValid(LONG));
         ledger.none("UriTemplateFormat.STANDARD.tryReadUriTemplate StringBuilder",
                 () -> sink = UriTemplateFormat.STANDARD.tryReadUriTemplate(BUILDER));
         ledger.throwsAtMost("UriTemplateFormat.STANDARD.readUriTemplate", UriTemplateConstraintException.class,
-                () -> sink = UriTemplateFormat.STANDARD.readUriTemplate(LONG), 2896);
+                () -> sink = UriTemplateFormat.STANDARD.readUriTemplate(LONG), 2904);
         ledger.none("UriTemplateFormat.STANDARD.tryReadValue, a value that builds nothing",
                 () -> sink = UriTemplateFormat.STANDARD.tryReadValue(LONG, TEMPLATE_NOTHING));
         ledger.none("allowDotAtomDomain format .isValid", () -> sink = DOT_ATOM.isValid(LONG_MAILBOX));
@@ -95,7 +95,7 @@ class LengthParseAllocationTest {
         ledger.throwsAtMost("the same, readValue of octets, a held refusal", RuntimeException.class,
                 () -> sink = MAILBOX_HELD.readValue(OCTETS, 0, OCTETS.length, MAILBOX_NOTHING), 16);
         ledger.throwsAtMost("allowDotAtomDomain format .readMailbox", MailboxConstraintException.class,
-                () -> sink = DOT_ATOM.readMailbox(LONG_MAILBOX), 2896);
+                () -> sink = DOT_ATOM.readMailbox(LONG_MAILBOX), 2904);
     }
 
     @Test
