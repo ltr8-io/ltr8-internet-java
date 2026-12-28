@@ -1,52 +1,68 @@
 package io.ltr8.internet;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 
+import io.ltr8.internet.HubAnswers.Answer;
+import io.ltr8.internet.HubAnswers.Kind;
+import io.ltr8.internet.HubKits.Form;
+import io.ltr8.internet.HubKits.Kit;
 import io.ltr8.internet.HubSuite.Case;
 import io.ltr8.internet.HubSuite.Format;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.math.BigInteger;
 import java.net.Inet4Address;
 import java.net.Inet6Address;
-import java.net.InetAddress;
-import java.net.UnknownHostException;
+import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.SequencedMap;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.function.IntUnaryOperator;
-import java.util.function.Predicate;
-import java.util.function.Supplier;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
 
 /**
- * The hub's conformance suite, every case judged through each entry point the port has that reads its format:
+ * The hub's conformance suite, version 3 of the case format, every case asked through every entry point the library
+ * has for its format, each by its name ({@link Entries}), and every answer compared whole ({@link HubAnswers}):
  *
  * <ul>
- *   <li>the reads of the format of the case's options, which answer the library's value and throw its refusals:
- *       {@code read}, {@code tryRead} and {@code isValid}, of a {@code String}, of another {@link CharSequence} and
- *       of a range of a larger text, and of a {@code byte[]}, whole and over a range;</li>
- *   <li>the same of that format built with the caller's own refusal, each read given the caller's own value
- *       function at {@code readValue}, which answers what it is handed;</li>
- *   <li>the format's {@code readString}, {@code tryReadString} and its write of a {@code String}.</li>
+ *   <li>every read, {@code tryRead} and {@code isValid} of the format, of its value, of the caller's value function
+ *       and of the text as given, of a {@code String}, a {@code StringBuilder} and a {@code CharBuffer}, of a range
+ *       of a larger text of a {@code String} and a {@code CharBuffer}, and of octets, whole and over a range;</li>
+ *   <li>of the format of the case's options built with the library's refusals, of the same built with the caller's,
+ *       and of {@code STANDARD} where the case sets no option;</li>
+ *   <li>every write and check of a value, by the value, by its parts and into octets, of a case's {@code value}, of
+ *       the value an accepted case reads, and of the value a case refused for a constraint on the value reads again
+ *       without the options that judge the value; and a case's plain writes where it sets no option;</li>
+ *   <li>every write and check of a text, of every case with {@code input}.</li>
  * </ul>
  *
- * <p>A network's text with host bits set is read by the value types' statics too, which admit it. What an entry point
- * cannot be asked is said where its format is read: {@link Reads} for octets, and {@link #template},
- * {@link #network}, {@link #punycode} and {@link #expansion}. A constraint is the option's name upper-cased, as the
- * port's constants name it.
+ * <p>A case asks exactly the names its shape requires ({@link #required}), which are found from the classes' public
+ * methods and not from the runner's calls. The suite asks each name as often as {@link #ASKED} holds, and makes as many
+ * comparisons of each kind as {@link #TALLIES} holds. {@link HubRunnerTest} proves each comparison with a planted wrong
+ * answer.
  */
 class HubVectorsTest {
+
+    static final String HUB = "ltr8-internet";
 
     private static final List<String> ADDRESS =
             List.of("UNEXPECTED_CHARACTER", "UNEXPECTED_END", "LEADING_ZERO", "OCTET_ABOVE_255", "OCTET_COUNT");
@@ -75,14 +91,39 @@ class HubVectorsTest {
     private static final List<String> HOST_PORT = List.of("UNCLOSED_IP_LITERAL", "AFTER_IP_LITERAL",
             "UNBRACKETED_IPV6", "HOST", "HOST_TOO_LONG", "PORT", "PORT_RANGE");
     private static final Set<String> HOST_PORT_OPTIONS = Set.of("allow_idn", "allow_no_port", "min_port", "max_port");
-    private static final Map<String, Format> FORMATS = formats();
+    /** The constraints that bound the value by an option, whose bound a caller's refusal is handed. */
+    private static final Set<String> VALUE_BOUNDS = Set.of("min_prefix", "max_prefix", "min_port", "max_port",
+            "max_level");
 
-    // Text about a range, so that a refusal's index is seen to count from the start of the caller's text.
-    private static final String BEFORE = "1.2/";
-    private static final String AFTER = "@:]";
-    // Octets about a range of octets that are no UTF-8, with which its first or its last would be a character.
-    private static final byte[] LEADS = {'a', (byte) 0xC3};
-    private static final byte[] CONTINUATIONS = {(byte) 0xA0, (byte) 0xA0, (byte) 0xA0};
+    static final Map<String, Format> FORMATS = formats();
+
+    /** What the suite holds at {@code SUITE_PIN}: every case run, and none skipped, since the port lacks nothing. */
+    static final HubSuite.Counts COUNTS = new HubSuite.Counts(9078, Map.of());
+
+    /** The capabilities the port lacks: none (the hub's {@code docs/differences.md}). */
+    static final Set<String> LACKS = Set.of();
+
+    /**
+     * The comparisons the suite at the pin makes, of each kind: the cases judged, the answers compared, the counts and
+     * the bounds among them, the checks, the writes of a value, the writes of a text, the values written again, and the
+     * plain writes. A comparison dropped, or one made of nothing, moves a figure.
+     */
+    static final Map<String, Long> TALLIES = Map.of("cases", 9_078L, "answers", 844_120L, "counts", 6_020L,
+            "bounds", 8_303L, "checks", 25_734L, "writes", 13_453L, "texts", 15_347L, "again", 1_712L, "plain", 417L);
+
+    /** The file of the names the suite asks, and how often each, at the pin, beside this class. */
+    static final String ASKED = "hub-asked.txt";
+
+    // Text about a range, so that a refusal's index and a read's end are seen to count from the caller's text's start.
+    static final String BEFORE = "1.2/";
+    static final String AFTER = "@:]";
+    // Octets about a range of octets, with which its first or its last would be a character.
+    static final byte[] LEADS = {'a', (byte) 0xC3};
+    static final byte[] CONTINUATIONS = {(byte) 0xA0, (byte) 0xA0, (byte) 0xA0};
+    /** What a sink holds before a write, which every write keeps. */
+    static final String SINK = "ab";
+    /** Where a write into octets begins, after octets it keeps, as it keeps those after the end it answers. */
+    static final int OFFSET = 3;
 
     private static Map<String, Format> formats() {
         List<String> ipv6 = new ArrayList<>(ADDRESS);
@@ -106,12 +147,13 @@ class HubVectorsTest {
                 "max_length"), MAILBOX, LENGTHS).writingNothing());
         formats.put("uri-reference", format(REFERENCE_OPTIONS, REFERENCE, REFERENCE_OPTIONS).writingNothing());
         formats.put("iri-reference", format(REFERENCE_OPTIONS, REFERENCE, REFERENCE_OPTIONS).writingNothing());
-        formats.put("punycode", format(Set.of(), PUNYCODE, Set.of()));
+        formats.put("punycode", format(Set.of(), PUNYCODE, Set.of()).writer(Set.of("TOO_LONG", "CODE_POINT"),
+                Set.of()));
         formats.put("uri-template", format(TEMPLATE_OPTIONS, TEMPLATE, TEMPLATE_OPTIONS).writingNothing());
-        formats.put("uri-template-expansion", new Format(Set.of(),
-                Map.of("PREFIX_OF_COMPOSITE", false, "NOT_UNICODE", false), Set.of()));
+        formats.put("uri-template-expansion", new Format(Set.of(), Map.of(), Set.of())
+                .writer(Set.of("PREFIX_OF_COMPOSITE", "NOT_UNICODE"), Set.of()));
         formats.put("host-port", format(HOST_PORT_OPTIONS, HOST_PORT, HOST_PORT_OPTIONS));
-        return formats;
+        return Map.copyOf(formats);
     }
 
     private static Format format(Set<String> options, List<String> reasons, Set<String> constraints) {
@@ -123,26 +165,161 @@ class HubVectorsTest {
         return new Format(options, indexed, constraints, bounds);
     }
 
-    /** What the suite holds at {@code SUITE_PIN}: every case, and those of octets that are no UTF-8. */
-    private static final List<Integer> COUNTS = List.of(8662, 1541);
+    // The entry point
 
-    /** The suite's tests, and after them that the cases judged are as many as {@link #COUNTS} says. */
     @TestFactory
     List<DynamicTest> everyCaseOfTheHubsSuiteHolds() {
-        int[] judged = new int[2];
-        List<DynamicTest> tests = new ArrayList<>(HubSuite.tests("ltr8-internet", FORMATS, HubVectorsTest::otherFamily,
-                Set.of(), c -> {
-                    judged[0]++;
-                    judged[1] += c.octets() == null ? 0 : 1;
-                    return judge(c);
-                }));
-        tests.add(dynamicTest("the cases judged, and those of octets", () ->
-                assertEquals(COUNTS, List.of(judged[0], judged[1]))));
+        return suite(HubSuite.casesDirectory(HUB), TALLIES, asked());
+    }
+
+    /**
+     * The suite's tests over the suite in {@code cases}, and after them that the names were asked as often as
+     * {@code asked} holds, and the comparisons made as often as {@code tallies} holds.
+     */
+    static List<DynamicTest> suite(Path cases, Map<String, Long> tallies, Map<String, Integer> asked) {
+        Entries.reset();
+        Tally.reset();
+        List<DynamicTest> tests = new ArrayList<>(HubSuite.tests(cases, HUB, FORMATS, HubVectorsTest::otherFamily,
+                LACKS, COUNTS, HubVectorsTest::judge));
+        tests.add(dynamicTest("the names the suite asks, each as often as " + ASKED + " holds", () -> {
+            record(Entries.counted());
+            List<String> differ = differs(asked, Entries.counted());
+            if (!differ.isEmpty()) {
+                fail("fault of the reader: the names asked differ from " + ASKED + "\n  " + String.join("\n  ",
+                        differ.subList(0, Math.min(differ.size(), 60))) + (differ.size() > 60 ? "\n  ..." : ""));
+            }
+        }));
+        tests.add(dynamicTest("every public form of the formats is asked, or named as no form the suite asks", () -> {
+            List<String> faults = unasked(Entries.counted().keySet());
+            if (!faults.isEmpty()) {
+                fail("fault of the reader:\n  " + String.join("\n  ", faults));
+            }
+        }));
+        tests.add(dynamicTest("the comparisons the suite makes", () -> {
+            if (!Tally.figures().equals(tallies)) {
+                fail("fault of the reader: it made the comparisons " + Tally.figures() + ", and the suite at the pin"
+                        + " makes " + new TreeMap<>(tallies));
+            }
+        }));
         return tests;
     }
 
+    /** The classes whose public methods read and write the suite's formats. */
+    static final List<Class<?>> OWNERS = List.of(Ipv4AddressFormat.class, Ipv6AddressFormat.class,
+            Ipv4NetworkFormat.class, Ipv6NetworkFormat.class, EuiFormat.class, HostNameFormat.class, HostFormat.class,
+            HostPortFormat.class, MailboxFormat.class, IriFormat.class, UriTemplateFormat.class, CidrInet4Network.class,
+            CidrInet6Network.class, InternetAddress.class, Idna.class, UriTemplate.class);
+
+    /**
+     * The public methods of {@link #OWNERS} that the suite asks nothing of, each with why: a format's builder and its
+     * options, of no parameter, and the methods of {@code Object}, are named by rule in {@link #unasked}.
+     */
+    static final Map<String, String> NOT_ASKED = Map.ofEntries(
+            Map.entry("CidrInet4Network.of(int, int)", "a value's factory, which reads no text"),
+            Map.entry("CidrInet6Network.of(long, long, int)", "a value's factory, which reads no text"),
+            Map.entry("CidrInet4Network.contains(byte[])", "a test of the value, of no format"),
+            Map.entry("CidrInet4Network.contains(Inet4Address)", "a test of the value, of no format"),
+            Map.entry("CidrInet4Network.contains(CidrNetwork)", "a test of the value, of no format"),
+            Map.entry("CidrInet6Network.contains(byte[])", "a test of the value, of no format"),
+            Map.entry("CidrInet6Network.contains(Inet6Address)", "a test of the value, of no format"),
+            Map.entry("CidrInet6Network.contains(CidrNetwork)", "a test of the value, of no format"),
+            Map.entry("InternetAddress.inet4Address(int)", "a value's factory, which reads no text"),
+            Map.entry("InternetAddress.inet6Address(long, long)", "a value's factory, which reads no text"),
+            Map.entry("Idna.property(int)", "IDNA2008's table of a code point, which no format of the suite is"),
+            Map.entry("Idna.permitted(String, int)", "IDNA2008's rule of a label, which no format of the suite is"),
+            Map.entry("Idna.characterViolation(String)", "IDNA2008's rule of a label, which the host name's cases ask"),
+            Map.entry("Idna.hasRightToLeft(String)", "the Bidi Rule's test, which the host name's cases ask"),
+            Map.entry("Idna.bidiViolation(String)", "the Bidi Rule, which the host name's cases ask"),
+            Map.entry("UriTemplate.expand(Function, IriFormat)", "the expansion read as a reference: a case states"
+                    + " the text alone, and the reference is the caller's format's to judge"),
+            Map.entry("UriTemplate.expand(Map, IriFormat)", "the expansion read as a reference: a case states the"
+                    + " text alone, and the reference is the caller's format's to judge"));
+
+    /**
+     * Where the public methods of {@link #OWNERS} and the names {@code asked} part: a method neither asked nor in
+     * {@link #NOT_ASKED}, and one of {@link #NOT_ASKED} that is asked or is no method.
+     */
+    static List<String> unasked(Set<String> asked) {
+        Set<String> forms = new TreeSet<>();
+        for (String name : asked) {
+            forms.add(name.substring(0, name.lastIndexOf('[')));
+        }
+        List<String> faults = new ArrayList<>();
+        Set<String> methods = new TreeSet<>();
+        for (Class<?> owner : OWNERS) {
+            for (Method m : Entries.methods(owner).values()) {
+                boolean option = m.getParameterCount() == 0 && (owner.getSimpleName().endsWith("Format")
+                        || m.getDeclaringClass().isRecord() || owner == UriTemplate.class);
+                boolean object = Set.of("equals", "hashCode", "toString").contains(m.getName());
+                if (!Modifier.isPublic(m.getModifiers()) || option || object) {
+                    continue;
+                }
+                String name = Entries.name(m);
+                methods.add(name);
+                if (!forms.contains(name) && !NOT_ASKED.containsKey(name)) {
+                    faults.add("the public " + name + " is asked of no case, and named as no form the suite asks");
+                }
+                if (forms.contains(name) && NOT_ASKED.containsKey(name)) {
+                    faults.add(name + " is asked, and named as no form the suite asks");
+                }
+            }
+        }
+        for (String name : NOT_ASKED.keySet()) {
+            if (!methods.contains(name)) {
+                faults.add(name + " is named as no form the suite asks, and is no public method of the formats");
+            }
+        }
+        return faults;
+    }
+
+    /** Where two maps of names part, each name with its two figures. */
+    static List<String> differs(Map<String, Integer> expected, Map<String, Integer> actual) {
+        Set<String> names = new TreeSet<>(expected.keySet());
+        names.addAll(actual.keySet());
+        List<String> differ = new ArrayList<>();
+        for (String name : names) {
+            if (!expected.getOrDefault(name, 0).equals(actual.getOrDefault(name, 0))) {
+                differ.add(name + ": asked " + actual.getOrDefault(name, 0) + " times, and "
+                        + expected.getOrDefault(name, 0) + " at the pin");
+            }
+        }
+        return differ;
+    }
+
+    /** {@link #ASKED}, a line of a figure, a tab and a name each. */
+    static Map<String, Integer> asked() {
+        Map<String, Integer> asked = new TreeMap<>();
+        try (InputStream in = HubVectorsTest.class.getResourceAsStream(ASKED)) {
+            if (in == null) {
+                return asked;
+            }
+            for (String line : new String(in.readAllBytes(), StandardCharsets.UTF_8).split("\n")) {
+                if (!line.isEmpty()) {
+                    int tab = line.indexOf('\t');
+                    asked.put(line.substring(tab + 1), Integer.parseInt(line.substring(0, tab)));
+                }
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return asked;
+    }
+
+    /**
+     * Writes the names asked to {@code build/hub-asked.txt}, where its directory is: the file {@link #ASKED} is copied
+     * from, once its differences are read and agreed, when the suite's pin moves.
+     */
+    private static void record(Map<String, Integer> counted) throws IOException {
+        Path build = Path.of("build");
+        if (Files.isDirectory(build)) {
+            StringBuilder lines = new StringBuilder();
+            counted.forEach((name, n) -> lines.append(n).append('\t').append(name).append('\n'));
+            Files.writeString(build.resolve(ASKED), lines, StandardCharsets.UTF_8);
+        }
+    }
+
     /** The hub's capability {@code other_family_network}: an option's network of the other family than the format's. */
-    private static List<String> otherFamily(Case c) {
+    static List<String> otherFamily(Case c) {
         boolean six = c.format().startsWith("ipv6") || c.format().startsWith("cidr6");
         for (String option : List.of("within", "excluding")) {
             if (c.option(option) instanceof List<?> networks
@@ -153,992 +330,504 @@ class HubVectorsTest {
         return List.of();
     }
 
-    /** The constraint a case names, as the module's constants spell it. */
-    private static String constant(String constraint) {
-        return constraint == null ? null : constraint.toUpperCase(Locale.ROOT);
+    // The tallies
+
+    /** How many comparisons of each kind the suite made, since {@link #reset}. */
+    static final class Tally {
+
+        private static final Map<String, Long> FIGURES = new TreeMap<>();
+        /** A kind of comparison whose figure is planted one more, for the reader's own tests. */
+        static String planted;
+
+        private Tally() {
+        }
+
+        static void reset() {
+            FIGURES.clear();
+        }
+
+        static void add(String kind) {
+            FIGURES.merge(kind, kind.equals(planted) ? 2L : 1L, Long::sum);
+        }
+
+        static Map<String, Long> figures() {
+            return new TreeMap<>(FIGURES);
+        }
+    }
+
+    // Judging a case
+
+    /** What the case asks, and what differs; and that it asked exactly the names its shape requires. */
+    static List<String> judge(Case c) {
+        Entries.begin(c.id());
+        List<String> differences = new ArrayList<>();
+        try {
+            judging(c, differences);
+        } finally {
+            Set<String> asked = Entries.end();
+            Set<String> required = required(c);
+            if (!asked.equals(required)) {
+                Set<String> missing = new TreeSet<>(required);
+                missing.removeAll(asked);
+                Set<String> more = new TreeSet<>(asked);
+                more.removeAll(required);
+                differences.add("fault of the reader: " + (missing.isEmpty() ? "" : "it did not ask " + missing)
+                        + (missing.isEmpty() || more.isEmpty() ? "" : ", and ")
+                        + (more.isEmpty() ? "" : "it asked what the case's shape does not require, " + more));
+            }
+        }
+        Tally.add("cases");
+        return differences;
+    }
+
+    private static void judging(Case c, List<String> differences) {
+        switch (c.format()) {
+            case "punycode" -> punycode(c, differences);
+            case "uri-template-expansion" -> expansion(c, differences);
+            default -> {
+                Kit kit = kit(c);
+                List<Site> sites = sites(kit, c, differences);
+                if (sites == null) {
+                    return;
+                }
+                if (c.value() != null) {
+                    value(kit, c, sites, differences);
+                } else {
+                    text(kit, c, sites, differences);
+                }
+            }
+        }
+    }
+
+    /** The kit of the case's format; of octets of a network the statics read, the network format's. */
+    static Kit kit(Case c) {
+        Kit kit = HubKits.KITS.get(c.format());
+        if (kit == null) {
+            throw new IllegalStateException("fault of the reader: no kit of " + c.format());
+        }
+        return c.octets() != null && kit instanceof HubKits.StaticsKit statics ? statics.octetsKit() : kit;
+    }
+
+    /** A format a case is asked of: its name in the names asked, and whether its refusals are the caller's. */
+    record Site(String name, Object format, boolean caller) {
+    }
+
+    /** The names of the formats a case is asked of. */
+    static List<String> siteNames(Kit kit, Case c) {
+        if (!kit.format()) {
+            return List.of("");
+        }
+        return c.options() == null && kit.standard(c) ? List.of("STANDARD", "built", "caller")
+                : List.of("built", "caller");
     }
 
     /**
-     * The entry points of one case's format, and how its value is seen, written by the value's own text and by the
-     * format where the suite states the text written, judged writable by the format, written by it whatever the text,
-     * and read back from that text by it; each null where there is none.
+     * The formats of the case: {@code STANDARD}, where it sets no option, and the format of its options built with the
+     * library's refusals and with the caller's. Null where the case refuses its options, which each build must refuse.
      */
-    private record Reader(Reads reads, Function<Object, Object> value, Function<Object, String> writer,
-            Function<Object, String> formatWriter, Predicate<Object> writable, Function<Object, String> write,
-            Function<String, Object> reread) {
+    private static List<Site> sites(Kit kit, Case c, List<String> differences) {
+        if (!kit.format()) {
+            return List.of(new Site("", kit.owner, false));
+        }
+        boolean refuses = c.refused() != null && c.refused().options();
+        List<Site> sites = new ArrayList<>();
+        for (String name : siteNames(kit, c)) {
+            Object format;
+            try {
+                format = switch (name) {
+                    case "STANDARD" -> kit.owner.getField("STANDARD").get(null);
+                    case "built" -> HubKits.build(kit.owner, kit.fixed(c), c.options(), null, null);
+                    default -> HubKits.caller(kit, c);
+                };
+            } catch (IllegalArgumentException e) {
+                if (!refuses) {
+                    differences.add("building the format " + name + " refused its options: " + e.getMessage());
+                }
+                continue;
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
+            if (refuses) {
+                differences.add("building the format " + name + " admitted the options the case refuses");
+            }
+            sites.add(new Site(name, format, name.equals("caller")));
+        }
+        if (refuses) {
+            Tally.add("answers");
+            return null;
+        }
+        return sites;
     }
 
-    /** The format's write of a value into a sink, as a {@code String}: {@code write(StringBuilder, value)}. */
-    private interface SinkWrite {
-        void write(StringBuilder sink, Object value);
+    /** Where a read is asked: its name in the names asked, the text, the range, and how its index is converted. */
+    private record Place(String name, Object text, int from, int to, IntUnaryOperator units, boolean whole) {
     }
 
-    private static Function<Object, String> written(SinkWrite write) {
-        return value -> {
-            StringBuilder sink = new StringBuilder();
-            write.write(sink, value);
-            return sink.toString();
-        };
-    }
-
-    private interface Whole {
-        Object read(CharSequence text);
-    }
-
-    private interface Ranged {
-        Object read(CharSequence text, int from, int to);
-    }
-
-    private interface RangedOctets {
-        Object read(byte[] text, int from, int to);
-    }
-
-    /** One read of the case's text, and the code-point index into that text of an index the read answers. */
-    private record Read(String name, Supplier<Object> call, IntUnaryOperator codePoints) {
-    }
-
-    /** What the caller's own functions answer: the value they are handed, as the suite writes it. */
-    private record Seen(Object value) {
-    }
-
-    /** A refusal of the text, thrown or answered by the caller's own function. */
-    private record Refused(String reason, int index) {
-    }
-
-    /** A refusal by an option, thrown or answered by the caller's own function, neither with the value refused. */
-    private record Constrained(String constraint) {
-    }
-
-    /** What a format's {@code readString} or its write of a {@code String} answered: whether it was the text given. */
-    private record AsGiven(boolean same) {
+    /** The places a case's text or octets are read at. */
+    private static List<Place> places(Case c, boolean octets) {
+        List<Place> places = new ArrayList<>();
+        if (c.input() != null) {
+            String text = c.input();
+            IntUnaryOperator units = i -> Case.codePoints(text, i);
+            places.add(new Place("String", text, 0, text.length(), units, true));
+            places.add(new Place("StringBuilder", new StringBuilder(text), 0, text.length(), units, true));
+            places.add(new Place("CharBuffer", CharBuffer.wrap(text), 0, text.length(), units, true));
+            String buffer = BEFORE + text + AFTER;
+            int from = BEFORE.length();
+            IntUnaryOperator ranged = i -> Case.codePoints(text, i - from);
+            places.add(new Place("String", buffer, from, from + text.length(), ranged, false));
+            places.add(new Place("CharBuffer", CharBuffer.wrap(buffer), from, from + text.length(), ranged, false));
+        }
+        byte[] bytes = c.octets() != null ? c.octets() : utf8(c.input());
+        if (octets && bytes != null) {
+            // An index into octets counts octets in a case of octets, and code points of the text in a case of input.
+            IntUnaryOperator units = c.octets() != null ? i -> octetIndex(bytes, i) : i -> codePoints(bytes, i);
+            places.add(new Place("octets", bytes, 0, bytes.length, units, true));
+            byte[] buffer = new byte[LEADS.length + bytes.length + CONTINUATIONS.length];
+            System.arraycopy(LEADS, 0, buffer, 0, LEADS.length);
+            System.arraycopy(bytes, 0, buffer, LEADS.length, bytes.length);
+            System.arraycopy(CONTINUATIONS, 0, buffer, LEADS.length + bytes.length, CONTINUATIONS.length);
+            int from = LEADS.length;
+            places.add(new Place("octets ranged", buffer, from, from + bytes.length, i -> units.applyAsInt(i - from),
+                    false));
+        }
+        return places;
     }
 
     /**
-     * What a format's refusal of the caller's own answers, to be thrown: a {@link Refused} or a {@link Constrained},
-     * made of the arguments it is handed alone. No stack trace, which the suite does not read.
+     * The UTF-8 of {@code text}, or null where it holds a lone surrogate, which no UTF-8 encodes: such a text is asked of
+     * no read of octets, as the case format says.
      */
-    private static final class Answered extends RuntimeException {
-
-        final transient Object answer;
-
-        Answered(Object answer) {
-            super(null, null, false, false);
-            this.answer = answer;
-        }
+    static byte[] utf8(String text) {
+        return text == null || !StandardCharsets.UTF_8.newEncoder().canEncode(text) ? null
+                : text.getBytes(StandardCharsets.UTF_8);
     }
 
-    /**
-     * The reads of one case's text, each entry point given the text in every form it takes.
-     *
-     * <p>A text holding a lone surrogate is asked of no read of octets, as the case format says: no UTF-8 encodes it,
-     * and {@code getBytes} would give the octets of another text. Octets that are no UTF-8 are no text, and are asked
-     * of the reads of octets alone.
-     */
-    private static final class Reads {
-
-        private final String text;
-        private final String buffer;
-        private final int from = BEFORE.length();
-        private final int to;
-        private final byte[] octets;
-        private final byte[] octetBuffer;
-        private final int octetsFrom;
-        private final IntUnaryOperator ofOctet;
-        final List<Read> parses = new ArrayList<>();
-        final List<Read> tries = new ArrayList<>();
-        final List<Read> tests = new ArrayList<>();
-
-        Reads(String text) {
-            this.text = text;
-            this.buffer = BEFORE + text + AFTER;
-            this.to = from + text.length();
-            boolean encodes = StandardCharsets.UTF_8.newEncoder().canEncode(text);
-            this.octets = encodes ? text.getBytes(StandardCharsets.UTF_8) : null;
-            this.octetBuffer = encodes ? buffer.getBytes(StandardCharsets.UTF_8) : null;
-            // What stands before the text is ASCII, so it is as many octets as characters.
-            this.octetsFrom = from;
-            this.ofOctet = this::codePoints;
+    /** An index into octets that are no UTF-8, held to stand within them. */
+    private static int octetIndex(byte[] octets, int index) {
+        if (index < 0 || index > octets.length) {
+            throw new IllegalArgumentException("the index " + index + " is outside " + octets.length + " octets");
         }
+        return index;
+    }
 
-        /** Octets that are no UTF-8, of which a case's index counts octets. */
-        Reads(byte[] octets) {
-            this.text = null;
-            this.buffer = null;
-            this.to = -1;
-            this.octets = octets;
-            this.octetsFrom = LEADS.length;
-            this.octetBuffer = new byte[LEADS.length + octets.length + CONTINUATIONS.length];
-            System.arraycopy(LEADS, 0, octetBuffer, 0, LEADS.length);
-            System.arraycopy(octets, 0, octetBuffer, octetsFrom, octets.length);
-            System.arraycopy(CONTINUATIONS, 0, octetBuffer, octetsFrom + octets.length, CONTINUATIONS.length);
-            this.ofOctet = index -> index;
+    /** An index into the UTF-8 of a text, as the code points before it, held to stand before a character. */
+    private static int codePoints(byte[] octets, int index) {
+        octetIndex(octets, index);
+        if (index < octets.length && (octets[index] & 0xC0) == 0x80) {
+            throw new IllegalArgumentException("the octet index " + index + " is inside a character");
         }
+        return (int) new String(octets, 0, index, StandardCharsets.UTF_8).codePoints().count();
+    }
 
-        /** The three reads of a value type's statics, of characters alone. */
-        void three(String name, Whole parse, Ranged parseRange, Whole tryParse, Ranged tryRange, Whole isValid,
-                Ranged isValidRange) {
-            characters(parses, name + " parse", parse, parseRange);
-            characters(tries, name + " tryParse", tryParse, tryRange);
-            characters(tests, name + " isValid", isValid, isValidRange);
+    /** The signature of the read {@code stem} at {@code place}, of a format whose value function is {@code function}. */
+    private static String signature(String stem, Place place, String function) {
+        String of = place.text() instanceof byte[] ? "byte[], int, int" : place.whole() ? "CharSequence"
+                : "CharSequence, int, int";
+        return stem + "(" + of + (stem.endsWith("Value") ? ", " + function : "") + ")";
+    }
+
+    private static Object[] arguments(String stem, Place place, Kit kit) {
+        List<Object> args = new ArrayList<>(List.of(place.text()));
+        if (place.text() instanceof byte[] || !place.whole()) {
+            args.add(place.from());
+            args.add(place.to());
         }
-
-        /**
-         * The reads of a format: its read, {@code tryRead} and {@code isValid} of characters, and its read,
-         * {@code tryRead} and {@code isValid} of octets, whole and over a range, where it reads octets.
-         */
-        void format(String name, Whole read, Ranged readRange, RangedOctets readOctets, Whole tryRead,
-                Ranged tryRange, RangedOctets tryOctets, Whole isValid, Ranged isValidRange,
-                RangedOctets isValidOctets) {
-            characters(parses, name + " read", read, readRange);
-            characters(tries, name + " tryRead", tryRead, tryRange);
-            characters(tests, name + " isValid", isValid, isValidRange);
-            if (tryOctets != null && octets != null) {
-                tries.add(new Read(name + " tryRead of octets", () -> tryOctets.read(octets, 0, octets.length),
-                        ofOctet));
-                tries.add(new Read(name + " tryRead of octets, ranged",
-                        () -> tryOctets.read(octetBuffer, octetsFrom, octetsFrom + octets.length), ofOctet));
-            }
-            if (readOctets != null && octets != null) {
-                parses.add(new Read(name + " of octets", () -> readOctets.read(octets, 0, octets.length), ofOctet));
-                parses.add(new Read(name + " of octets, ranged",
-                        () -> readOctets.read(octetBuffer, octetsFrom, octetsFrom + octets.length),
-                        i -> ofOctet.applyAsInt(i - octetsFrom)));
-            }
-            if (isValidOctets != null && octets != null) {
-                tests.add(new Read(name + " isValid of octets", () -> isValidOctets.read(octets, 0, octets.length),
-                        ofOctet));
-                tests.add(new Read(name + " isValid of octets, ranged",
-                        () -> isValidOctets.read(octetBuffer, octetsFrom, octetsFrom + octets.length), ofOctet));
-            }
+        if (stem.endsWith("Value")) {
+            args.add(kit.function());
         }
+        return args.toArray();
+    }
 
-        /**
-         * A format's {@code readString} and {@code tryReadString}, each answering {@link AsGiven}, and its write of the
-         * text as a {@code String}, which refuses as the read does and otherwise appends the text as given.
-         */
-        void string(String name, Whole read, Ranged readRange, RangedOctets readOctets, Whole tryRead,
-                Ranged tryRange, RangedOctets tryOctets, SinkWrite write) {
-            if (tryOctets != null && octets != null) {
-                tries.add(new Read(name + " tryReadString of octets", () -> ((Optional<?>) tryOctets.read(octets, 0,
-                        octets.length)).map(s -> new AsGiven(s.equals(text))), ofOctet));
-                tries.add(new Read(name + " tryReadString of octets, ranged", () -> ((Optional<?>) tryOctets.read(
-                        octetBuffer, octetsFrom, octetsFrom + octets.length)).map(s -> new AsGiven(s.equals(text))),
-                        ofOctet));
-            }
-            characters(parses, name + " readString", t -> new AsGiven(read.read(t).equals(text)),
-                    readRange == null ? null : (t, f, e) -> new AsGiven(readRange.read(t, f, e).equals(text)));
-            characters(tries, name + " tryReadString", t -> ((Optional<?>) tryRead.read(t)).map(
-                    s -> new AsGiven(s.equals(text))), tryRange == null ? null : (t, f, e) -> ((Optional<?>)
-                    tryRange.read(t, f, e)).map(s -> new AsGiven(s.equals(text))));
-            if (readOctets != null && octets != null) {
-                parses.add(new Read(name + " readString of octets", () -> new AsGiven(readOctets.read(octets, 0,
-                        octets.length).equals(text)), ofOctet));
-                parses.add(new Read(name + " readString of octets, ranged", () -> new AsGiven(readOctets.read(
-                        octetBuffer, octetsFrom, octetsFrom + octets.length).equals(text)),
-                        i -> ofOctet.applyAsInt(i - octetsFrom)));
-            }
-            if (text != null) {
-                parses.add(new Read(name + " write of a String", () -> {
-                    StringBuilder sink = new StringBuilder("x");
+    /** A case of a text, or of octets: every read, the write of the text, and the writes of the value read. */
+    private static void text(Kit kit, Case c, List<Site> sites, List<String> differences) {
+        Object read = null;
+        for (Site site : sites) {
+            for (Place place : places(c, kit.octets())) {
+                for (String stem : kit.reads()) {
+                    String name = (site.name().isEmpty() ? "" : site.name() + " ") + place.name();
+                    Answer expected = expectedRead(kit, c, stem, site.caller());
+                    Object raw;
+                    Answer actual;
                     try {
-                        write.write(sink, text);
+                        raw = Entries.ask(name, site.format(), signature(stem, place, kit.function),
+                                arguments(stem, place, kit));
+                        actual = answer(kit, stem, raw);
                     } catch (RuntimeException e) {
-                        if (sink.length() != 1) {
-                            throw new AssertionError(name + " appended to the sink and refused", e);
-                        }
-                        throw e;
+                        raw = null;
+                        actual = HubAnswers.refused(e, site.caller(), place.units(),
+                                new int[] {place.from(), place.to()});
                     }
-                    return new AsGiven(sink.toString().equals("x" + text));
-                }, i -> Case.codePoints(text, i)));
+                    compare(Entries.typeName(kit.owner) + "." + signature(stem, place, kit.function) + "[" + name + "]",
+                            expected, actual, differences);
+                    if (read == null && raw != null && !site.caller() && place.whole() && place.text() instanceof String
+                            && stem.equals(kit.format() ? "read" + kit.type : "parse")) {
+                        read = raw;
+                    }
+                }
             }
         }
-
-        private void characters(List<Read> reads, String name, Whole whole, Ranged range) {
-            if (text == null) {
+        if (c.input() == null) {
+            return;
+        }
+        if (kit.format()) {
+            writeText(kit, c, sites, differences);
+        }
+        if (c.accepted() != null) {
+            if (read == null) {
+                differences.add("no read answered the value to write");
                 return;
             }
-            reads.add(new Read(name, () -> whole.read(text), i -> Case.codePoints(text, i)));
-            reads.add(new Read(name + " of a StringBuilder", () -> whole.read(new StringBuilder(text)),
-                    i -> Case.codePoints(text, i)));
-            if (range != null) {
-                reads.add(new Read(name + ", ranged", () -> range.read(buffer, from, to),
-                        i -> Case.codePoints(text, i - from)));
+            Answer written = Answer.text(kit.asGiven() ? c.input() : c.written());
+            writes(kit, c, sites, read, written, "", differences);
+        } else if (again(kit, c)) {
+            Object value;
+            try {
+                value = kit.reread(c);
+            } catch (RuntimeException e) {
+                differences.add("the read again without the options that judge the value refused: " + e);
+                return;
             }
-        }
-
-        /** As {@link Case#codePoints}, of an index into the text's octets, and raising as it does. */
-        private int codePoints(int index) {
-            if (index < 0 || index > octets.length) {
-                throw new IllegalArgumentException("the index " + index + " is outside a text of " + octets.length
-                        + " octets");
-            }
-            if (index < octets.length && (octets[index] & 0xC0) == 0x80) {
-                throw new IllegalArgumentException("the octet index " + index + " is inside a character");
-            }
-            return (int) new String(octets, 0, index, StandardCharsets.UTF_8).codePoints().count();
+            Tally.add("again");
+            writes(kit, c, sites, value, expectedRefusal(kit, c, false).unindexed(), " again", differences);
         }
     }
 
-    private static List<String> judge(Case c) {
-        if (c.format().equals("punycode")) {
-            return punycode(c);
+    /** Whether the case is refused for a constraint on the value read, whose value is read again and written again. */
+    static boolean again(Kit kit, Case c) {
+        return c.refused() != null && c.refused().constraint() != null && c.input() != null
+                && (kit.onValue.contains(c.refused().constraint())
+                        || c.refused().constraint().equals("zero_host_bits"));
+    }
+
+    /** The answer a read of the stem should give. */
+    private static Answer expectedRead(Kit kit, Case c, String stem, boolean caller) {
+        boolean check = stem.startsWith("is");
+        if (c.accepted() != null) {
+            return check ? Answer.YES : stem.endsWith("String") ? Answer.text(c.input()) : Answer.value(c.accepted());
         }
-        if (c.format().equals("uri-template-expansion")) {
-            return expansion(c);
-        }
-        List<String> differences = new ArrayList<>();
-        if (c.value() != null) {
-            String text = write(c.format(), c.value());
-            if (!text.equals(c.written())) {
-                differences.add(HubSuite.differs("text", c.written(), text));
-            }
-            String formatText = formatWrite(c.format(), c.value());
-            if (!formatText.equals(c.written())) {
-                differences.add(HubSuite.differs("the format's text", c.written(), formatText));
-            }
-            return differences;
-        }
-        // A case refusing its options has no text, and its reader is built only to be refused.
-        String text = c.input() == null ? "" : c.input();
-        Reader reader;
-        try {
-            reader = reader(c, c.octets() == null ? new Reads(text) : new Reads(c.octets()));
-        } catch (IllegalArgumentException e) {
-            return c.refused() != null && c.refused().options() ? List.of()
-                    : List.of("building the format was refused: " + e.getMessage());
-        } catch (UnsupportedOperationException e) {
-            return List.of(e.getMessage());
-        }
-        if (c.refused() != null && c.refused().options()) {
-            return List.of("the format was built, and the case refuses its options");
-        }
-        if (reader.reads().parses.isEmpty()) {
-            return List.of("no entry point was asked the case");
-        }
-        Object read = null;
-        for (Read parse : reader.reads().parses) {
-            Object value = parse(parse, c, reader, differences);
-            read = read == null ? value : read;
-        }
-        boolean accepts = c.accepted() != null;
-        for (Read quiet : reader.reads().tries) {
-            Optional<?> answered = (Optional<?>) quiet.call().get();
-            if (answered.isPresent() != accepts) {
-                differences.add(quiet.name() + (accepts ? " refused" : " accepted") + ", expected " + answer(c));
-            } else if (accepts && answered.get() instanceof AsGiven(boolean same)) {
-                if (!same) {
-                    differences.add(quiet.name() + " answered other than the text given");
-                }
-            } else if (accepts) {
-                Object value = answered.get() instanceof Seen(Object seen) ? seen : reader.value().apply(answered.get());
-                if (!Objects.equals(value, c.accepted())) {
-                    differences.add(HubSuite.differs(quiet.name() + " read", c.accepted(), value));
-                }
-            }
-        }
-        for (Read test : reader.reads().tests) {
-            if ((Boolean) test.call().get() != accepts) {
-                differences.add(test.name() + " answered " + !accepts);
-            }
-        }
-        if (read == null && c.refused() != null && c.refused().constraint() != null
-                && !c.refused().constraint().endsWith("_length")) {
-            read = unconstrained(c, text);
-        }
-        if (read != null && reader.writable() != null && reader.writable().test(read) != accepts) {
-            differences.add("the format's isWritable answered " + !accepts + ", expected " + answer(c));
-        }
-        if (read != null && accepts && reader.write() != null) {
-            differences.addAll(writeRule(reader, read));
-        }
-        if (read != null && accepts && reader.writer() != null) {
-            String written = reader.writer().apply(read);
-            if (!written.equals(c.written())) {
-                differences.add(HubSuite.differs("text", c.written(), written));
-            }
-        }
-        if (read != null && accepts && reader.formatWriter() != null) {
-            String written = reader.formatWriter().apply(read);
-            if (!written.equals(c.written())) {
-                differences.add(HubSuite.differs("the format's text", c.written(), written));
-            }
-        }
-        return differences;
+        return check ? Answer.NO : stem.startsWith("try") ? Answer.NOTHING : expectedRefusal(kit, c, caller);
     }
 
     /**
-     * The write rule over a value the format's own read answered: the format writes it, and reads what it wrote back
-     * to an equal value.
+     * The refusal the case states, as the library gives it: a reason and its index; or a constraint, as the library
+     * names it, with a length's count, and the bound by rule: a length's, the option or its default; of a bound on the
+     * value, the option, which a caller's refusal is handed and the library's exception does not carry.
      */
-    private static List<String> writeRule(Reader reader, Object read) {
+    static Answer expectedRefusal(Kit kit, Case c, boolean caller) {
+        HubSuite.Refusal refused = c.refused();
+        if (refused.reason() != null) {
+            return Answer.syntax(refused.reason(), refused.index());
+        }
+        String constraint = refused.constraint();
+        Long bound = LENGTHS.contains(constraint) ? kit.bound(c, constraint)
+                : caller && VALUE_BOUNDS.contains(constraint) ? kit.bound(c, constraint) : null;
+        return Answer.constraint(constraint.toUpperCase(Locale.ROOT), refused.count(), bound);
+    }
+
+    /** The answer a read gave, as the suite states one. */
+    private static Answer answer(Kit kit, String stem, Object raw) {
+        try {
+            if (stem.startsWith("is")) {
+                return Answer.check((Boolean) raw);
+            }
+            if (stem.startsWith("try")) {
+                if (raw instanceof OptionalLong o) {
+                    return o.isPresent() ? valueOf(kit, stem, o.getAsLong()) : Answer.NOTHING;
+                }
+                Optional<?> o = (Optional<?>) raw;
+                return o.isPresent() ? valueOf(kit, stem, o.get()) : Answer.NOTHING;
+            }
+            return valueOf(kit, stem, raw);
+        } catch (RuntimeException e) {
+            return Answer.raised("an answer the reader cannot see as a value: " + e);
+        }
+    }
+
+    private static Answer valueOf(Kit kit, String stem, Object value) {
+        return stem.endsWith("String") ? Answer.text((String) value) : Answer.value(HubKits.seen(kit, value));
+    }
+
+    private static void compare(String entry, Answer expected, Answer actual, List<String> differences) {
+        Tally.add("answers");
+        if (expected.count() != null) {
+            Tally.add("counts");
+        }
+        if (expected.bound() != null) {
+            Tally.add("bounds");
+        }
+        String differs = HubAnswers.differs(entry, expected, actual);
+        if (differs != null) {
+            differences.add(differs);
+        }
+    }
+
+    /** The write of the case's text, as given, and its check, of every format: as the read answers. */
+    private static void writeText(Kit kit, Case c, List<Site> sites, List<String> differences) {
+        IntUnaryOperator units = i -> Case.codePoints(c.input(), i);
+        for (Site site : sites) {
+            Answer expected = c.accepted() != null ? Answer.text(c.input()) : expectedRefusal(kit, c, site.caller());
+            ask(new Form(site.format(), "write(StringBuilder, String)", HubKits.Way.SINK, null, c.input()), site.name(),
+                    site.caller(), expected, units, "texts", differences);
+            ask(new Form(site.format(), "isWritable(CharSequence)", HubKits.Way.CHECK, c.input()), site.name(),
+                    site.caller(), Answer.check(c.accepted() != null), units, "checks", differences);
+        }
+    }
+
+    /** A case of a value: made into the library's value, and written by every write. */
+    private static void value(Kit kit, Case c, List<Site> sites, List<String> differences) {
+        Object value = kit.make(c.value());
+        Answer expected = c.written() != null ? Answer.text(c.written()) : expectedRefusal(kit, c, false).unindexed();
+        writes(kit, c, sites, value, expected, "", differences);
+    }
+
+    /**
+     * Every write and check of {@code value}, of each format, each to give {@code expected}, or of a check true exactly
+     * where it is a text; and the plain writes where the case sets no option.
+     */
+    private static void writes(Kit kit, Case c, List<Site> sites, Object value, Answer expected, String again,
+            List<String> differences) {
+        IntUnaryOperator none = i -> i;
+        for (Site site : sites) {
+            Answer own = expected.kind() == Kind.CONSTRAINT && !site.caller() && expected.bound() != null
+                    && VALUE_BOUNDS.contains(expected.name().toLowerCase(Locale.ROOT))
+                    ? Answer.constraint(expected.name(), expected.count(), null) : expected;
+            if (site.caller() && expected.kind() == Kind.CONSTRAINT && c.refused() != null) {
+                own = expectedRefusal(kit, c, true).unindexed();
+            }
+            for (Form form : kit.writes(site.format(), value)) {
+                ask(form, site.name() + again, site.caller(), form.way() == HubKits.Way.CHECK
+                        ? Answer.check(expected.kind() == Kind.TEXT) : own, none, again.isEmpty() ? "writes"
+                        : "again", differences);
+            }
+        }
+        if (c.options() == null && again.isEmpty()) {
+            for (Form form : kit.plain(value)) {
+                ask(form, "", false, expected, none, "plain", differences);
+            }
+        }
+    }
+
+    /**
+     * Asks a write or a check, into a sink that holds {@link #SINK} or octets that hold {@code #}, and compares its
+     * answer: the text it appended, or wrote between {@link #OFFSET} and the end it answered, or its refusal, after which
+     * the sink and the octets hold what they held.
+     */
+    private static void ask(Form form, String site, boolean caller, Answer expected, IntUnaryOperator units,
+            String kind, List<String> differences) {
+        Object[] args = form.args().clone();
+        StringBuilder sink = new StringBuilder(SINK);
+        byte[] octets = new byte[OFFSET + 64 + 4];
+        Arrays.fill(octets, (byte) '#');
+        if (form.way() == HubKits.Way.SINK) {
+            args[args[0] == null ? 0 : args.length - 1] = sink;
+        } else if (form.way() == HubKits.Way.ARRAY) {
+            int at = args[0] == null ? 0 : args.length - 2;
+            args[at] = octets;
+            args[at + 1] = OFFSET;
+        }
+        String entry = Entries.typeName(form.target() instanceof Class<?> type ? type : form.target().getClass()) + "."
+                + form.signature() + "[" + site + "]";
+        Answer actual;
+        try {
+            Object answered = Entries.ask(site, form.target(), form.signature(), args);
+            actual = switch (form.way()) {
+                case CHECK -> Answer.check((Boolean) answered);
+                case RETURN -> Answer.text((String) answered);
+                case SINK -> sink.length() >= SINK.length() && sink.substring(0, SINK.length()).equals(SINK)
+                        ? Answer.text(sink.substring(SINK.length()))
+                        : Answer.raised("a write that changed what its sink held, " + HubSuite.describe(sink.toString()));
+                case ARRAY -> written(octets, (Integer) answered);
+            };
+        } catch (RuntimeException e) {
+            actual = HubAnswers.refused(e, caller, units, null);
+            if (!kind.equals("texts")) {
+                // The case format compares no index of a write's refusal of a value.
+                actual = actual.unindexed();
+            }
+            if (!sink.toString().equals(SINK)) {
+                differences.add(entry + " refused and left its sink " + HubSuite.describe(sink.toString()));
+            }
+            for (byte octet : octets) {
+                if (octet != '#') {
+                    differences.add(entry + " refused and wrote into its octets");
+                    break;
+                }
+            }
+        }
+        Tally.add(form.way() == HubKits.Way.CHECK ? "checks" : kind);
+        compare(entry, expected, actual, differences);
+    }
+
+    /** The text a write into octets wrote, from {@link #OFFSET} to {@code end}, where it kept every octet about it. */
+    private static Answer written(byte[] octets, int end) {
+        if (end < OFFSET || end > octets.length) {
+            return Answer.raised("a write into octets that answered the end " + end);
+        }
+        for (int i = 0; i < octets.length; i++) {
+            if ((i < OFFSET || i >= end) && octets[i] != '#') {
+                return Answer.raised("a write into octets that wrote outside " + OFFSET + " to its end " + end);
+            }
+        }
+        return Answer.text(new String(octets, OFFSET, end - OFFSET, StandardCharsets.US_ASCII));
+    }
+
+    // Punycode and expansions
+
+    /**
+     * A {@code punycode} case, asked of {@link Idna#decodePunycode} and {@link Idna#encodePunycode}, which answer only
+     * whether, as an {@code Optional}: a refusal is held to its verdict, as the case format holds a format with no
+     * raising read. A write is also asked of {@code Punycode.refusal}, the reason the encoder those two call refuses
+     * for, which no caller reaches: the writer's reasons and their order are held there.
+     */
+    private static void punycode(Case c, List<String> differences) {
         String written;
-        try {
-            written = reader.write().apply(read);
-        } catch (RuntimeException e) {
-            return List.of("the format refused to write the value it read: " + e);
-        }
-        Object back;
-        try {
-            back = reader.reread().apply(written);
-        } catch (RuntimeException e) {
-            return List.of("the format refused the text it wrote, " + HubSuite.describe(written) + ": " + e);
-        }
-        Object expected = reader.value().apply(read);
-        Object seen = reader.value().apply(back);
-        return Objects.equals(expected, seen) ? List.of()
-                : List.of(HubSuite.differs("the read of the text written, " + HubSuite.describe(written), expected,
-                        seen));
-    }
-
-    /**
-     * The value one parse reads, its answer held to the case: null where it refused the text, and where the caller's
-     * own functions answered, which build none.
-     */
-    private static Object parse(Read read, Case c, Reader reader, List<String> differences) {
-        String name = read.name();
-        Object answered;
-        try {
-            answered = read.call().get();
-        } catch (RuntimeException e) {
-            answered = refusal(e);
-            if (answered == null) {
-                differences.add(name + " raised " + e + ", expected " + answer(c));
-                return null;
-            }
-        }
-        if (answered instanceof Constrained(String constraint)) {
-            if (c.refused() == null || !constraint.equals(constant(c.refused().constraint()))) {
-                differences.add(name + " refused the constraint " + constraint + ", expected " + answer(c));
-            }
-            return null;
-        }
-        if (answered instanceof Refused(String reason, int at)) {
-            Integer index = at < 0 ? null : read.codePoints().applyAsInt(at);
-            if (c.refused() == null || !reason.equals(c.refused().reason())
-                    || !Objects.equals(index, c.refused().index())) {
-                differences.add(name + " refused " + reason + (index == null ? "" : " at " + index)
-                        + ", expected " + answer(c));
-            }
-            return null;
-        }
-        if (answered instanceof AsGiven(boolean same)) {
-            if (c.accepted() == null) {
-                differences.add(name + " accepted the text, expected " + answer(c));
-            } else if (!same) {
-                differences.add(name + " answered other than the text given");
-            }
-            return null;
-        }
-        Object value = answered instanceof Seen(Object seen) ? seen : reader.value().apply(answered);
-        if (c.accepted() == null) {
-            differences.add(name + " accepted " + value + ", expected " + answer(c));
-        } else if (!Objects.equals(value, c.accepted())) {
-            differences.add(HubSuite.differs(name + " read", c.accepted(), value));
-        }
-        return answered instanceof Seen ? null : answered;
-    }
-
-    /** A refusal the library threw, or null where what was thrown is none. */
-    private static Object refusal(RuntimeException e) {
-        return switch (e) {
-            case InternetAddressSyntaxException x -> new Refused(x.reason().name(), x.index());
-            case CidrSyntaxException x -> new Refused(x.reason().name(), x.index());
-            case MacAddressSyntaxException x -> new Refused(x.reason().name(), x.index());
-            case HostSyntaxException x -> new Refused(x.reason().name(), x.index());
-            case MailboxSyntaxException x -> new Refused(x.reason().name(), x.index());
-            case IriSyntaxException x -> new Refused(x.reason().name(), x.index());
-            case UriTemplateSyntaxException x -> new Refused(x.reason().name(), x.index());
-            case HostPortSyntaxException x -> new Refused(x.reason().name(), x.index());
-            case InternetAddressConstraintException x -> new Constrained(x.constraint().name());
-            case CidrConstraintException x -> new Constrained(x.constraint().name());
-            case HostNameConstraintException x -> new Constrained(x.constraint().name());
-            case IriConstraintException x -> new Constrained(x.constraint().name());
-            case UriTemplateConstraintException x -> new Constrained(x.constraint().name());
-            case MailboxConstraintException x -> new Constrained(x.constraint().name());
-            case HostPortConstraintException x -> new Constrained(x.constraint().name());
-            case Answered x -> x.answer;
-            default -> null;
-        };
-    }
-
-    /**
-     * The value a text refused by an option names, read with none, for {@code isWritable} to judge: a refusal holds
-     * nothing of the text, and so not the value either. A network is read with host bits admitted, as the value types'
-     * statics read it, since zero host bits is a rule the format judges.
-     */
-    private static Object unconstrained(Case c, String text) {
-        return switch (c.format()) {
-            case "ipv4" -> Ipv4AddressFormat.STANDARD.readInet4Address(text);
-            case "ipv6" -> Ipv6AddressFormat.STANDARD.readInet6Address(text);
-            case "cidr4", "cidr4-network" -> CidrInet4Network.parse(text);
-            case "cidr6", "cidr6-network" -> CidrInet6Network.parse(text);
-            case "host-name" -> HostNameFormat.STANDARD.readHostName(text);
-            case "uri-template" -> UriTemplateFormat.STANDARD.readUriTemplate(text);
-            case "host-port" -> HostPortFormat.STANDARD.readHostPort(text);
-            case "uri-reference" -> IriFormat.builder().grammar(Iri.Grammar.URI).build().readIri(text);
-            case "iri-reference" -> IriFormat.STANDARD.readIri(text);
-            default -> null;
-        };
-    }
-
-    private static String answer(Case c) {
-        return c.accepted() != null ? "the value " + c.accepted() : HubSuite.expected(c.refused());
-    }
-
-    private static Reader reader(Case c, Reads reads) {
-        return switch (c.format()) {
-            case "ipv4", "ipv6" -> address(c, reads);
-            case "cidr4", "cidr6" -> network(c, reads);
-            case "cidr4-network", "cidr6-network" -> networkFormat(c, reads);
-            case "eui48", "eui64" -> eui(c, reads);
-            case "host-name" -> hostName(c, reads);
-            case "host" -> host(reads);
-            case "mailbox" -> mailbox(c, reads);
-            case "uri-template" -> template(c, reads);
-            case "host-port" -> hostPort(c, reads);
-            default -> reference(c, reads);
-        };
-    }
-
-    @SuppressWarnings("unchecked") // a network of the other family is passed, for build() to refuse
-    private static Reader address(Case c, Reads reads) {
-        boolean four = c.format().equals("ipv4");
-        if (four) {
-            Ipv4AddressFormat.Builder formats = Ipv4AddressFormat.builder();
-            if (c.option("within") != null) {
-                formats.within(networks(c.option("within")));
-            }
-            if (c.option("excluding") != null) {
-                formats.excluding(networks(c.option("excluding")));
-            }
-            Ipv4AddressFormat format = formats.build();
-            reads.format("format", format::readInet4Address, format::readInet4Address, format::readInet4Address,
-                    format::tryReadInet4Address, format::tryReadInet4Address, format::tryReadInet4Address,
-                    format::isValid, format::isValid, format::isValid);
-            Ipv4AddressFormat own = formats.readRefusal(new Ipv4AddressFormat.ReadRefusal() {
-                @Override
-                public RuntimeException syntax(CharSequence text, int from, int to, Ipv4AddressFormat format,
-                        InternetAddressSyntaxException.Reason reason, int index) {
-                    return new Answered(new Refused(reason.name(), index));
-                }
-
-                @Override
-                public RuntimeException constraint(CharSequence text, int from, int to, Ipv4AddressFormat format,
-                        InternetAddressConstraintException.Constraint constraint) {
-                    return new Answered(new Constrained(constraint.name()));
-                }
-            }).build();
-            Inet4AddressValue<Object> seen = address -> new Seen(hex(address, 4));
-            reads.format("format own", t -> own.readValue(t, seen), (t, f, e) -> own.readValue(t, f, e, seen),
-                    (t, f, e) -> own.readValue(t, f, e, seen), t -> own.tryReadValue(t, seen),
-                    (t, f, e) -> own.tryReadValue(t, f, e, seen), (t, f, e) -> own.tryReadValue(t, f, e, seen),
-                    own::isValid, own::isValid, own::isValid);
-            reads.string("format", format::readString, format::readString, format::readString, format::tryReadString,
-                    format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
-            return new Reader(reads, v -> hex(((InetAddress) v).getAddress()), HubVectorsTest::addressText,
-                    written((sink, v) -> format.write(sink, (Inet4Address) v)),
-                    v -> format.isWritable((Inet4Address) v) && format.isWritable(bits((Inet4Address) v)),
-                    written((sink, v) -> format.write(sink, (Inet4Address) v)), format::readInet4Address);
-        }
-        Ipv6AddressFormat.Builder formats = Ipv6AddressFormat.builder();
-        if (c.option("within") != null) {
-            formats.within(networks(c.option("within")));
-        }
-        if (c.option("excluding") != null) {
-            formats.excluding(networks(c.option("excluding")));
-        }
-        Ipv6AddressFormat format = formats.build();
-        reads.format("format", format::readInet6Address, format::readInet6Address, format::readInet6Address,
-                format::tryReadInet6Address, format::tryReadInet6Address, format::tryReadInet6Address, format::isValid,
-                format::isValid, format::isValid);
-        Ipv6AddressFormat own = formats.readRefusal(new Ipv6AddressFormat.ReadRefusal() {
-            @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, Ipv6AddressFormat format,
-                    InternetAddressSyntaxException.Reason reason, int index) {
-                return new Answered(new Refused(reason.name(), index));
-            }
-
-            @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, Ipv6AddressFormat format,
-                    InternetAddressConstraintException.Constraint constraint) {
-                return new Answered(new Constrained(constraint.name()));
-            }
-        }).build();
-        Inet6AddressValue<Object> seen = (high, low) -> new Seen(hex(high, 8) + hex(low, 8));
-        reads.format("format own", t -> own.readValue(t, seen), (t, f, e) -> own.readValue(t, f, e, seen),
-                (t, f, e) -> own.readValue(t, f, e, seen), t -> own.tryReadValue(t, seen),
-                (t, f, e) -> own.tryReadValue(t, f, e, seen), (t, f, e) -> own.tryReadValue(t, f, e, seen),
-                own::isValid, own::isValid, own::isValid);
-        reads.string("format", format::readString, format::readString, format::readString, format::tryReadString,
-                format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
-        return new Reader(reads, v -> hex(((InetAddress) v).getAddress()), HubVectorsTest::addressText,
-                written((sink, v) -> format.write(sink, (Inet6Address) v)), v -> format.isWritable((Inet6Address) v)
-                        && format.isWritable(high((InetAddress) v), low((InetAddress) v)),
-                written((sink, v) -> format.write(sink, (Inet6Address) v)), format::readInet6Address);
-    }
-
-    private static Object networkValue(Object network) {
-        CidrNetwork n = (CidrNetwork) network;
-        return networkValue(hex(n.prefix()), n.prefixLength());
-    }
-
-    private static Object networkValue(String address, int prefixLength) {
-        return Map.of("address", address, "prefix_length", BigInteger.valueOf(prefixLength));
-    }
-
-    /**
-     * A network's text with host bits admitted, which the value types' statics read. A network's format, which alone
-     * takes octets and the caller's functions, holds every network to zero host bits as well, and is asked the
-     * formats that state that rule ({@link #networkFormat}). It is asked octets that are no UTF-8 here too: they are no
-     * network's text, whatever its bits.
-     */
-    private static Reader network(Case c, Reads reads) {
-        if (c.octets() != null) {
-            return networkFormat(c, reads);
-        }
-        if (c.format().equals("cidr4")) {
-            reads.three("CidrInet4Network", CidrInet4Network::parse, CidrInet4Network::parse,
-                    CidrInet4Network::tryParse, CidrInet4Network::tryParse, CidrInet4Network::isWellFormed,
-                    CidrInet4Network::isWellFormed);
-        } else {
-            reads.three("CidrInet6Network", CidrInet6Network::parse, CidrInet6Network::parse,
-                    CidrInet6Network::tryParse, CidrInet6Network::tryParse, CidrInet6Network::isWellFormed,
-                    CidrInet6Network::isWellFormed);
-        }
-        return new Reader(reads, HubVectorsTest::networkValue, v -> ((CidrNetwork) v).text(), null, null, null, null);
-    }
-
-    @SuppressWarnings({"unchecked", "rawtypes"}) // as address(): a network of the other family is build()'s to refuse
-    private static Reader networkFormat(Case c, Reads reads) {
-        boolean four = c.format().startsWith("cidr4");
-        if (four) {
-            Ipv4NetworkFormat.Builder formats = Ipv4NetworkFormat.builder();
-            networkOptions(c, formats::minPrefix, formats::maxPrefix, n -> formats.within((List) n),
-                    n -> formats.excluding((List) n));
-            Ipv4NetworkFormat format = formats.build();
-            reads.format("format", format::readCidrInet4Network, format::readCidrInet4Network,
-                    format::readCidrInet4Network, format::tryReadCidrInet4Network, format::tryReadCidrInet4Network,
-                    format::tryReadCidrInet4Network, format::isValid, format::isValid, format::isValid);
-            Ipv4NetworkFormat own = formats.readRefusal(new Ipv4NetworkFormat.ReadRefusal() {
-                @Override
-                public RuntimeException syntax(CharSequence text, int from, int to, Ipv4NetworkFormat format,
-                        CidrSyntaxException.Reason reason, int index) {
-                    return new Answered(new Refused(reason.name(), index));
-                }
-
-                @Override
-                public RuntimeException constraint(CharSequence text, int from, int to, Ipv4NetworkFormat format,
-                        CidrConstraintException.Constraint constraint) {
-                    return new Answered(new Constrained(constraint.name()));
-                }
-
-                @Override
-                public RuntimeException hostBits(CharSequence text, int from, int to, Ipv4NetworkFormat format,
-                        long prefixLength) {
-                    return new Answered(new Constrained(CidrConstraintException.Constraint.ZERO_HOST_BITS.name()));
-                }
-
-                @Override
-                public RuntimeException bound(CharSequence text, int from, int to, Ipv4NetworkFormat format,
-                        CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
-                    return new Answered(new Constrained(constraint.name()));
-                }
-            }).build();
-            CidrInet4NetworkValue<Object> seen = (address, prefixLength) ->
-                    new Seen(networkValue(hex(address, 4), prefixLength));
-            reads.format("format own", t -> own.readValue(t, seen), (t, f, e) -> own.readValue(t, f, e, seen),
-                    (t, f, e) -> own.readValue(t, f, e, seen), t -> own.tryReadValue(t, seen),
-                    (t, f, e) -> own.tryReadValue(t, f, e, seen), (t, f, e) -> own.tryReadValue(t, f, e, seen),
-                    own::isValid, own::isValid, own::isValid);
-            reads.string("format", format::readString, format::readString, format::readString, format::tryReadString,
-                    format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
-            return new Reader(reads, HubVectorsTest::networkValue, v -> ((CidrNetwork) v).text(),
-                    written((sink, v) -> format.write(sink, (CidrInet4Network) v)),
-                    v -> format.isWritable((CidrInet4Network) v) && format.isWritable((int) low(((CidrNetwork) v)
-                            .prefix()), ((CidrNetwork) v).prefixLength()),
-                    written((sink, v) -> format.write(sink, (CidrInet4Network) v)), format::readCidrInet4Network);
-        }
-        Ipv6NetworkFormat.Builder formats = Ipv6NetworkFormat.builder();
-        networkOptions(c, formats::minPrefix, formats::maxPrefix, n -> formats.within((List) n),
-                n -> formats.excluding((List) n));
-        Ipv6NetworkFormat format = formats.build();
-        reads.format("format", format::readCidrInet6Network, format::readCidrInet6Network, format::readCidrInet6Network,
-                format::tryReadCidrInet6Network, format::tryReadCidrInet6Network, format::tryReadCidrInet6Network,
-                format::isValid, format::isValid, format::isValid);
-        Ipv6NetworkFormat own = formats.readRefusal(new Ipv6NetworkFormat.ReadRefusal() {
-            @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, Ipv6NetworkFormat format,
-                    CidrSyntaxException.Reason reason, int index) {
-                return new Answered(new Refused(reason.name(), index));
-            }
-
-            @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, Ipv6NetworkFormat format,
-                    CidrConstraintException.Constraint constraint) {
-                return new Answered(new Constrained(constraint.name()));
-            }
-
-            @Override
-            public RuntimeException hostBits(CharSequence text, int from, int to, Ipv6NetworkFormat format,
-                    long prefixLength) {
-                return new Answered(new Constrained(CidrConstraintException.Constraint.ZERO_HOST_BITS.name()));
-            }
-
-            @Override
-            public RuntimeException bound(CharSequence text, int from, int to, Ipv6NetworkFormat format,
-                    CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
-                return new Answered(new Constrained(constraint.name()));
-            }
-        }).build();
-        CidrInet6NetworkValue<Object> seen = (high, low, prefixLength) ->
-                new Seen(networkValue(hex(high, 8) + hex(low, 8), prefixLength));
-        reads.format("format own", t -> own.readValue(t, seen), (t, f, e) -> own.readValue(t, f, e, seen),
-                (t, f, e) -> own.readValue(t, f, e, seen), t -> own.tryReadValue(t, seen),
-                (t, f, e) -> own.tryReadValue(t, f, e, seen), (t, f, e) -> own.tryReadValue(t, f, e, seen),
-                own::isValid, own::isValid, own::isValid);
-        reads.string("format", format::readString, format::readString, format::readString, format::tryReadString,
-                format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
-        return new Reader(reads, HubVectorsTest::networkValue, v -> ((CidrNetwork) v).text(),
-                written((sink, v) -> format.write(sink, (CidrInet6Network) v)),
-                v -> format.isWritable((CidrInet6Network) v) && format.isWritable(high(((CidrNetwork) v).prefix()),
-                        low(((CidrNetwork) v).prefix()), ((CidrNetwork) v).prefixLength()),
-                written((sink, v) -> format.write(sink, (CidrInet6Network) v)), format::readCidrInet6Network);
-    }
-
-    /** The case's network options, given to a format's builder as they are to a parser's. */
-    @SuppressWarnings({"unchecked", "rawtypes"}) // as address(): a network of the other family is build()'s to refuse
-    private static void networkOptions(Case c, java.util.function.LongConsumer minPrefix,
-            java.util.function.LongConsumer maxPrefix, java.util.function.Consumer within,
-            java.util.function.Consumer excluding) {
-        if (c.option("min_prefix") != null) {
-            minPrefix.accept(bound(c.option("min_prefix")));
-        }
-        if (c.option("max_prefix") != null) {
-            maxPrefix.accept(bound(c.option("max_prefix")));
-        }
-        if (c.option("within") != null) {
-            within.accept(networks(c.option("within")));
-        }
-        if (c.option("excluding") != null) {
-            excluding.accept(networks(c.option("excluding")));
-        }
-    }
-
-    /** A length or prefix bound the suite gives, which a builder takes as a {@code long}. */
-    private static long bound(Object bound) {
-        return HubSuite.longValue(bound);
-    }
-
-    /**
-     * A port or a level the suite gives, which a builder takes as an {@code int}: one beyond an {@code int} is outside
-     * the range every such option admits.
-     */
-    private static int intBound(Object bound) {
-        long value = HubSuite.longValue(bound);
-        return (int) Math.max(Integer.MIN_VALUE, Math.min(Integer.MAX_VALUE, value));
-    }
-
-    private static int bits(InetAddress address) {
-        return (int) low(address.getAddress());
-    }
-
-    private static long high(InetAddress address) {
-        return high(address.getAddress());
-    }
-
-    private static long low(InetAddress address) {
-        return low(address.getAddress());
-    }
-
-    /** The first eight of 16 octets as a number; of four, zero. */
-    private static long high(byte[] octets) {
-        return octets.length == 16 ? new BigInteger(1, octets).shiftRight(64).longValue() : 0;
-    }
-
-    /** The last eight octets, or all of fewer, as a number. */
-    private static long low(byte[] octets) {
-        return new BigInteger(1, octets).longValue();
-    }
-
-    @SuppressWarnings("rawtypes")
-    private static List networks(Object texts) {
-        List<CidrNetwork> networks = new ArrayList<>();
-        for (Object text : (List<?>) texts) {
-            String network = (String) text;
-            networks.add(network.indexOf(':') >= 0 ? CidrInet6Network.parse(network) : CidrInet4Network.parse(network));
-        }
-        return networks;
-    }
-
-    private static Reader eui(Case c, Reads reads) {
-        boolean eui48 = c.format().equals("eui48");
-        int octets = eui48 ? 6 : 8;
-        EuiFormat.Builder formats = EuiFormat.builder()
-                .width(eui48 ? EuiFormat.Width.EUI_48 : EuiFormat.Width.EUI_64);
-        EuiFormat format = formats.build();
-        reads.format("format", format::readBytes, format::readBytes, format::readBytes, format::tryReadBytes,
-                format::tryReadBytes, format::tryReadBytes, format::isValid, format::isValid, format::isValid);
-        reads.format("format readLong", t -> new Seen(hex(format.readLong(t), octets)),
-                (t, f, e) -> new Seen(hex(format.readLong(t, f, e), octets)),
-                (t, f, e) -> new Seen(hex(format.readLong(t, f, e), octets)),
-                t -> mapped(format.tryReadLong(t), octets), (t, f, e) -> mapped(format.tryReadLong(t, f, e), octets),
-                (t, f, e) -> mapped(format.tryReadLong(t, f, e), octets), format::isValid, format::isValid,
-                format::isValid);
-        EuiFormat ownFormat = formats.readRefusal((text, from, to, refusing, reason, index) ->
-                new Answered(new Refused(reason.name(), index))).build();
-        MacAddressValue<Object> seen = address -> new Seen(hex(address, octets));
-        reads.format("format own", t -> ownFormat.readValue(t, seen), (t, f, e) -> ownFormat.readValue(t, f, e, seen),
-                (t, f, e) -> ownFormat.readValue(t, f, e, seen), t -> ownFormat.tryReadValue(t, seen),
-                (t, f, e) -> ownFormat.tryReadValue(t, f, e, seen), (t, f, e) -> ownFormat.tryReadValue(t, f, e, seen),
-                ownFormat::isValid, ownFormat::isValid, ownFormat::isValid);
-        reads.string("format", format::readString, format::readString, format::readString, format::tryReadString,
-                format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
-        return new Reader(reads, v -> hex((byte[]) v), null, written((sink, v) -> format.write(sink, (byte[]) v)),
-                v -> format.isWritable((byte[]) v) && format.isWritable(low((byte[]) v)),
-                written((sink, v) -> format.write(sink, (byte[]) v)), format::readBytes);
-    }
-
-    private static Optional<Seen> mapped(java.util.OptionalLong address, int octets) {
-        return address.isPresent() ? Optional.of(new Seen(hex(address.getAsLong(), octets))) : Optional.empty();
-    }
-
-    /** An EUI as the format of its width writes it into octets, by its length; the octets are the address's. */
-    private static String eui(byte[] octets) {
-        long address = new BigInteger(1, octets).longValue();
-        byte[] text = new byte[octets.length * 3 - 1];
-        EuiFormat format = octets.length == 6 ? EuiFormat.STANDARD
-                : EuiFormat.builder().width(EuiFormat.Width.EUI_64).build();
-        int end = format.write(text, 0, address);
-        return new String(text, 0, end, StandardCharsets.US_ASCII);
-    }
-
-    /**
-     * A {@code punycode} case, asked of the two entry points the port gives Punycode, {@link Idna#decodePunycode} and
-     * {@link Idna#encodePunycode}. Each takes a whole {@code String}, so no case is asked of a range or of octets; and
-     * each answers nothing where it refuses, so a refusal is held to its verdict alone.
-     */
-    private static List<String> punycode(Case c) {
-        List<String> differences = new ArrayList<>();
         if (c.value() != null) {
-            Optional<String> written = Idna.encodePunycode((String) c.value());
-            if (c.refused() != null ? written.isPresent() : !written.equals(Optional.of(c.written()))) {
-                differences.add(HubSuite.differs("Idna.encodePunycode", c.refused() != null ? "nothing"
-                        : c.written(), written.orElse(null)));
+            written = (String) c.value();
+        } else {
+            Answer expected = c.accepted() != null ? Answer.value(c.accepted()) : Answer.NOTHING;
+            Answer actual = optional(Entries.ask("", Idna.class, "decodePunycode(String)", c.input()));
+            compare("Idna.decodePunycode(String)[]", expected, actual, differences);
+            if (c.accepted() == null || actual.kind() != Kind.VALUE) {
+                return;
             }
-            return differences;
+            written = (String) actual.value();
         }
-        Optional<String> read = Idna.decodePunycode(c.input());
-        if (c.accepted() == null) {
-            if (read.isPresent()) {
-                differences.add("Idna.decodePunycode read " + HubSuite.describe(read.get()) + ", expected "
-                        + answer(c));
-            }
-            return differences;
-        }
-        if (!read.equals(Optional.of(c.accepted()))) {
-            differences.add(HubSuite.differs("Idna.decodePunycode read", c.accepted(), read.orElse(null)));
-        } else if (!Idna.encodePunycode(read.get()).equals(Optional.of(c.written()))) {
-            differences.add(HubSuite.differs("Idna.encodePunycode", c.written(),
-                    Idna.encodePunycode(read.get()).orElse(null)));
-        }
-        return differences;
+        boolean writes = c.written() != null;
+        Answer encoded = optional(Entries.ask("", Idna.class, "encodePunycode(String)", written));
+        Tally.add("writes");
+        compare("Idna.encodePunycode(String)[]", writes ? Answer.value(c.written()) : Answer.NOTHING, encoded,
+                differences);
+        Object refusal = Entries.ask("", Punycode.class, "refusal(String)", written);
+        Tally.add("writes");
+        compare("Punycode.refusal(String)[]", writes ? Answer.YES : Answer.unwritable(c.refused().reason()),
+                refusal == null ? Answer.YES : Answer.unwritable(((Enum<?>) refusal).name()), differences);
     }
 
-    private static Reader hostName(Case c, Reads reads) {
-        HostNameFormat.Builder formats = HostNameFormat.builder();
-        if (c.option("allow_idn") != null) {
-            formats.allowIdn((Boolean) c.option("allow_idn"));
-        }
-        HostNameFormat format = formats.build();
-        reads.format("format", format::readHostName, format::readHostName, format::readHostName,
-                format::tryReadHostName, format::tryReadHostName, format::tryReadHostName, format::isValid,
-                format::isValid, format::isValid);
-        HostNameFormat own = formats.readRefusal(new HostNameFormat.ReadRefusal() {
-            @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, HostNameFormat format,
-                    HostSyntaxException.Reason reason, int index) {
-                return new Answered(new Refused(reason.name(), index));
-            }
-
-            @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, HostNameFormat format,
-                    HostNameConstraintException.Constraint constraint) {
-                return new Answered(new Constrained(constraint.name()));
-            }
-        }).build();
-        HostNameValue<Object> seen = (text, from, to, idn) ->
-                new Seen(nameValue(HostName.value().of(text, from, to, idn), false));
-        reads.format("format own", t -> own.readValue(t, seen), (t, f, e) -> own.readValue(t, f, e, seen),
-                (t, f, e) -> own.readValue(t, f, e, seen), t -> own.tryReadValue(t, seen),
-                (t, f, e) -> own.tryReadValue(t, f, e, seen), (t, f, e) -> own.tryReadValue(t, f, e, seen),
-                own::isValid, own::isValid, own::isValid);
-        reads.string("format", format::readString, format::readString, format::readString, format::tryReadString,
-                format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
-        return new Reader(reads, v -> nameValue((HostName) v, false), v -> ((HostName) v).text(),
-                written((sink, v) -> format.write(sink, (HostName) v)), v -> format.isWritable((HostName) v),
-                written((sink, v) -> format.write(sink, (HostName) v)), format::readHostName);
-    }
-
-    private static Reader host(Reads reads) {
-        HostFormat format = HostFormat.STANDARD;
-        reads.format("format", format::readHost, format::readHost, format::readHost, format::tryReadHost,
-                format::tryReadHost, format::tryReadHost, format::isValid, format::isValid, format::isValid);
-        HostFormat own = HostFormat.builder().readRefusal((text, from, to, refusing, reason, index) ->
-                new Answered(new Refused(reason.name(), index))).build();
-        HostValue<Object> seen = HostValue.of(
-                (text, from, to, idn) -> new Seen(nameValue(HostName.value().of(text, from, to, idn), true)),
-                address -> new Seen(addressValue("ipv4", hex(address, 4))),
-                (high, low) -> new Seen(addressValue("ipv6", hex(high, 8) + hex(low, 8))));
-        reads.format("format own", t -> own.readValue(t, seen), (t, f, e) -> own.readValue(t, f, e, seen),
-                (t, f, e) -> own.readValue(t, f, e, seen), t -> own.tryReadValue(t, seen),
-                (t, f, e) -> own.tryReadValue(t, f, e, seen), (t, f, e) -> own.tryReadValue(t, f, e, seen),
-                own::isValid, own::isValid, own::isValid);
-        reads.string("format", format::readString, format::readString, format::readString, format::tryReadString,
-                format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
-        return new Reader(reads, HubVectorsTest::hostValue, v -> ((Host) v).text(),
-                written((sink, v) -> format.write(sink, (Host) v)), v -> format.isWritable((Host) v),
-                written((sink, v) -> format.write(sink, (Host) v)), format::readHost);
-    }
-
-    private static Reader mailbox(Case c, Reads reads) {
-        MailboxFormat.Builder formats = MailboxFormat.builder()
-                .allowDotAtomDomain(Boolean.TRUE.equals(c.option("allow_dot_atom_domain")))
-                .allowInternationalized(Boolean.TRUE.equals(c.option("allow_internationalized")));
-        if (c.option("min_length") != null) {
-            formats.minLength(bound(c.option("min_length")));
-        }
-        if (c.option("max_length") != null) {
-            formats.maxLength(bound(c.option("max_length")));
-        }
-        MailboxFormat format = formats.build();
-        reads.format("format", format::readMailbox, format::readMailbox, format::readMailbox, format::tryReadMailbox,
-                format::tryReadMailbox, format::tryReadMailbox, format::isValid, format::isValid, format::isValid);
-        MailboxFormat own = formats.readRefusal(new MailboxFormat.ReadRefusal() {
-            @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, MailboxFormat format,
-                    MailboxSyntaxException.Reason reason, int index) {
-                return new Answered(new Refused(reason.name(), index));
-            }
-
-            @Override
-            public RuntimeException length(CharSequence text, int from, int to, MailboxFormat format,
-                    MailboxConstraintException.Constraint constraint, long count, long bound) {
-                return new Answered(new Constrained(constraint.name()));
-            }
-        }).build();
-        MailboxValue<Object> seen = (text, from, to, at) -> new Seen(mailboxValue(Mailbox.value().of(text, from, to,
-                at)));
-        reads.format("format own", t -> own.readValue(t, seen), (t, f, e) -> own.readValue(t, f, e, seen),
-                (t, f, e) -> own.readValue(t, f, e, seen), t -> own.tryReadValue(t, seen),
-                (t, f, e) -> own.tryReadValue(t, f, e, seen), (t, f, e) -> own.tryReadValue(t, f, e, seen),
-                own::isValid, own::isValid, own::isValid);
-        reads.string("format", format::readString, format::readString, format::readString, format::tryReadString,
-                format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
-        // The suite states no written text of a mailbox, which is its text: the write rule holds it to its read.
-        return new Reader(reads, v -> mailboxValue((Mailbox) v), null, null, v -> format.isWritable((Mailbox) v),
-                written((sink, v) -> format.write(sink, (Mailbox) v)), format::readMailbox);
-    }
-
-    private static Object mailboxValue(Mailbox mailbox) {
-        return Map.of("domain", mailbox.domain(), "local_part", mailbox.localPart());
-    }
-
-    /** A template is parsed once and expanded many times, so it has no read of octets. */
-    private static Reader template(Case c, Reads reads) {
-        UriTemplateFormat.Builder formats = UriTemplateFormat.builder();
-        if (c.option("min_length") != null) {
-            formats.minLength(bound(c.option("min_length")));
-        }
-        if (c.option("max_length") != null) {
-            formats.maxLength(bound(c.option("max_length")));
-        }
-        if (c.option("max_level") != null) {
-            formats.maxLevel(intBound(c.option("max_level")));
-        }
-        UriTemplateFormat format = formats.build();
-        reads.format("format", format::readUriTemplate, format::readUriTemplate, null, format::tryReadUriTemplate,
-                format::tryReadUriTemplate, null, format::isValid, format::isValid, null);
-        UriTemplateFormat own = formats.readRefusal(new UriTemplateFormat.ReadRefusal() {
-            @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, UriTemplateFormat format,
-                    UriTemplateSyntaxException.Reason reason, int index) {
-                return new Answered(new Refused(reason.name(), index));
-            }
-
-            @Override
-            public RuntimeException length(CharSequence text, int from, int to, UriTemplateFormat format,
-                    UriTemplateConstraintException.Constraint constraint, long count, long bound) {
-                return new Answered(new Constrained(constraint.name()));
-            }
-
-            @Override
-            public RuntimeException bound(CharSequence text, int from, int to, UriTemplateFormat format,
-                    UriTemplateConstraintException.Constraint constraint, long level, long bound) {
-                return new Answered(new Constrained(constraint.name()));
-            }
-        }).build();
-        UriTemplateValue<Object> seen = (text, from, to, level) -> new Seen(Map.of("level", BigInteger.valueOf(level),
-                "variables", UriTemplate.NEW.of(text, from, to, level).variables()));
-        reads.format("format own", t -> own.readValue(t, seen), (t, f, e) -> own.readValue(t, f, e, seen), null,
-                t -> own.tryReadValue(t, seen), (t, f, e) -> own.tryReadValue(t, f, e, seen), null, own::isValid,
-                own::isValid, null);
-        reads.string("format", format::readString, format::readString, null, format::tryReadString,
-                format::tryReadString, null, (sink, text) -> format.write(sink, (String) text));
-        // The suite states no written text of a template, which is its text: the write rule holds it to its read.
-        return new Reader(reads, v -> Map.of("level", BigInteger.valueOf(((UriTemplate) v).level()), "variables",
-                ((UriTemplate) v).variables()), null, null, v -> format.isWritable((UriTemplate) v),
-                written((sink, v) -> format.write(sink, (UriTemplate) v)), format::readUriTemplate);
+    private static Answer optional(Object answer) {
+        return answer instanceof Optional<?> o && o.isPresent() ? Answer.value(o.get())
+                : answer instanceof Optional<?> ? Answer.NOTHING : Answer.raised("no Optional: " + answer);
     }
 
     /**
      * An expansion case: its template read with no option and expanded through each of the port's three expansions
      * to text. The two that read the expansion as a reference are asked none: a case states the text alone, and
-     * whether it is a reference is the caller's parser's to judge. The port's refusal carries its reason, which is held
-     * to the case's; its index, into the template, no case states.
+     * whether it is a reference is the caller's parser's to judge. A refusal's reason is held to the case's; its index,
+     * into the template, no case states.
      */
     @SuppressWarnings("unchecked") // a case's value is the object the README gives the format, which the checker holds
-    private static List<String> expansion(Case c) {
+    private static void expansion(Case c, List<String> differences) {
         Map<String, Object> value = (Map<String, Object>) c.value();
         UriTemplate template = UriTemplateFormat.STANDARD.readUriTemplate((String) value.get("template"));
         Map<String, UriTemplate.Value> variables = new HashMap<>();
         ((Map<String, Object>) value.get("variables")).forEach((name, v) -> variables.put(name, variable(v)));
-        List<String> differences = new ArrayList<>();
-        String before = "prefix:";
-        Map<String, Supplier<String>> expansions = new LinkedHashMap<>();
-        expansions.put("expand(Map)", () -> template.expand(variables));
-        expansions.put("expand(Function)", () -> template.expand(variables::get));
-        expansions.put("expand(Function, StringBuilder)", () -> {
-            StringBuilder destination = new StringBuilder(before);
-            try {
-                template.expand(variables::get, destination);
-            } catch (UriTemplateExpansionException e) {
-                if (!destination.toString().equals(before)) {
-                    differences.add("expand(Function, StringBuilder) refused and left " + destination);
-                }
-                throw e;
-            }
-            return destination.substring(before.length());
-        });
-        expansions.forEach((name, expand) -> {
-            String written;
-            try {
-                written = expand.get();
-            } catch (UriTemplateExpansionException e) {
-                if (c.refused() == null || !e.reason().name().equals(c.refused().reason())) {
-                    differences.add(name + " refused " + e.reason() + ", expected " + answer(c));
-                }
-                return;
-            } catch (RuntimeException e) {
-                differences.add(name + " raised " + e + ", expected " + answer(c));
-                return;
-            }
-            if (c.refused() != null) {
-                differences.add(name + " wrote " + HubSuite.describe(written) + ", expected " + answer(c));
-            } else if (!written.equals(c.written())) {
-                differences.add(HubSuite.differs(name, c.written(), written));
-            }
-        });
-        return differences;
+        Answer expected = c.written() != null ? Answer.text(c.written()) : Answer.unwritable(c.refused().reason());
+        Function<String, UriTemplate.Value> lookup = variables::get;
+        for (Form form : List.of(new Form(template, "expand(Map)", HubKits.Way.RETURN, variables),
+                new Form(template, "expand(Function)", HubKits.Way.RETURN, lookup),
+                new Form(template, "expand(Function, StringBuilder)", HubKits.Way.SINK, lookup, null))) {
+            ask(form, "", false, expected, i -> i, "writes", differences);
+        }
     }
 
     /** A variable as the README gives it: a text, an array of texts for a list, or of pairs for a map. */
@@ -1158,283 +847,201 @@ class HubVectorsTest {
         return UriTemplate.Value.of(pairs);
     }
 
-    private static Reader hostPort(Case c, Reads reads) {
-        HostPortFormat.Builder formats = HostPortFormat.builder();
-        if (c.option("allow_idn") != null) {
-            formats.allowIdn((Boolean) c.option("allow_idn"));
-        }
-        if (c.option("allow_no_port") != null) {
-            formats.allowNoPort((Boolean) c.option("allow_no_port"));
-        }
-        if (c.option("min_port") != null) {
-            formats.minPort(intBound(c.option("min_port")));
-        }
-        if (c.option("max_port") != null) {
-            formats.maxPort(intBound(c.option("max_port")));
-        }
-        HostPortFormat format = formats.build();
-        reads.format("format", format::readHostPort, format::readHostPort, format::readHostPort,
-                format::tryReadHostPort, format::tryReadHostPort, format::tryReadHostPort, format::isValid,
-                format::isValid, format::isValid);
-        HostPortFormat own = formats.readRefusal(new HostPortFormat.ReadRefusal() {
-            @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, HostPortFormat format,
-                    HostPortSyntaxException.Reason reason, int index) {
-                return new Answered(new Refused(reason.name(), index));
-            }
+    // What a case requires
 
-            @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, HostPortFormat format,
-                    HostPortConstraintException.Constraint constraint) {
-                return new Answered(new Constrained(constraint.name()));
-            }
-
-            @Override
-            public RuntimeException bound(CharSequence text, int from, int to, HostPortFormat format,
-                    HostPortConstraintException.Constraint constraint, int port, int bound) {
-                return new Answered(new Constrained(constraint.name()));
-            }
-        }).build();
-        reads.format("format own", t -> own.readValue(t, OWN_HOST_PORT_VALUE),
-                (t, f, e) -> own.readValue(t, f, e, OWN_HOST_PORT_VALUE),
-                (t, f, e) -> own.readValue(t, f, e, OWN_HOST_PORT_VALUE), t -> own.tryReadValue(t, OWN_HOST_PORT_VALUE),
-                (t, f, e) -> own.tryReadValue(t, f, e, OWN_HOST_PORT_VALUE),
-                (t, f, e) -> own.tryReadValue(t, f, e, OWN_HOST_PORT_VALUE), own::isValid, own::isValid, own::isValid);
-        reads.string("format", format::readString, format::readString, format::readString, format::tryReadString,
-                format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
-        return new Reader(reads, v -> hostPortValue(hostValue(((HostPort) v).host()), ((HostPort) v).port().orElse(-1)),
-                v -> ((HostPort) v).text(), written((sink, v) -> format.write(sink, (HostPort) v)),
-                v -> format.isWritable((HostPort) v) && partsWritable(format, (HostPort) v),
-                written((sink, v) -> format.write(sink, (HostPort) v)), format::readHostPort);
-    }
-
-    /** A host and port as the format's write by parts judges it, where its host is an address; a name has none. */
-    private static boolean partsWritable(HostPortFormat format, HostPort hostPort) {
-        int port = hostPort.port().orElse(-1);
-        return switch (hostPort.host()) {
-            case Host.Address(Inet4Address address) -> format.isWritable(bits(address), port);
-            case Host.Address(Inet6Address address) -> format.isWritable(high(address), low(address), port);
-            default -> true;
-        };
-    }
-
-    private static Object hostPortValue(Object host, int port) {
-        return port < 0 ? Map.of("host", host) : Map.of("host", host, "port", BigInteger.valueOf(port));
-    }
-
-    private static final HostPortValue<Object> OWN_HOST_PORT_VALUE = new HostPortValue<>() {
-        @Override
-        public Object name(CharSequence text, int from, int to, boolean idn, int port) {
-            return new Seen(hostPortValue(nameValue(HostName.value().of(text, from, to, idn), true), port));
-        }
-
-        @Override
-        public Object ipv4(int address, int port) {
-            return new Seen(hostPortValue(addressValue("ipv4", hex(address, 4)), port));
-        }
-
-        @Override
-        public Object ipv6(long high, long low, int port) {
-            return new Seen(hostPortValue(addressValue("ipv6", hex(high, 8) + hex(low, 8)), port));
-        }
-    };
-
-    @SuppressWarnings("unchecked") // the suite's schemes are an array of strings, which the checker holds it to
-    private static Reader reference(Case c, Reads reads) {
-        boolean uri = c.format().equals("uri-reference");
-        Iri.Grammar grammar = uri ? Iri.Grammar.URI : Iri.Grammar.IRI;
-        IriFormat.Builder formats = IriFormat.builder().grammar(grammar);
-        if (c.option("min_length") != null) {
-            formats.minLength(bound(c.option("min_length")));
-        }
-        if (c.option("max_length") != null) {
-            formats.maxLength(bound(c.option("max_length")));
-        }
-        if (c.option("schemes") != null) {
-            formats.schemes((List<String>) c.option("schemes"));
-        }
-        if (c.option("allow_relative") != null) {
-            formats.allowRelative((Boolean) c.option("allow_relative"));
-        }
-        if (c.option("allow_fragment") != null) {
-            formats.allowFragment((Boolean) c.option("allow_fragment"));
-        }
-        IriFormat format = formats.build();
-        reads.format("format", format::readIri, format::readIri, format::readIri, format::tryReadIri,
-                format::tryReadIri, format::tryReadIri, format::isValid, format::isValid, format::isValid);
-        IriFormat own = formats.readRefusal(new IriFormat.ReadRefusal() {
-            @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, IriFormat format,
-                    IriSyntaxException.Reason reason, int index) {
-                return new Answered(new Refused(reason.name(), index));
-            }
-
-            @Override
-            public RuntimeException length(CharSequence text, int from, int to, IriFormat format,
-                    IriConstraintException.Constraint constraint, long count, long bound) {
-                return new Answered(new Constrained(constraint.name()));
-            }
-
-            @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, IriFormat format,
-                    IriConstraintException.Constraint constraint, int schemeEnd) {
-                return new Answered(new Constrained(constraint.name()));
-            }
-        }).build();
-        IriValue<Object> seen = (text, from, to, schemeEnd, userinfoEnd, hostFrom, hostTo, kind, portAt, pathFrom,
-                queryAt, fragmentAt) -> new Seen(referenceValue(Iri.of(text, from, to, schemeEnd, userinfoEnd,
-                hostFrom, hostTo, kind, portAt, pathFrom, queryAt, fragmentAt)));
-        reads.format("format own", t -> own.readValue(t, seen), (t, f, e) -> own.readValue(t, f, e, seen),
-                (t, f, e) -> own.readValue(t, f, e, seen), t -> own.tryReadValue(t, seen),
-                (t, f, e) -> own.tryReadValue(t, f, e, seen), (t, f, e) -> own.tryReadValue(t, f, e, seen),
-                own::isValid, own::isValid, own::isValid);
-        reads.string("format", format::readString, format::readString, format::readString, format::tryReadString,
-                format::tryReadString, format::tryReadString, (sink, text) -> format.write(sink, (String) text));
-        // The suite states no written text of a reference, which is its text: the write rule holds it to its read.
-        return new Reader(reads, v -> referenceValue((Iri) v), null, null, v -> format.isWritable((Iri) v),
-                written((sink, v) -> format.write(sink, (Iri) v)), format::readIri);
-    }
-
-    private static Object referenceValue(Iri iri) {
-        Map<String, Object> value = new LinkedHashMap<>();
-        iri.scheme().ifPresent(s -> value.put("scheme", s));
-        iri.authority().ifPresent(a -> {
-            a.userinfo().ifPresent(u -> value.put("userinfo", u));
-            value.put("host", a.host().text());
-            value.put("host_kind", a.host().kind().name().toLowerCase(java.util.Locale.ROOT).replace('_', '-'));
-            a.port().ifPresent(p -> value.put("port", p));
-        });
-        value.put("path", iri.path());
-        iri.query().ifPresent(q -> value.put("query", q));
-        iri.fragment().ifPresent(f -> value.put("fragment", f));
-        value.put("relative", iri.isRelative());
-        return value;
-    }
-
-    private static Object hostValue(Object host) {
-        if (host instanceof HostName name) {
-            return nameValue(name, true);
-        }
-        InetAddress address = ((Host.Address) host).address();
-        return addressValue(address instanceof Inet4Address ? "ipv4" : "ipv6", hex(address.getAddress()));
-    }
-
-    private static Object addressValue(String kind, String octets) {
-        return Map.of("kind", kind, "octets", octets);
-    }
-
-    private static Object nameValue(HostName name, boolean kind) {
-        Map<String, Object> value = new HashMap<>(Map.of("ascii", name.ascii(), "unicode", name.unicode()));
-        if (kind) {
-            value.put("kind", "name");
-        }
-        return value;
-    }
-
-    private static String addressText(Object address) {
-        return address instanceof Inet4Address v4 ? InternetAddress.text(v4) : InternetAddress.text((Inet6Address) address);
-    }
-
-    /** The text the format writes for a case's {@code value}. */
-    @SuppressWarnings("unchecked") // a network's value is an object, which the checker holds the suite to
-    private static String write(String format, Object value) {
-        try {
-            return switch (format) {
-                case "ipv4" -> InternetAddress.text((Inet4Address) InetAddress.getByAddress(octets(value)));
-                case "ipv6" -> InternetAddress.text(Inet6Address.getByAddress(null, octets(value), -1));
-                case "cidr4", "cidr6" -> {
-                    Map<String, Object> network = (Map<String, Object>) value;
-                    byte[] prefix = octets(network.get("address"));
-                    int length = HubSuite.integer(network.get("prefix_length"));
-                    yield format.equals("cidr4") ? new CidrInet4Network(prefix, length).text()
-                            : new CidrInet6Network(prefix, length).text();
-                }
-                case "eui48", "eui64" -> eui(octets(value));
-                default -> throw new IllegalStateException("the format " + format + " writes no value");
-            };
-        } catch (UnknownHostException e) {
-            throw new IllegalStateException(e);
-        }
+    /** The names a read of each class is asked by: its reads of a value, a text or a check. */
+    private static boolean reads(Method m, boolean format) {
+        String n = m.getName();
+        return format ? n.startsWith("read") || n.startsWith("tryRead") || n.equals("isValid")
+                : n.equals("parse") || n.equals("tryParse") || n.equals("isWellFormed");
     }
 
     /**
-     * A value case's text as the format writes it, into a sink and, where the format writes octets, into a
-     * {@code byte[]} too, whose two texts must agree.
+     * The names the case's shape requires, found from each class's public methods, not from the runner's calls: every
+     * read of the format at every place it reads a text of the case, of each format the case is asked of; the write of
+     * a text and its check, of a case of input; and every write and check of a value that takes the value or its parts,
+     * of an accepted case, of a case of a value, and of a value read again, with the read again; and the plain writes of
+     * a case of no option.
      */
-    @SuppressWarnings("unchecked")
-    private static String formatWrite(String format, Object value) {
-        StringBuilder sink = new StringBuilder();
-        switch (format) {
-            case "eui48", "eui64" -> {
-                byte[] octets = octets(value);
-                EuiFormat eui = EuiFormat.builder().width(octets.length == 6
-                        ? EuiFormat.Width.EUI_48 : EuiFormat.Width.EUI_64).build();
-                eui.write(sink, octets);
-                byte[] text = new byte[2 + octets.length * 3];
-                int end = eui.write(text, 2, new BigInteger(1, octets).longValue());
-                String inOctets = new String(text, 2, end - 2, StandardCharsets.US_ASCII);
-                return inOctets.equals(sink.toString()) ? inOctets : "the octets " + inOctets + " and " + sink;
+    static Set<String> required(Case c) {
+        Set<String> names = new TreeSet<>();
+        if (c.format().equals("punycode")) {
+            if (c.input() != null) {
+                names.add("Idna.decodePunycode(String)[]");
             }
-            case "ipv4" -> {
-                byte[] octets = octets(value);
-                Ipv4AddressFormat.STANDARD.write(sink, (int) new BigInteger(1, octets).longValue());
-                byte[] text = new byte[2 + 15];
-                int end = Ipv4AddressFormat.STANDARD.write(text, 2, (int) new BigInteger(1, octets).longValue());
-                return agreed(sink, text, end);
+            if (c.value() != null || c.accepted() != null) {
+                names.add("Idna.encodePunycode(String)[]");
+                names.add("Punycode.refusal(String)[]");
             }
-            case "ipv6" -> {
-                byte[] octets = octets(value);
-                long high = new BigInteger(1, octets).shiftRight(64).longValue();
-                long low = new BigInteger(1, octets).longValue();
-                Ipv6AddressFormat.STANDARD.write(sink, high, low);
-                byte[] text = new byte[2 + 45];
-                int end = Ipv6AddressFormat.STANDARD.write(text, 2, high, low);
-                return agreed(sink, text, end);
-            }
-            case "cidr4", "cidr6" -> {
-                // The suite's cidr4 and cidr6 write a network of host bits set too, which a format refuses as the
-                // read of its text refuses, and writes the rest.
-                Map<String, Object> network = (Map<String, Object>) value;
-                byte[] prefix = octets(network.get("address"));
-                int length = HubSuite.integer(network.get("prefix_length"));
-                long high = prefix.length == 4 ? 0 : new BigInteger(1, prefix).shiftRight(64).longValue();
-                long low = new BigInteger(1, prefix).longValue();
-                byte[] text = new byte[2 + 49];
-                try {
-                    if (prefix.length == 4) {
-                        Ipv4NetworkFormat.STANDARD.write(sink, (int) low, length);
-                        return agreed(sink, text, Ipv4NetworkFormat.STANDARD.write(text, 2, (int) low, length));
-                    }
-                    Ipv6NetworkFormat.STANDARD.write(sink, high, low, length);
-                    return agreed(sink, text, Ipv6NetworkFormat.STANDARD.write(text, 2, high, low, length));
-                } catch (CidrConstraintException e) {
-                    boolean zero = CidrNetwork.of(prefix, length).hostBitsAreZero();
-                    return !zero && e.constraint() == CidrConstraintException.Constraint.ZERO_HOST_BITS
-                            && sink.isEmpty() ? write(format, value) : "refused " + e.constraint();
+            return names;
+        }
+        if (c.format().equals("uri-template-expansion")) {
+            for (Method m : Entries.methods(UriTemplate.class).values()) {
+                if (m.getName().equals("expand") && !Arrays.asList(m.getParameterTypes()).contains(IriFormat.class)) {
+                    names.add(Entries.name(m) + "[]");
                 }
             }
-            default -> {
-                return write(format, value);
+            return names;
+        }
+        if (c.refused() != null && c.refused().options()) {
+            return names;
+        }
+        Kit kit = kit(c);
+        List<String> sites = siteNames(kit, c);
+        if (c.value() == null) {
+            boolean octets = c.octets() != null || utf8(c.input()) != null;
+            for (Method m : Entries.methods(kit.owner).values()) {
+                if (!reads(m, kit.format()) || !Modifier.isPublic(m.getModifiers())) {
+                    continue;
+                }
+                Class<?>[] types = m.getParameterTypes();
+                boolean ranged = types.length >= 3 && types[1] == int.class && types[2] == int.class;
+                List<String> places = types[0] == byte[].class ? octets ? List.of("octets", "octets ranged") : List.of()
+                        : c.input() == null ? List.of() : ranged ? List.of("String", "CharBuffer")
+                        : List.of("String", "StringBuilder", "CharBuffer");
+                for (String site : sites) {
+                    for (String place : places) {
+                        names.add(Entries.name(m) + "[" + (site.isEmpty() ? "" : site + " ") + place + "]");
+                    }
+                }
+            }
+            if (c.input() != null && kit.format()) {
+                for (String site : sites) {
+                    names.add(Entries.typeName(kit.owner) + ".write(StringBuilder, String)[" + site + "]");
+                    names.add(Entries.typeName(kit.owner) + ".isWritable(CharSequence)[" + site + "]");
+                }
             }
         }
+        Object value = c.value() != null ? c.value() : c.accepted();
+        String again = "";
+        if (value == null && again(kit, c)) {
+            again = " again";
+            value = HubKits.KITS.get(c.format()) instanceof HubKits.StaticsKit ? null : valueOfRead(c);
+            names.add(c.format().startsWith("cidr") ? Entries.typeName(c.format().startsWith("cidr4")
+                    ? CidrInet4Network.class : CidrInet6Network.class) + ".parse(CharSequence)[again]"
+                    : Entries.typeName(kit.owner) + ".read" + kit.type + "(CharSequence)[again]");
+        }
+        if (value != null) {
+            List<Class<?>> parts = parts(c.format(), value);
+            Class<?> type = type(c.format(), value);
+            if (kit.format()) {
+                for (Method m : Entries.methods(kit.owner).values()) {
+                    if (writes(m, type, parts)) {
+                        for (String site : sites) {
+                            names.add(Entries.name(m) + "[" + site + again + "]");
+                        }
+                    }
+                }
+            }
+            if (c.options() == null && again.isEmpty()) {
+                names.addAll(plain(c.format(), type, parts));
+            }
+        }
+        return names;
     }
 
-    /** The text written into a sink, where the text written into octets from 2 to {@code end} is the same. */
-    private static String agreed(StringBuilder sink, byte[] text, int end) {
-        String inOctets = new String(text, 2, end - 2, StandardCharsets.US_ASCII);
-        return inOctets.equals(sink.toString()) ? inOctets : "the octets " + inOctets + " and " + sink;
+    /**
+     * The value a case refused for a constraint on the value holds, as far as its type and parts go: of a network, its
+     * text read again shows the family alone; of a host and port, the host's kind; of the others, the type is the
+     * format's. The figures are no part of what is required.
+     */
+    private static Object valueOfRead(Case c) {
+        return switch (c.format()) {
+            case "host-port" -> {
+                String text = c.input();
+                boolean six = text.startsWith("[");
+                boolean four = !six && text.matches("[0-9.]+(:.*)?");
+                yield Map.of("host", Map.of("kind", six ? "ipv6" : four ? "ipv4" : "name"));
+            }
+            default -> Map.of();
+        };
     }
 
-    private static byte[] octets(Object hex) {
-        return HexFormat.of().parseHex((String) hex);
+    /** The class of a format's value. */
+    private static Class<?> type(String format, Object json) {
+        return switch (format) {
+            case "ipv4" -> Inet4Address.class;
+            case "ipv6" -> Inet6Address.class;
+            case "cidr4", "cidr4-network" -> CidrInet4Network.class;
+            case "cidr6", "cidr6-network" -> CidrInet6Network.class;
+            case "eui48", "eui64" -> byte[].class;
+            case "host-name" -> HostName.class;
+            case "host" -> ((Map<?, ?>) json).get("kind").equals("name") ? HostName.class : Host.Address.class;
+            case "host-port" -> HostPort.class;
+            case "mailbox" -> Mailbox.class;
+            case "uri-reference", "iri-reference" -> Iri.class;
+            case "uri-template" -> UriTemplate.class;
+            default -> throw new IllegalStateException("fault of the reader: no value of " + format);
+        };
     }
 
-    private static String hex(byte[] octets) {
-        return HexFormat.of().formatHex(octets);
+    /** The parts a write by parts takes of a format's value, in their types; empty where it has none. */
+    private static List<Class<?>> parts(String format, Object json) {
+        return switch (format) {
+            case "ipv4" -> List.of(int.class);
+            case "ipv6" -> List.of(long.class, long.class);
+            case "cidr4", "cidr4-network" -> List.of(int.class, int.class);
+            case "cidr6", "cidr6-network" -> List.of(long.class, long.class, int.class);
+            case "eui48", "eui64" -> List.of(long.class);
+            case "host" -> switch ((String) ((Map<?, ?>) json).get("kind")) {
+                case "ipv4" -> List.of(int.class);
+                case "ipv6" -> List.of(long.class, long.class);
+                default -> List.of();
+            };
+            case "host-port" -> switch ((String) ((Map<?, ?>) ((Map<?, ?>) json).get("host")).get("kind")) {
+                case "ipv4" -> List.of(int.class, int.class);
+                case "ipv6" -> List.of(long.class, long.class, int.class);
+                default -> List.of();
+            };
+            default -> List.of();
+        };
     }
 
-    /** The low {@code octets} octets of {@code bits}, which an address's functions are handed as a number. */
-    private static String hex(long bits, int octets) {
-        return HexFormat.of().toHexDigits(bits, octets * 2);
+    /** Whether {@code m} is a write or check of a value of {@code type}, or of {@code parts}: not of a text. */
+    private static boolean writes(Method m, Class<?> type, List<Class<?>> parts) {
+        if (!Modifier.isPublic(m.getModifiers()) || !(m.getName().equals("write") || m.getName().equals("isWritable"))) {
+            return false;
+        }
+        List<Class<?>> types = new ArrayList<>(Arrays.asList(m.getParameterTypes()));
+        if (!types.isEmpty() && types.get(0) == StringBuilder.class) {
+            types.remove(0);
+        } else if (types.size() >= 2 && types.get(0) == byte[].class && types.get(1) == int.class
+                && m.getName().equals("write")) {
+            types.remove(0);
+            types.remove(0);
+        }
+        if (types.equals(List.of(String.class)) || types.equals(List.of(CharSequence.class))) {
+            return false;
+        }
+        return types.size() == 1 && types.get(0).isAssignableFrom(type) || !parts.isEmpty() && types.equals(parts);
+    }
+
+    /** The plain writes of a format's value, which take no option. */
+    private static Set<String> plain(String format, Class<?> type, List<Class<?>> parts) {
+        Set<String> names = new TreeSet<>();
+        Class<?> owner = switch (format) {
+            case "ipv4", "ipv6" -> InternetAddress.class;
+            case "cidr4" -> CidrInet4Network.class;
+            case "cidr6" -> CidrInet6Network.class;
+            default -> null;
+        };
+        if (owner == null) {
+            return names;
+        }
+        for (Method m : Entries.methods(owner).values()) {
+            List<Class<?>> types = Arrays.asList(m.getParameterTypes());
+            boolean text = m.getName().equals("text") && types.equals(List.of(type));
+            boolean writeText = m.getName().equals("writeText") && types.size() > parts.size()
+                    && types.subList(0, parts.size()).equals(parts);
+            if (Modifier.isStatic(m.getModifiers()) && (text || writeText)) {
+                names.add(Entries.name(m) + "[]");
+            }
+        }
+        return names;
+    }
+
+    /** A value as a {@link BigInteger}, for the bounds the suite gives. */
+    static long figure(Object value) {
+        return ((BigInteger) value).longValueExact();
     }
 }
