@@ -39,18 +39,46 @@ final class Punycode {
     private Punycode() {
     }
 
+    /** Why a text has no Punycode written. */
+    enum Refusal {
+
+        /** The text, or its Punycode, is more than {@link #LONGEST} code points. */
+        TOO_LONG,
+
+        /** The text holds a lone surrogate, whose Punycode every read refuses. */
+        CODE_POINT
+    }
+
     /**
-     * {@code null} where the Punycode is more than {@link #LONGEST} code points. Every code point takes one or more, so a
-     * text of more than that many is refused before any is encoded, and within them the delta never reaches RFC 3492
-     * §6.4's overflow.
+     * {@code text}'s Punycode, or {@code null} where it has none written ({@link #refusal}). Every code point takes one
+     * or more, so a text of more than {@link #LONGEST} is refused before any is encoded, and within them the delta never
+     * reaches RFC 3492 §6.4's overflow.
      */
     static String encode(String text) {
+        return encoded(text) instanceof String punycode ? punycode : null;
+    }
+
+    /**
+     * Why {@code text} has no Punycode written, in this order, or {@code null} where it has: more than {@link #LONGEST}
+     * code points; then a lone surrogate, before any of it is encoded, since every read refuses the surrogate its
+     * Punycode would decode to (§6.2 and this class's {@link #decode}), and a write gives no text its own read refuses;
+     * then Punycode of more than {@link #LONGEST}.
+     */
+    static Refusal refusal(String text) {
+        return encoded(text) instanceof Refusal refused ? refused : null;
+    }
+
+    /** {@code text}'s Punycode, a {@code String}, or the {@link Refusal} of it. */
+    private static Object encoded(String text) {
         if (text.length() > 2 * LONGEST || text.codePointCount(0, text.length()) > LONGEST) {
-            return null;
+            return Refusal.TOO_LONG;
         }
         int[] input = new int[text.codePointCount(0, text.length())];
         for (int i = 0, j = 0; j < input.length; j++) {
             input[j] = text.codePointAt(i);
+            if (input[j] >= Character.MIN_SURROGATE && input[j] <= Character.MAX_SURROGATE) {
+                return Refusal.CODE_POINT;
+            }
             i += Character.charCount(input[j]);
         }
         StringBuilder output = new StringBuilder(input.length + 8);
@@ -99,7 +127,7 @@ final class Punycode {
             delta++;
             n++;
         }
-        return output.length() > LONGEST ? null : output.toString();
+        return output.length() > LONGEST ? Refusal.TOO_LONG : output.toString();
     }
 
     /** {@code null} where {@code encoded} is not Punycode, or is more than {@link #LONGEST} code points. */

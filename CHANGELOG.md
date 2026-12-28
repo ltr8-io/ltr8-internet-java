@@ -55,6 +55,11 @@ What a caller of 1.0.1 gains, loses and must change.
   `unwritable` with `EUI_WIDTH`, by default an `InternetTextException`, and writes nothing; and where the destination
   has too little room for such an address it refuses it so, where `writeEui48` threw an
   `IndexOutOfBoundsException`. An EUI-64 is written as `writeEui64` wrote it.
+- **A text holding a lone surrogate is written as no Punycode.** `Idna.encodePunycode` of such a text answered
+  Punycode its own `decodePunycode` refuses: `"\uD800"` gave `ib9b`, `"a\uDFFF"` `a-qo7g`, and `"ab\uD800"`
+  `ab-zd9k`. It answers an empty `Optional`. A text of more than 256 code points is still refused before anything else
+  of it is judged, and the surrogate is judged before any of the text is encoded, so a text within 256 code points
+  whose Punycode would be longer is refused for the surrogate it holds. The answer is empty either way.
 - **A null sink is named `sink`.** `InternetAddress.writeIpv4(address, sink)` of a null `StringBuilder` threw a
   `NullPointerException` whose message was `destination`; every format's `write` into a `StringBuilder` names it
   `sink`.

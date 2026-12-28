@@ -140,6 +140,39 @@ class PunycodeTest {
         assertTrue(written > 5_000 && written < 15_000, written + " of 20,000 written");
     }
 
+    /**
+     * A lone surrogate is written as no Punycode: every read refuses the code point its Punycode would decode to, as
+     * {@code ib9b} decodes to U+D800, and a write gives no text its own read refuses. It is judged after the text's
+     * length and before any of it is encoded, so a text past the limit is refused for that whatever it holds, and one
+     * within it for the surrogate, though its Punycode would be past the limit too.
+     */
+    @Test
+    void aLoneSurrogateIsWrittenAsNoPunycodeAfterTheTextsLengthAndBeforeItsPunycodes() {
+        for (String text : new String[] {"\uD800", "\uDFFF", "a\uD800", "\uD800-", "\uDC00\uD800", "\u00E9\uDBFF",
+            "\uD83D\uDE00\uD83D"}) {
+            assertTrue(Idna.encodePunycode(text).isEmpty(), text);
+            assertEquals(Punycode.Refusal.CODE_POINT, Punycode.refusal(text));
+        }
+        assertTrue(Idna.decodePunycode("ib9b").isEmpty());
+        String surrogate = "\uD800";
+        // 257 code points, one a surrogate: the length first
+        assertEquals(Punycode.Refusal.TOO_LONG, Punycode.refusal("\u00E9".repeat(256) + surrogate));
+        assertEquals(Punycode.Refusal.TOO_LONG, Punycode.refusal(surrogate + "a".repeat(256)));
+        // 101 code points whose Punycode would be past 256: the surrogate, before it is encoded
+        StringBuilder spread = new StringBuilder();
+        for (int i = 0; i < 100; i++) {
+            spread.appendCodePoint(0x4E00 + 37 * i);
+        }
+        String wide = spread.toString();
+        assertEquals(Punycode.Refusal.TOO_LONG, Punycode.refusal(wide + "\u4E00"));
+        assertEquals(Punycode.Refusal.CODE_POINT, Punycode.refusal(wide + surrogate));
+        assertEquals(Punycode.Refusal.CODE_POINT, Punycode.refusal(surrogate + wide));
+        // 256 code points and no surrogate, whose Punycode is past 256
+        assertEquals(Punycode.Refusal.TOO_LONG, Punycode.refusal("a".repeat(255) + "\u00E9"));
+        assertEquals(null, Punycode.refusal("a".repeat(252) + "\u0080"));
+        assertEquals(null, Punycode.refusal("\uD83D\uDE00"));
+    }
+
     @Test
     void notPunycodeDecodesToNull() {
         assertTrue(Idna.decodePunycode("bcher-kv!").isEmpty());
