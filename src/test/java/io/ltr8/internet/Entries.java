@@ -7,6 +7,7 @@ import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.nio.CharBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
@@ -44,7 +45,10 @@ final class Entries {
         REASON, INDEX, CONSTRAINT, COUNT, BOUND, KIND,
         /** A refused write that writes into its sink or its array. */
         SINK,
-        /** A write into octets that answered and wrote an octet before the place it was given. */
+        /**
+         * A write that answered and wrote outside the place it was given: into octets before its offset, or over what its
+         * sink held.
+         */
         OUTSIDE,
         /** A ranged read asked from 0, or to the end of the text about the range. */
         FROM_ZERO, TO_END,
@@ -102,7 +106,7 @@ final class Entries {
         REFUSED,
         /** A refusal of a write into a sink or octets. */
         SINK,
-        /** A write into octets that answered its end. */
+        /** A write into octets or a sink that answered. */
         WRITTEN,
         /**
          * A call of a range of a larger text or of larger octets, from after its start, that answered a value or true,
@@ -148,6 +152,39 @@ final class Entries {
     }
 
     /** {@code Owner.method(Type, Type)}, the name of {@code method} without its site. */
+    /**
+     * Holds a call to what its site names: the text of a site of a place is of the place's class, a {@code String}, a
+     * {@code StringBuilder}, a {@code CharBuffer} or octets, and the format of a {@code STANDARD} site is the class's
+     * {@code STANDARD} itself, not one built alike.
+     */
+    static void held(String site, Object target, Class<?> owner, Object[] args) {
+        String place = site.startsWith("STANDARD ") || site.startsWith("built ") || site.startsWith("caller ")
+                ? site.substring(site.indexOf(' ') + 1) : site;
+        Class<?> text = switch (place) {
+            case "String" -> String.class;
+            case "StringBuilder" -> StringBuilder.class;
+            case "CharBuffer" -> CharBuffer.class;
+            case "octets", "octets ranged" -> byte[].class;
+            default -> null;
+        };
+        if (text != null && (args.length == 0 || !text.isInstance(args[0]))) {
+            throw new IllegalStateException("fault of the reader: the site " + site + " is asked of "
+                    + (args.length == 0 || args[0] == null ? "nothing" : args[0].getClass().getName()));
+        }
+        if (site.equals("STANDARD") || site.startsWith("STANDARD ")) {
+            Object standard;
+            try {
+                standard = owner.getField("STANDARD").get(null);
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException("fault of the reader: " + owner + " has no STANDARD", e);
+            }
+            if (target != standard) {
+                throw new IllegalStateException("fault of the reader: the site " + site + " is asked of a format that"
+                        + " is not " + typeName(owner) + ".STANDARD");
+            }
+        }
+    }
+
     static String name(Method method) {
         return typeName(method.getDeclaringClass()) + "." + method.getName() + "("
                 + Arrays.stream(method.getParameterTypes()).map(Entries::typeName).collect(Collectors.joining(", "))
@@ -183,6 +220,7 @@ final class Entries {
         if (!name(method).equals(key)) {
             throw new IllegalStateException("fault of the reader: " + key + " is looked up as " + name(method));
         }
+        held(site, target, owner, args);
         String name = name(method) + "[" + site + "]";
         Plant plant = planted != null && planted.name().equals(name) ? planted.plant() : null;
         if (plant != Plant.DROP) {
@@ -220,11 +258,18 @@ final class Entries {
         }
         boolean intoOctets = method.getName().startsWith("write") && answer instanceof Integer
                 && Arrays.stream(given).anyMatch(a -> a instanceof byte[]);
+        StringBuilder sink = method.getName().startsWith("write") || method.getName().equals("expand")
+                ? (StringBuilder) Arrays.stream(given).filter(a -> a instanceof StringBuilder).findFirst().orElse(null)
+                : null;
+        boolean intoSink = sink != null;
         if (plant == Plant.OUTSIDE && intoOctets) {
             Arrays.stream(given).filter(a -> a instanceof byte[]).forEach(a -> ((byte[]) a)[0] = 'x');
         }
+        if (plant == Plant.OUTSIDE && intoSink && !sink.isEmpty()) {
+            sink.setCharAt(0, 'x');
+        }
         if (outcomes != null) {
-            if (intoOctets) {
+            if (intoOctets || intoSink) {
                 record(name, Outcome.WRITTEN);
             }
             if (answer instanceof Optional<?> || answer instanceof OptionalLong || answer instanceof Boolean) {

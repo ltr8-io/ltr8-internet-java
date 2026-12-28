@@ -108,8 +108,8 @@ class HubVectorsTest {
      * the bounds among them, the checks, the writes of a value, the writes of a text, the values written again, and the
      * plain writes. A comparison dropped, or one made of nothing, moves a figure.
      */
-    static final Map<String, Long> TALLIES = Map.of("cases", 9_078L, "answers", 844_120L, "counts", 6_020L,
-            "bounds", 8_303L, "checks", 25_734L, "writes", 13_453L, "texts", 15_347L, "again", 1_712L, "plain", 417L);
+    static final Map<String, Long> TALLIES = Map.of("cases", 9_078L, "answers", 2_024_485L, "counts", 14_960L,
+            "bounds", 20_180L, "checks", 25_734L, "writes", 13_453L, "texts", 15_347L, "again", 1_712L, "plain", 417L);
 
     /** The file of the names the suite asks, and how often each, at the pin, beside this class. */
     static final String ASKED = "hub-asked.txt";
@@ -120,6 +120,21 @@ class HubVectorsTest {
     // Octets about a range of octets, with which its first or its last would be a character.
     static final byte[] LEADS = {'a', (byte) 0xC3};
     static final byte[] CONTINUATIONS = {(byte) 0xA0, (byte) 0xA0, (byte) 0xA0};
+    /**
+     * The characters that continue each format's grammar, each set once on either side of a range of a text and of its
+     * octets beside the texts above, which continue none: a read that looks past its range, or before it, takes one into
+     * the text and answers otherwise. An address and a network: a digit, the next octet's or group's separator, and the
+     * prefix's slash. An EUI: a hex digit and each separator. A host name: a label's characters and the next label's dot.
+     * A host and a host with a port: those, the port's colon and an IPv6 literal's bracket. A mailbox: a dot-atom's
+     * characters and a second at sign. A reference: a digit, a path's or an authority's slash, a scheme's colon and a
+     * percent-encoding's percent sign. A template: a literal's digit, an expression's braces and a path's slash.
+     */
+    static final Map<String, String> CONTINUING = Map.ofEntries(Map.entry("ipv4", "0."), Map.entry("ipv6", "0:."),
+            Map.entry("cidr4", "0./"), Map.entry("cidr4-network", "0./"), Map.entry("cidr6", "0:/"),
+            Map.entry("cidr6-network", "0:/"), Map.entry("eui48", "0:-."), Map.entry("eui64", "0:-."),
+            Map.entry("host-name", "0.-"), Map.entry("host", "0.:]"), Map.entry("host-port", "0:.]"),
+            Map.entry("mailbox", "0.@"), Map.entry("uri-reference", "0/:%"), Map.entry("iri-reference", "0/:%"),
+            Map.entry("uri-template", "0{}/"));
     /** What a sink holds before a write, which every write keeps. */
     static final String SINK = "ab";
     /** Where a write into octets begins, after octets it keeps, as it keeps those after the end it answers. */
@@ -460,7 +475,11 @@ class HubVectorsTest {
     }
 
     /** Where a read is asked: its name in the names asked, the text, the range, and how its index is converted. */
-    private record Place(String name, Object text, int from, int to, IntUnaryOperator units, boolean whole) {
+    private record Place(String name, Object text, int from, int to, IntUnaryOperator units, boolean whole,
+                         String about) {
+        Place(String name, Object text, int from, int to, IntUnaryOperator units, boolean whole) {
+            this(name, text, from, to, units, whole, "");
+        }
     }
 
     /** The places a case's text or octets are read at. */
@@ -477,6 +496,13 @@ class HubVectorsTest {
             IntUnaryOperator ranged = i -> Case.codePoints(text, i - from);
             places.add(new Place("String", buffer, from, from + text.length(), ranged, false));
             places.add(new Place("CharBuffer", CharBuffer.wrap(buffer), from, from + text.length(), ranged, false));
+            IntUnaryOperator inside = i -> Case.codePoints(text, i - 1);
+            for (char next : continuing(c).toCharArray()) {
+                String around = next + text + next;
+                String about = " between '" + next + "'s";
+                places.add(new Place("String", around, 1, 1 + text.length(), inside, false, about));
+                places.add(new Place("CharBuffer", CharBuffer.wrap(around), 1, 1 + text.length(), inside, false, about));
+            }
         }
         byte[] bytes = c.octets() != null ? c.octets() : utf8(c.input());
         if (octets && bytes != null) {
@@ -490,8 +516,25 @@ class HubVectorsTest {
             int from = LEADS.length;
             places.add(new Place("octets ranged", buffer, from, from + bytes.length, i -> units.applyAsInt(i - from),
                     false));
+            for (char next : continuing(c).toCharArray()) {
+                byte[] around = new byte[bytes.length + 2];
+                around[0] = (byte) next;
+                System.arraycopy(bytes, 0, around, 1, bytes.length);
+                around[around.length - 1] = (byte) next;
+                places.add(new Place("octets ranged", around, 1, 1 + bytes.length, i -> units.applyAsInt(i - 1), false,
+                        " between '" + next + "'s"));
+            }
         }
         return places;
+    }
+
+    /** The characters that continue the grammar of the case's format, by {@link #CONTINUING}. */
+    static String continuing(Case c) {
+        String chars = CONTINUING.get(c.format());
+        if (chars == null) {
+            throw new IllegalStateException("fault of the reader: no character continues the format " + c.format());
+        }
+        return chars;
     }
 
     /**
@@ -558,8 +601,8 @@ class HubVectorsTest {
                         actual = HubAnswers.refused(e, site.caller(), place.units(),
                                 new int[] {place.from(), place.to()});
                     }
-                    compare(Entries.typeName(kit.owner) + "." + signature(stem, place, kit.function) + "[" + name + "]",
-                            expected, actual, differences);
+                    compare(Entries.typeName(kit.owner) + "." + signature(stem, place, kit.function) + "[" + name + "]"
+                            + place.about(), expected, actual, differences);
                     if (read == null && raw != null && !site.caller() && place.whole() && place.text() instanceof String
                             && stem.equals(kit.format() ? "read" + kit.type : "parse")) {
                         read = raw;

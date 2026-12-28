@@ -82,6 +82,26 @@ class HubSuiteEntryTest {
         }
     }
 
+    /**
+     * The entry point refuses a suite written to another version of the case format, in one test that names the
+     * version, and judges none of its cases.
+     */
+    @Test
+    void theEntryPointRefusesASuiteOfAnotherVersion(@TempDir Path dir) throws Throwable {
+        suite(dir, 1);
+        String readme = Files.readString(dir.resolve("README.md"), StandardCharsets.UTF_8);
+        for (int version : new int[] {1, 2, 4}) {
+            Files.writeString(dir.resolve("README.md"), readme.replace("version 3 of", "version " + version + " of"),
+                    StandardCharsets.UTF_8);
+            List<DynamicTest> tests = HubSuite.tests(dir, "planted", FORMATS, c -> List.of(), Set.of(),
+                    new HubSuite.Counts(1, Map.of()), c -> List.of());
+            AssertionFailedError refused = assertThrows(AssertionFailedError.class,
+                    () -> tests.get(0).getExecutable().execute(), "version " + version);
+            assertTrue(tests.size() == 1 && refused.getMessage().contains("it is written to version " + version
+                    + " of the case format"), tests.size() + " " + refused.getMessage());
+        }
+    }
+
     @Test
     void theEntryPointHoldsTheReadmesCapabilitiesToTheMarks(@TempDir Path dir) throws Throwable {
         assertDoesNotThrow(() -> {

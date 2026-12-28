@@ -17,6 +17,7 @@ import io.ltr8.internet.HubKits.Form;
 import io.ltr8.internet.HubKits.Kit;
 import io.ltr8.internet.HubSuite.Case;
 import io.ltr8.internet.HubSuite.Refusal;
+import java.nio.CharBuffer;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -179,8 +180,22 @@ class HubRunnerTest {
         }
         assertFalse(HubVectorsTest.BEFORE.isEmpty());
         assertFalse(HubVectorsTest.AFTER.isEmpty());
-        assertTrue(HubVectorsTest.LEADS.length > 0);
-        assertTrue(HubVectorsTest.CONTINUATIONS.length > 0);
+        // The octets about a range of octets are of a character cut by the range: a lead octet before, which a scan
+        // from before the range would take, and continuation octets after, which a decode past its end would take.
+        int lead = HubVectorsTest.LEADS[HubVectorsTest.LEADS.length - 1] & 0xFF;
+        assertTrue(lead >= 0xC2 && lead <= 0xF4, "the last of LEADS is a lead octet: " + lead);
+        assertTrue(HubVectorsTest.CONTINUATIONS.length >= 3);
+        for (byte octet : HubVectorsTest.CONTINUATIONS) {
+            assertEquals(0x80, octet & 0xC0, "a continuation octet: " + (octet & 0xFF));
+        }
+        // Each format with a range has characters that continue its grammar, set about the range in turn.
+        for (Map.Entry<String, String> continuing : HubVectorsTest.CONTINUING.entrySet()) {
+            assertFalse(continuing.getValue().isEmpty(), continuing.getKey());
+            assertTrue(continuing.getValue().chars().allMatch(ch -> ch > 0x20 && ch < 0x7F), continuing.getKey());
+        }
+        assertTrue(HubVectorsTest.CONTINUING.get("ipv4").contains("0"));
+        assertTrue(HubVectorsTest.CONTINUING.get("ipv6").contains(":"));
+        assertTrue(HubVectorsTest.CONTINUING.get("uri-reference").contains("/"));
         assertFalse(HubVectorsTest.SINK.isEmpty());
         assertTrue(HubVectorsTest.OFFSET > 0);
     }
@@ -279,6 +294,34 @@ class HubRunnerTest {
             methods.put(writable, own);
         }
         assertEquals(true, Entries.ask("t", Ipv4AddressFormat.STANDARD, "isWritable(CharSequence)", "1.2.3.4"));
+    }
+
+    /**
+     * A site names what it is asked of, and is held to it: a site of a place to a text of the place's class, and a
+     * {@code STANDARD} site to the class's {@code STANDARD} by identity, not a format built alike.
+     */
+    @Test
+    void aSiteIsHeldToItsTextsClassAndStandardToTheConstant() {
+        String check = "isValid(CharSequence)";
+        Ipv4AddressFormat standard = Ipv4AddressFormat.STANDARD;
+        assertEquals(true, Entries.ask("STANDARD String", standard, check, "1.2.3.4"));
+        assertEquals(true, Entries.ask("built StringBuilder", standard, check, new StringBuilder("1.2.3.4")));
+        assertEquals(true, Entries.ask("caller CharBuffer", standard, check, CharBuffer.wrap("1.2.3.4")));
+        for (Object text : List.of("1.2.3.4", new StringBuilder("1.2.3.4"), CharBuffer.wrap("1.2.3.4"))) {
+            for (String place : List.of("String", "StringBuilder", "CharBuffer")) {
+                if (!place.equals(text.getClass().getSimpleName()) && !(place.equals("CharBuffer")
+                        && text instanceof CharBuffer)) {
+                    assertThrows(IllegalStateException.class, () -> Entries.ask("built " + place, standard, check,
+                            text), place + " of " + text.getClass());
+                }
+            }
+        }
+        assertThrows(IllegalStateException.class, () -> Entries.ask("STANDARD octets", standard,
+                "isValid(CharSequence)", "1.2.3.4"));
+        Ipv4AddressFormat alike = Ipv4AddressFormat.builder().build();
+        assertThrows(IllegalStateException.class, () -> Entries.ask("STANDARD", alike, check, "1.2.3.4"));
+        assertThrows(IllegalStateException.class, () -> Entries.ask("STANDARD String", alike, check, "1.2.3.4"));
+        assertEquals(true, Entries.ask("built String", alike, check, "1.2.3.4"));
     }
 
     /** The name told is the method called: a plant on one form is not seen of its sibling. */

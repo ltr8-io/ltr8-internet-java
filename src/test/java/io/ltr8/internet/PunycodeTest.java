@@ -177,6 +177,8 @@ class PunycodeTest {
     void notPunycodeDecodesToNull() {
         assertTrue(Idna.decodePunycode("bcher-kv!").isEmpty());
         assertTrue(Idna.decodePunycode("b\u00FCcher-kva").isEmpty());
+        // U+0080, the first code point that is not basic, before the delimiter (RFC 3492 section 6.2)
+        assertTrue(Idna.decodePunycode("\u0080-a").isEmpty());
         assertTrue(Idna.decodePunycode("99999999999").isEmpty());
     }
 }
