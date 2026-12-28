@@ -68,6 +68,16 @@ class HostNameTest {
         assertTrue(message.contains("write it in lowercase"), message);
     }
 
+    /**
+     * A middle dot is permitted between two {@code l}s alone (RFC 5892 Appendix A.3), so one at a label's end, with
+     * nothing after it, is refused, and its rule reads nothing past the label.
+     */
+    @Test
+    void aMiddleDotAtALabelsEndIsRefused() {
+        refusedAt("l\u00B7.example", HostSyntaxException.Reason.CHARACTER_NOT_PERMITTED, 1, 1);
+        refusedAt("example.l\u00B7", HostSyntaxException.Reason.CHARACTER_NOT_PERMITTED, 9, 9);
+    }
+
     @Test
     void aFullwidthSpellingIsRefused() {
         String message = refused("\uFF45xample.com");

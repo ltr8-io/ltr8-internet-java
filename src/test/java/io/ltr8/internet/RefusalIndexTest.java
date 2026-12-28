@@ -792,7 +792,9 @@ final class RefusalIndexTest {
             Map<?, ?> suite = (Map<?, ?>) Json.parse(Files.readString(file));
             for (Object entry : (List<?>) suite.get("cases")) {
                 Map<?, ?> c = (Map<?, ?>) entry;
-                if (!c.containsKey("refused") || !(c.get("format") instanceof String format)) {
+                // A case of a value, which version 3 of the case format writes, holds no text to read.
+                if (!c.containsKey("refused") || !(c.get("format") instanceof String format)
+                        || !c.containsKey("input") && !c.containsKey("octets")) {
                     continue;
                 }
                 Map<?, ?> options = c.get("options") instanceof Map<?, ?> m ? m : Map.of();

@@ -55,6 +55,11 @@ What a caller of 1.0.1 gains, loses and must change.
   `unwritable` with `EUI_WIDTH`, by default an `InternetTextException`, and writes nothing; and where the destination
   has too little room for such an address it refuses it so, where `writeEui48` threw an
   `IndexOutOfBoundsException`. An EUI-64 is written as `writeEui64` wrote it.
+- **A text holding a lone surrogate is written as no Punycode.** `Idna.encodePunycode` of such a text answered
+  Punycode its own `decodePunycode` refuses: `"\uD800"` gave `ib9b`, `"a\uDFFF"` `a-qo7g`, and `"a\uD800b"`
+  `ab-zd9k`. It answers an empty `Optional`. A text of more than 256 code points is still refused before anything else
+  of it is judged, and the surrogate is judged before any of the text is encoded, so a text within 256 code points
+  whose Punycode would be longer is refused for the surrogate it holds. The answer is empty either way.
 - **A null sink is named `sink`.** `InternetAddress.writeIpv4(address, sink)` of a null `StringBuilder` threw a
   `NullPointerException` whose message was `destination`; every format's `write` into a `StringBuilder` names it
   `sink`.
@@ -89,6 +94,12 @@ What a caller of 1.0.1 gains, loses and must change.
   writes parts, answers whether that write would succeed, where `violation(value)` answered the constraint broken; it
   never throws, answers false for null and calls no refusal. `EuiFormat`, `MailboxFormat` and `HostFormat`,
   whose parsers had no `violation`, have it too, and every format has `isWritable(CharSequence)`.
+- **A refusal for a text's length carries the length.** `IriConstraintException.count()`,
+  `MailboxConstraintException.count()` and `UriTemplateConstraintException.count()`, a `long`, answer the code points
+  of the text a `MIN_LENGTH` or `MAX_LENGTH` was held to: of the text or the range read, the octets' code points of a
+  read of a `byte[]`, or of the text a write would have written. Every other constraint, `SCHEMES` or `MAX_LEVEL`
+  among them, answers -1. The message is as it was, and states the bound alone. A throwing read refused for its length
+  allocates 2,904 bytes, where it allocated 2,896, for the field.
 - **A builder's message names the format.** `schemes is empty, so the parser would admit nothing` is
   `schemes is empty, so the format would admit nothing`, and the same of `within`.
 - **A null scheme is named.** `IriFormat.Builder.schemes` of a list that holds null throws a `NullPointerException`

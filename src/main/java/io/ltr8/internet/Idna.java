@@ -166,8 +166,10 @@ public final class Idna {
 
     /**
      * {@code text}'s Punycode (RFC 3492, with \u00A75's parameters), or empty where it would be more than 256 code points,
-     * the library's own limit, which no option raises: given a U-label, the part of its A-label after the {@code xn--}
-     * prefix, which the caller adds. Basic code points are copied as given, in whatever case, and {@code text} is
+     * the library's own limit, which no option raises, or where {@code text} holds a lone surrogate, whose Punycode
+     * {@link #decodePunycode} refuses: given a U-label, the part of its A-label after the {@code xn--} prefix, which the
+     * caller adds. A text of more than 256 code points is refused before anything else of it is judged, and a lone
+     * surrogate before any of it is encoded. Basic code points are copied as given, in whatever case, and {@code text} is
      * encoded whole, so an {@code xn--} in it is encoded as four more basic code points.
      *
      * <p>Text all ASCII encodes to itself and the delimiter, {@code abc} to {@code abc-}, as RFC 3492 \u00A76.3 has it.
