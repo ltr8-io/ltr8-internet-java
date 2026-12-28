@@ -475,7 +475,7 @@ class HubVectorsTest {
     }
 
     /** Where a read is asked: its name in the names asked, the text, the range, and how its index is converted. */
-    private record Place(String name, Object text, int from, int to, IntUnaryOperator units, boolean whole,
+    record Place(String name, Object text, int from, int to, IntUnaryOperator units, boolean whole,
                          String about) {
         Place(String name, Object text, int from, int to, IntUnaryOperator units, boolean whole) {
             this(name, text, from, to, units, whole, "");
@@ -483,7 +483,7 @@ class HubVectorsTest {
     }
 
     /** The places a case's text or octets are read at. */
-    private static List<Place> places(Case c, boolean octets) {
+    static List<Place> places(Case c, boolean octets) {
         List<Place> places = new ArrayList<>();
         if (c.input() != null) {
             String text = c.input();

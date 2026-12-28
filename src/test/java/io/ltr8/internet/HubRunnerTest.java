@@ -200,6 +200,59 @@ class HubRunnerTest {
         assertTrue(HubVectorsTest.OFFSET > 0);
     }
 
+    /**
+     * Each range asked between continuing characters has the character before it and after it, in the text and in its
+     * octets, and once each of the format's continuing characters, for a text and for a {@code CharBuffer} alike; the
+     * text inside is the case's, and its octets the case's UTF-8.
+     */
+    @Test
+    void eachContinuingPlaceHasItsCharacterOnEitherSide() {
+        int held = 0;
+        for (Case c : cases) {
+            if (c.input() == null || !HubVectorsTest.CONTINUING.containsKey(c.format())) {
+                continue;
+            }
+            String continuing = HubVectorsTest.CONTINUING.get(c.format());
+            Map<String, StringBuilder> seen = new TreeMap<>();
+            for (HubVectorsTest.Place place : HubVectorsTest.places(c, true)) {
+                if (place.about().isEmpty()) {
+                    continue;
+                }
+                char before;
+                char after;
+                String inside;
+                if (place.text() instanceof byte[] octets) {
+                    before = (char) (octets[place.from() - 1] & 0xFF);
+                    after = (char) (octets[place.to()] & 0xFF);
+                    assertEquals(place.to() + 1, octets.length, c.id());
+                    inside = new String(octets, place.from(), place.to() - place.from(), StandardCharsets.UTF_8);
+                } else {
+                    CharSequence text = (CharSequence) place.text();
+                    before = text.charAt(place.from() - 1);
+                    after = text.charAt(place.to());
+                    assertEquals(place.to() + 1, text.length(), c.id());
+                    inside = text.subSequence(place.from(), place.to()).toString();
+                }
+                assertEquals(1, place.from(), c.id());
+                assertEquals(before, after, c.id() + " " + place.name());
+                assertTrue(continuing.indexOf(before) >= 0, c.id() + " " + place.name() + " " + before);
+                assertEquals(" between '" + before + "'s", place.about(), c.id());
+                if (HubVectorsTest.utf8(c.input()) != null || !(place.text() instanceof byte[])) {
+                    assertEquals(c.input(), inside, c.id() + " " + place.name());
+                }
+                seen.computeIfAbsent(place.name(), n -> new StringBuilder()).append(before);
+                held++;
+            }
+            for (String name : List.of("String", "CharBuffer")) {
+                assertEquals(continuing, seen.getOrDefault(name, new StringBuilder()).toString(), c.id() + " " + name);
+            }
+            if (HubVectorsTest.utf8(c.input()) != null && seen.containsKey("octets ranged")) {
+                assertEquals(continuing, seen.get("octets ranged").toString(), c.id());
+            }
+        }
+        assertTrue(held > 10_000, "continuing places held: " + held);
+    }
+
     /** A planted name told twice, which the case's set of names cannot show, fails the names asked over the suite. */
     @Test
     void theEntryPointHoldsTheNamesAskedAndTheTallies() throws Throwable {
