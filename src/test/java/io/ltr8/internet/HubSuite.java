@@ -10,11 +10,13 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -581,6 +583,7 @@ public final class HubSuite {
             return file;
         }
         keys(object, Set.of("family", "about", "cases"), Set.of(), "the file", faults);
+        layout(text, object, faults);
         String family = name.substring(0, name.length() - ".json".length());
         if (object.containsKey("family") && !family.equals(object.get("family"))) {
             faults.add("its family is " + describe(object.get("family")) + ", not \"" + family + "\", its name");
@@ -599,6 +602,89 @@ public final class HubSuite {
             }
         }
         return file;
+    }
+
+    /**
+     * Where the file's text parts from its layout, which the README fixes: the file written back by the README's rules,
+     * the keys of a case and of a refusal in the README's order and those of every other object in ascending order,
+     * compared line by line with the text. The first line that differs is the fault.
+     */
+    static void layout(String text, Map<?, ?> file, List<String> faults) {
+        List<String> lines = new ArrayList<>();
+        lines.add("{\"family\": " + written(file.get("family"), "") + ", \"about\": " + written(file.get("about"), "")
+                + ", \"cases\": [");
+        List<?> cases = file.get("cases") instanceof List<?> list ? list : List.of();
+        for (int i = 0; i < cases.size(); i++) {
+            lines.add(written(cases.get(i), "case") + (i < cases.size() - 1 ? "," : ""));
+        }
+        lines.add("]}");
+        lines.add("");
+        String[] actual = text.split("\n", -1);
+        for (int i = 0; i < Math.max(lines.size(), actual.length); i++) {
+            String expected = i < lines.size() ? lines.get(i) : null;
+            String line = i < actual.length ? actual[i] : null;
+            if (!Objects.equals(expected, line)) {
+                faults.add("line " + (i + 1) + " is not in the layout the README fixes: written back, it is "
+                        + (expected == null ? "no line" : show(expected.length() > 80 ? expected.substring(0, 80) + "..."
+                        : expected)));
+                return;
+            }
+        }
+    }
+
+    private static final List<String> REFUSAL_KEYS = List.of("reason", "index", "constraint", "count", "options");
+
+    /** {@code value} written as the README's layout writes it, an object of a case or a refusal in their order. */
+    private static String written(Object value, String of) {
+        return switch (value) {
+            case null -> "null";
+            case String text -> quoted(text);
+            case Boolean b -> b.toString();
+            case BigInteger n -> n.toString();
+            case List<?> list -> {
+                List<String> members = new ArrayList<>();
+                list.forEach(member -> members.add(written(member, "")));
+                yield "[" + String.join(", ", members) + "]";
+            }
+            case Map<?, ?> object -> {
+                List<String> keys = new ArrayList<>();
+                object.keySet().forEach(k -> keys.add((String) k));
+                List<String> order = of.equals("case") ? CASE_KEYS : of.equals("refused") ? REFUSAL_KEYS : null;
+                keys.sort(order == null ? Comparator.naturalOrder()
+                        : Comparator.comparingInt(k -> order.contains(k) ? order.indexOf(k) : order.size()));
+                List<String> members = new ArrayList<>();
+                for (String key : keys) {
+                    members.add(quoted(key) + ": " + written(object.get(key), of.equals("case")
+                            && key.equals("refused") ? "refused" : ""));
+                }
+                yield "{" + String.join(", ", members) + "}";
+            }
+            default -> value == Json.NULL ? "null" : value.toString();
+        };
+    }
+
+    /** A string as Python's {@code json.dumps} writes it with {@code ensure_ascii}, each UTF-16 unit by itself. */
+    private static String quoted(String text) {
+        StringBuilder quoted = new StringBuilder("\"");
+        for (char ch : text.toCharArray()) {
+            switch (ch) {
+                case '"' -> quoted.append("\\\"");
+                case '\\' -> quoted.append("\\\\");
+                case '\n' -> quoted.append("\\n");
+                case '\r' -> quoted.append("\\r");
+                case '\t' -> quoted.append("\\t");
+                case '\b' -> quoted.append("\\b");
+                case '\f' -> quoted.append("\\f");
+                default -> {
+                    if (ch < 0x20 || ch > 0x7E) {
+                        quoted.append(String.format("\\u%04x", (int) ch));
+                    } else {
+                        quoted.append(ch);
+                    }
+                }
+            }
+        }
+        return quoted.append('"').toString();
     }
 
     private static void asciiAlone(byte[] bytes, List<String> faults) {

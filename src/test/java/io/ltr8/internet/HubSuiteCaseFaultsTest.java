@@ -48,6 +48,27 @@ class HubSuiteCaseFaultsTest {
                 "a writer's reason beside a text read");
     }
 
+    /**
+     * The layout the README fixes, which the file written back shows: keys of a case out of order, a second space, and a
+     * string not escaped as the README writes it each give a fault, and the file in its layout none.
+     */
+    @Test
+    void aFileOutOfItsLayoutIsAFault(@TempDir Path dir) throws IOException {
+        String refused = "\"refused\": {\"reason\": \"TYPE_CHARACTER\", \"index\": 1}";
+        assertEquals(List.of(), caseFaults(dir, "\"input\": \"a\\u00e9/b\", " + refused));
+        for (String keys : List.of("\"input\": \"a/b\",  " + refused, refused + ", \"input\": \"a/b\"",
+                "\"input\": \"a\\u00E9/b\", " + refused, "\"input\": \"a\\/b\", " + refused,
+                "\"input\": \"a/b\", \"refused\": {\"index\": 1, \"reason\": \"TYPE_CHARACTER\"}")) {
+            List<String> faults = caseFaults(dir, keys);
+            assertTrue(faults.stream().anyMatch(f -> f.contains("not in the layout the README fixes")), keys + " "
+                    + faults);
+        }
+        assertEquals(List.of(), caseFaults(dir, "\"options\": {\"max_length\": 9, \"types\": [\"a\"]}, \"input\":"
+                + " \"a/b\", " + refused));
+        assertTrue(caseFaults(dir, "\"options\": {\"types\": [\"a\"], \"max_length\": 9}, \"input\": \"a/b\", "
+                + refused).stream().anyMatch(f -> f.contains("not in the layout")), "options out of their order");
+    }
+
     /** An index counts the text's code points and its end is its length: an index past it is the case's fault. */
     @Test
     void anIndexPastTheEndOfItsTextIsAFaultOfTheCase(@TempDir Path dir) throws IOException {
