@@ -82,7 +82,9 @@ commit and otherwise from GitHub, replaces a `.suite/` at another commit and lea
 before the build. Without `.suite/`, or with `.suite/PIN` other than `SUITE_PIN`, the reader fails and says to run the
 script; it never skips. `.suite/` is ignored by git and is in no jar. The reader parses the suite with `Json`, a strict
 JSON reader in the test sources, since the JDK has none and JUnit stays the tests' one dependency. Moving the pin is a
-change of its own, from a hub issue, and the report gives the count of cases run, which `HubVectorsTest` asserts.
+change of its own, from a hub issue, and the report gives the count of cases run, which `HubVectorsTest` asserts. The
+reader holds each file to the layout the README fixes, and the README's writer's reasons and writer's options to its
+formats.
 
 What a parse allocates is measured in the interpreter by `./gradlew parseAllocation`, which runs the
 `*ParseAllocationTest` classes under `-Xint`; `test` excludes them and depends on it, so `build` runs both. Each figure
@@ -183,15 +185,23 @@ and moves no other port's number. Only Gradle's own plugins take part; the uploa
 Each is easy to break silently; the test that holds it is named, or it says that review does.
 
 - The port passes the hub's conformance suite, every case, skipping none: it declares no capability lacking
-  (`HubVectorsTest`, through `HubSuite`). A failing case is a defect of the port or of the case, and either is a hub
-  issue; neither the reader nor the case is bent to pass. A case is judged through each entry point the port has that
-  reads its format: the format's read, `tryRead` and `isValid`, of a `String`, another `CharSequence` and a range of
-  one, and of a `byte[]`, whole and over a range; the same of the format built with a refusal of the caller's own, each
-  read given a value function at `readValue` and `tryReadValue` that answers what it is handed; the format's
-  `readString`, `tryReadString` and write of a `String`; and, for a network's text with host bits set, the value types'
-  statics. Where an entry point cannot be asked a case, the reader says why beside the format: a text holding a lone
-  surrogate has no octets, octets that are no UTF-8 are asked of the reads of a `byte[]` alone, and `expand` into an
-  `Iri` judges what no case states. A new entry point joins the reader with its change.
+  (`HubVectorsTest`, through `HubSuite`, at version 3 of the case format). A failing case is a defect of the port or
+  of the case, and either is a hub issue; neither the reader nor the case is bent to pass. Every call of the library
+  goes through `Entries.ask`, which finds the method by the name it records, the class, the method and its parameter
+  types and the site, and calls it, so a call cannot be swapped for a sibling without its name changing. A case asks
+  exactly the names its shape requires (`HubVectorsTest.required`, found from the classes' public methods): every read,
+  `tryRead`, `readString`, `readValue` and `isValid` of the format, of a `String`, a `StringBuilder` and a `CharBuffer`,
+  of a range of a larger `String` and `CharBuffer`, and of octets, whole and of a range, where the text is UTF-8; of
+  `STANDARD` where the case sets no option, of the format of its options, and of the same built with the caller's
+  refusals; the write of the text and its check; every write and check of the value read, of a case's `value`, and of
+  the value read again without the options on the value, by the value, its parts and into octets; and the plain
+  writes, `InternetAddress.text` and the networks' `writeText`, of a case of no option. The suite asks each name as
+  often as `hub-asked.txt` holds, makes as many comparisons of each kind as `HubVectorsTest.TALLIES` holds, and asks
+  every public form of the formats but those `NOT_ASKED` names with its reason. `HubRunnerTest` plants a wrong answer
+  of every kind on every name the suite asks, and each fails a case that asked it. The Punycode write is held to its
+  reason through `Punycode.refusal`, which no caller reaches; `Idna.encodePunycode` and `decodePunycode` answer only
+  whether. When the pin moves, `build/hub-asked.txt` is what the run asked: its differences from the resource are read
+  and agreed before it is copied over. A new entry point joins the reader with its change.
 - `Iri` rewrites nothing: no resolution, normalisation, case folding or percent-decoding; callers compare as written.
   A value type is equal by its value instead -- `HostName` by name in either label form and `Host.Address` by octets
   (`IriTest.equalityIsTheText`, `HostTest.anIpv6AddressComparesByItsOctets`).

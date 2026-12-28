@@ -80,7 +80,10 @@ What each refuses, and the JDK's answer it does not use:
   last label beginning with a digit among them, each refusal naming what to change. A label is at most 63 octets as an
   A-label, and one of more than 63 characters, or of more than 59 where one is beyond ASCII, is refused for that
   before any other check of it. `Idna.encodePunycode` and `decodePunycode`, which take Punycode by itself, write and
-  read 256 code points of it at most, the library's own limit, and answer empty past it.
+  read 256 code points of it at most, the library's own limit, and answer empty past it. `encodePunycode` answers
+  empty too for a text holding a lone surrogate, which no Punycode holds: a text of more than 256 code points is
+  refused for its length first, then one holding a lone surrogate, before any of it is encoded, and then one whose
+  Punycode passes 256 code points.
 - **Hosts with a port.** The host is `Host`'s, a DNS name or an address, never RFC 3986's wider `reg-name` (any
   `unreserved`, `sub-delims` or percent-encoding, and empty) or an IPvFuture literal (`[v1.x]`). An IPv6 address is
   bracketed: bare, its `:` and the port's are one character, so `::1` and `2001:db8::1:443` are refused, the message
@@ -285,9 +288,10 @@ octets, so the cost does not grow with the text. The
 refusal is an `IriConstraintException`, a `UriTemplateConstraintException` or a `MailboxConstraintException`, and no
 `…SyntaxException`. It has no index. Its `constraint()` is `MAX_LENGTH`, or `MIN_LENGTH` where a caller has set a
 `minLength`; its `bound()` is the figure the length was held to, by default 8,192 for a reference or a template and
-1,024 for a mailbox. Only a length constraint carries its figure: `bound()` is -1 for every other constraint, a
-template's `MAX_LEVEL` included, and no other constraint exception has one. The message states the bound, as
-`the text is longer than maxLength, 8192 code points`.
+1,024 for a mailbox; and its `count()` is the text's length the bound was held to, in code points, each ill-formed
+subpart of octets counting one. Only a length constraint carries its figures: `bound()` and `count()` are -1 for every
+other constraint, a template's `MAX_LEVEL` included, and no other constraint exception has them. The message states the
+bound, as `the text is longer than maxLength, 8192 code points`.
 
 **To tell a text too long from one that is malformed** where `tryRead` is empty or `isValid` false, read the text
 and catch the one exception or the other, or build the format with a `ReadRefusal` of the caller's own
@@ -922,7 +926,8 @@ another, run the build with `JAVA_HOME` set to it.
 
 The tests include the project's conformance suite, which `scripts/fetch-suite.sh` copies into `.suite/` at the hub
 commit the file `SUITE_PIN` names: from a clone of the hub beside this repository, `../ltr8-internet`, when it holds
-that commit, and otherwise from GitHub. Without it the tests fail, saying to run the script.
+that commit, and otherwise from GitHub. Without it the tests fail, saying to run the script. The suite is written to
+version 3 of the case format, and every case of it is asked of every read, check and write of its format.
 
 ## Issues and contributions
 
