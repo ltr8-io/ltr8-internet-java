@@ -188,10 +188,13 @@ Each is easy to break silently; the test that holds it is named, or it says that
   (`HubVectorsTest`, through `HubSuite`, at version 3 of the case format). A failing case is a defect of the port or
   of the case, and either is a hub issue; neither the reader nor the case is bent to pass. Every call of the library
   goes through `Entries.ask`, which finds the method by the name it records, the class, the method and its parameter
-  types and the site, and calls it, so a call cannot be swapped for a sibling without its name changing. A case asks
+  types and the site, and calls it, so a call cannot be swapped for a sibling without its name changing; it holds a
+  site of a place to a text of the place's class, and a `STANDARD` site to the class's `STANDARD`. A case asks
   exactly the names its shape requires (`HubVectorsTest.required`, found from the classes' public methods): every read,
   `tryRead`, `readString`, `readValue` and `isValid` of the format, of a `String`, a `StringBuilder` and a `CharBuffer`,
-  of a range of a larger `String` and `CharBuffer`, and of octets, whole and of a range, where the text is UTF-8; of
+  of a range of a larger `String` and `CharBuffer`, and of octets, whole and of a range, where the text is UTF-8,
+  each range asked again between two of each character that continues the format's grammar
+  (`HubVectorsTest.CONTINUING`), so that a read past the range or before it changes the answer; of
   `STANDARD` where the case sets no option, of the format of its options, and of the same built with the caller's
   refusals; the write of the text and its check; every write and check of the value read, of a case's `value`, and of
   the value read again without the options on the value, by the value, its parts and into octets; and the plain
