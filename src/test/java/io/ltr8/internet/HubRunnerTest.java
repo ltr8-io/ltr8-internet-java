@@ -83,6 +83,7 @@ class HubRunnerTest {
         triggers.put(Plant.BOUND, Set.of(Outcome.CONSTRAINT));
         triggers.put(Plant.KIND, Set.of(Outcome.REFUSED));
         triggers.put(Plant.SINK, Set.of(Outcome.SINK));
+        triggers.put(Plant.OUTSIDE, Set.of(Outcome.WRITTEN));
         triggers.put(Plant.FROM_ZERO, Set.of(Outcome.FROM));
         triggers.put(Plant.TO_END, Set.of(Outcome.TO));
         triggers.put(Plant.DROP, Set.of(Outcome.PRESENT, Outcome.REFUSED));
@@ -197,6 +198,13 @@ class HubRunnerTest {
         assertEquals(List.of("the comparisons the suite makes"), failing(HubVectorsTest.suite(
                 HubSuite.casesDirectory(HubVectorsTest.HUB), HubVectorsTest.TALLIES, HubVectorsTest.asked())));
         HubVectorsTest.Tally.planted = null;
+        // A form told at no site, though called, fails the public forms held inside the entry point.
+        Entries.plant(new Entries.Planted("Idna.encodePunycode(String)[]", Plant.DROP));
+        List<String> dropped = failing(HubVectorsTest.suite(HubSuite.casesDirectory(HubVectorsTest.HUB),
+                HubVectorsTest.TALLIES, HubVectorsTest.asked()));
+        Entries.plant(null);
+        assertTrue(dropped.contains("every public form of the formats is asked, or named as no form the suite asks"),
+                dropped.toString());
         Map<String, Integer> asked = new TreeMap<>(HubVectorsTest.asked());
         asked.remove("Punycode.refusal(String)[]");
         assertEquals(List.of("the names the suite asks, each as often as " + HubVectorsTest.ASKED + " holds"),

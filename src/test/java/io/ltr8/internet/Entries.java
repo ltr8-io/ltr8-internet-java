@@ -44,6 +44,8 @@ final class Entries {
         REASON, INDEX, CONSTRAINT, COUNT, BOUND, KIND,
         /** A refused write that writes into its sink or its array. */
         SINK,
+        /** A write into octets that answered and wrote an octet before the place it was given. */
+        OUTSIDE,
         /** A ranged read asked from 0, or to the end of the text about the range. */
         FROM_ZERO, TO_END,
         /** The name left untold, or told twice. */
@@ -100,6 +102,8 @@ final class Entries {
         REFUSED,
         /** A refusal of a write into a sink or octets. */
         SINK,
+        /** A write into octets that answered its end. */
+        WRITTEN,
         /**
          * A call of a range of a larger text or of larger octets, from after its start, that answered a value or true,
          * or refused with an index: an answer that a range moved changes.
@@ -214,7 +218,15 @@ final class Entries {
         } catch (IllegalAccessException e) {
             throw new IllegalStateException("fault of the reader: " + key + " cannot be called", e);
         }
+        boolean intoOctets = method.getName().startsWith("write") && answer instanceof Integer
+                && Arrays.stream(given).anyMatch(a -> a instanceof byte[]);
+        if (plant == Plant.OUTSIDE && intoOctets) {
+            Arrays.stream(given).filter(a -> a instanceof byte[]).forEach(a -> ((byte[]) a)[0] = 'x');
+        }
         if (outcomes != null) {
+            if (intoOctets) {
+                record(name, Outcome.WRITTEN);
+            }
             if (answer instanceof Optional<?> || answer instanceof OptionalLong || answer instanceof Boolean) {
                 record(name, Outcome.QUIET);
             }
