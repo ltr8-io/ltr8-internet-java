@@ -105,9 +105,10 @@ class HubRunnerTest {
      * planted on the answer alone.
      */
     @Test
-    void everyNameWithEveryPlantItsAnswersShowFails() {
+    void everyNameWithEveryPlantItsAnswersShowFails() throws IOException {
         assertEquals(HubVectorsTest.asked().keySet(), outcomes.keySet(), "the names judged are the names asked");
         Map<Plant, Integer> planted = new EnumMap<>(Plant.class);
+        Map<String, Set<Plant>> byName = new TreeMap<>();
         List<String> unseen = new ArrayList<>();
         for (Map.Entry<String, Map<Outcome, List<String>>> named : outcomes.entrySet()) {
             String name = named.getKey();
@@ -124,6 +125,7 @@ class HubRunnerTest {
                     continue;
                 }
                 planted.merge(plant, 1, Integer::sum);
+                byName.computeIfAbsent(name, n -> new TreeSet<>()).add(plant);
                 Entries.plant(new Entries.Planted(name, plant));
                 boolean seen = false;
                 for (String id : ids) {
@@ -143,6 +145,12 @@ class HubRunnerTest {
         }
         assertEquals(List.of(), unseen);
         System.out.println("the plants put on the names: " + planted);
+        Path build = Path.of("build");
+        if (Files.isDirectory(build)) {
+            StringBuilder lines = new StringBuilder();
+            byName.forEach((name, plants) -> lines.append(name).append('\t').append(plants).append('\n'));
+            Files.writeString(build.resolve("hub-plants.txt"), lines, StandardCharsets.UTF_8);
+        }
         for (Plant plant : TRIGGERS.keySet()) {
             assertTrue(planted.getOrDefault(plant, 0) > 0, "the plant " + plant + " is put on no name");
         }
@@ -160,6 +168,14 @@ class HubRunnerTest {
                 && (n.contains(" ranged]") || n.contains("(CharSequence, int, int") && !n.contains("[again]"))).count();
         assertEquals(rangedNames, ranged, "the names of a range are those a plant of the range is put on");
         assertTrue(ranged > 100, "ranged names " + ranged);
+        // Each class of text a range is read of, each with its plants, under every format it is asked of.
+        for (String place : List.of(" String]", " CharBuffer]", " octets ranged]")) {
+            for (String site : List.of("[STANDARD", "[built", "[caller")) {
+                assertTrue(outcomes.entrySet().stream().anyMatch(e -> e.getKey().contains(site + place)
+                        && e.getValue().containsKey(Outcome.FROM) && e.getValue().containsKey(Outcome.TO)
+                        && e.getKey().contains(", int, int")), site + place);
+            }
+        }
         assertFalse(HubVectorsTest.BEFORE.isEmpty());
         assertFalse(HubVectorsTest.AFTER.isEmpty());
         assertTrue(HubVectorsTest.LEADS.length > 0);
@@ -233,6 +249,28 @@ class HubRunnerTest {
         Set<String> more = new TreeSet<>(asked);
         more.add("Idna.property(int)[]");
         assertEquals(1, HubVectorsTest.unasked(more).size());
+    }
+
+    /**
+     * Each name is held to the method it is looked up under, as the method names itself: a sibling of the same type put
+     * under another's name, as a check of a text under the other check's, is refused, and every method is under its own.
+     */
+    @Test
+    void aMethodUnderAnothersNameIsRefused() throws NoSuchMethodException {
+        for (Class<?> owner : HubVectorsTest.OWNERS) {
+            Entries.methods(owner).forEach((name, method) -> assertEquals(name, Entries.name(method)));
+        }
+        Map<String, java.lang.reflect.Method> methods = Entries.methods(Ipv4AddressFormat.class);
+        String writable = "Ipv4AddressFormat.isWritable(CharSequence)";
+        java.lang.reflect.Method own = methods.get(writable);
+        methods.put(writable, Ipv4AddressFormat.class.getMethod("isValid", CharSequence.class));
+        try {
+            assertThrows(IllegalStateException.class, () -> Entries.ask("t", Ipv4AddressFormat.STANDARD,
+                    "isWritable(CharSequence)", "1.2.3.4"));
+        } finally {
+            methods.put(writable, own);
+        }
+        assertEquals(true, Entries.ask("t", Ipv4AddressFormat.STANDARD, "isWritable(CharSequence)", "1.2.3.4"));
     }
 
     /** The name told is the method called: a plant on one form is not seen of its sibling. */

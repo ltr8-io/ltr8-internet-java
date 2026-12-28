@@ -175,7 +175,11 @@ final class Entries {
         if (method == null) {
             throw new IllegalStateException("fault of the reader: " + key + " is no method of " + owner);
         }
-        String name = key + "[" + site + "]";
+        // The name told is the method's own, made from the method called, and the one it is looked up under.
+        if (!name(method).equals(key)) {
+            throw new IllegalStateException("fault of the reader: " + key + " is looked up as " + name(method));
+        }
+        String name = name(method) + "[" + site + "]";
         Plant plant = planted != null && planted.name().equals(name) ? planted.plant() : null;
         if (plant != Plant.DROP) {
             tell(name);
