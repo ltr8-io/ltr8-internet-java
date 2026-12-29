@@ -52,6 +52,7 @@ import org.junit.jupiter.api.TestFactory;
  *   <li>every write and check of a value, by the value, by its parts and into octets, of a case's {@code value}, of
  *       the value an accepted case reads, and of the value a case refused for a constraint on the value reads again
  *       without the options that judge the value; and a case's plain writes where it sets no option;</li>
+ *   <li>the read back of an accepted case's {@code written}, by each format that wrote it, to the value read;</li>
  *   <li>every write and check of a text, of every case with {@code input}.</li>
  * </ul>
  *
@@ -105,11 +106,13 @@ class HubVectorsTest {
 
     /**
      * The comparisons the suite at the pin makes, of each kind: the cases judged, the answers compared, the counts and
-     * the bounds among them, the checks, the writes of a value, the writes of a text, the values written again, and the
-     * plain writes. A comparison dropped, or one made of nothing, moves a figure.
+     * the bounds among them, the checks, the writes of a value, the writes of a text, the values written again, the
+     * plain writes, and the reads back of {@code written}. A comparison dropped, or one made of nothing, moves a
+     * figure.
      */
-    static final Map<String, Long> TALLIES = Map.of("cases", 9_102L, "answers", 2_027_561L, "counts", 14_960L,
-            "bounds", 20_180L, "checks", 25_800L, "writes", 13_483L, "texts", 15_373L, "again", 1_747L, "plain", 417L);
+    static final Map<String, Long> TALLIES = Map.of("cases", 9_102L, "answers", 2_030_064L, "counts", 14_960L,
+            "bounds", 20_180L, "checks", 25_800L, "writes", 13_483L, "texts", 15_373L, "again", 1_747L, "plain", 417L,
+            "back", 2_503L);
 
     /** The file of the names the suite asks, and how often each, at the pin, beside this class. */
     static final String ASKED = "hub-asked.txt";
@@ -623,6 +626,9 @@ class HubVectorsTest {
             }
             Answer written = Answer.text(kit.asGiven() ? c.input() : c.written());
             writes(kit, c, sites, read, written, "", differences);
+            if (c.written() != null) {
+                readBack(kit, c, sites, read, differences);
+            }
         } else if (again(kit, c)) {
             Object value;
             try {
@@ -634,6 +640,32 @@ class HubVectorsTest {
             Tally.add("again");
             writes(kit, c, sites, value, expectedRefusal(kit, c, false).unindexed(), " again", differences);
         }
+    }
+
+    /**
+     * The case's {@code written} read back by each format that wrote it, to the value the case's read gave: a write is
+     * held to a text its own parser reads as the same value, and {@code written} may be a text no case reads.
+     */
+    private static void readBack(Kit kit, Case c, List<Site> sites, Object read, List<String> differences) {
+        Answer expected = Answer.value(HubKits.seen(kit, read));
+        String stem = kit.format() ? "read" + kit.type : "parse";
+        for (Site site : sites) {
+            String name = back(site.name());
+            Answer actual;
+            try {
+                actual = answer(kit, stem, Entries.ask(name, site.format(), stem + "(CharSequence)", c.written()));
+            } catch (RuntimeException e) {
+                actual = HubAnswers.refused(e, site.caller(), i -> Case.codePoints(c.written(), i), null);
+            }
+            Tally.add("back");
+            compare(Entries.typeName(kit.owner) + "." + stem + "(CharSequence)[" + name + "]", expected, actual,
+                    differences);
+        }
+    }
+
+    /** The site of a read back of {@code written}, of the format of {@code site}. */
+    static String back(String site) {
+        return site.isEmpty() ? "back" : site + " back";
     }
 
     /** Whether the case is refused for a constraint on the value read, whose value is read again and written again. */
@@ -845,6 +877,11 @@ class HubVectorsTest {
         Tally.add("writes");
         compare("Punycode.refusal(String)[]", writes ? Answer.YES : Answer.unwritable(c.refused().reason()),
                 refusal == null ? Answer.YES : Answer.unwritable(((Enum<?>) refusal).name()), differences);
+        if (writes && c.accepted() != null) {
+            Answer back = optional(Entries.ask(back(""), Idna.class, "decodePunycode(String)", c.written()));
+            Tally.add("back");
+            compare("Idna.decodePunycode(String)[" + back("") + "]", Answer.value(written), back, differences);
+        }
     }
 
     private static Answer optional(Object answer) {
@@ -916,6 +953,9 @@ class HubVectorsTest {
                 names.add("Idna.encodePunycode(String)[]");
                 names.add("Punycode.refusal(String)[]");
             }
+            if (c.accepted() != null && c.written() != null) {
+                names.add("Idna.decodePunycode(String)[" + back("") + "]");
+            }
             return names;
         }
         if (c.format().equals("uri-template-expansion")) {
@@ -978,6 +1018,13 @@ class HubVectorsTest {
             }
             if (c.options() == null && again.isEmpty()) {
                 names.addAll(plain(c.format(), type, parts));
+            }
+        }
+        if (c.accepted() != null && c.written() != null && c.input() != null) {
+            String read = Entries.typeName(kit.owner) + "." + (kit.format() ? "read" + kit.type : "parse")
+                    + "(CharSequence)[";
+            for (String site : sites) {
+                names.add(read + back(site) + "]");
             }
         }
         return names;
