@@ -927,7 +927,8 @@ another, run the build with `JAVA_HOME` set to it.
 The tests include the project's conformance suite, which `scripts/fetch-suite.sh` copies into `.suite/` at the hub
 commit the file `SUITE_PIN` names: from a clone of the hub beside this repository, `../ltr8-internet`, when it holds
 that commit, and otherwise from GitHub. Without it the tests fail, saying to run the script. The suite is written to
-version 3 of the case format, and every case of it is asked of every read, check and write of its format.
+version 3 of the case format, and every case of it is asked of every read, check and write of its format. Each text
+an accepted case states as written is read back by the format that wrote it, to the value read.
 
 ## Issues and contributions
 

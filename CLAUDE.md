@@ -197,8 +197,11 @@ Each is easy to break silently; the test that holds it is named, or it says that
   (`HubVectorsTest.CONTINUING`), so that a read past the range or before it changes the answer; of
   `STANDARD` where the case sets no option, of the format of its options, and of the same built with the caller's
   refusals; the write of the text and its check; every write and check of the value read, of a case's `value`, and of
-  the value read again without the options on the value, by the value, its parts and into octets; and the plain
-  writes, `InternetAddress.text` and the networks' `writeText`, of a case of no option. The suite asks each name as
+  the value read again without the options on the value, by the value, its parts and into octets; the read back of an
+  accepted case's `written` by each format that wrote it, or by the networks' `parse` and `Idna.decodePunycode`, to
+  the value read (`HubVectorsTest.readBack`); and the plain writes, `InternetAddress.text` and the networks'
+  `writeText`, of a case of no option. A value's own text, `text()` and `toString()`, is no write the hub's README
+  asks, and is not asked. The suite asks each name as
   often as `hub-asked.txt` holds, makes as many comparisons of each kind as `HubVectorsTest.TALLIES` holds, and asks
   every public form of the formats but those `NOT_ASKED` names with its reason. `HubRunnerTest` plants a wrong answer
   of every kind on every name the suite asks, and each fails a case that asked it. The Punycode write is held to its

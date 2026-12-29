@@ -305,8 +305,8 @@ class HubRunnerTest {
     /** Every tally counted is one the suite's figures hold, each above zero. */
     @Test
     void everyTallyIsCounted() {
-        assertEquals(Set.of("cases", "answers", "counts", "bounds", "checks", "writes", "texts", "again", "plain"),
-                HubVectorsTest.TALLIES.keySet());
+        assertEquals(Set.of("cases", "answers", "counts", "bounds", "checks", "writes", "texts", "again", "plain",
+                "back"), HubVectorsTest.TALLIES.keySet());
         HubVectorsTest.TALLIES.forEach((kind, figure) -> assertTrue(figure > 0, kind));
         assertEquals(HubVectorsTest.COUNTS.run(), HubVectorsTest.TALLIES.get("cases"));
     }
@@ -569,20 +569,21 @@ class HubRunnerTest {
     /**
      * Of a format and a shape, the names its first case requires: of a text, 7 reads, of a whole text in three types
      * and of a range in two, and the write of the text and its check, at each of three formats, or two where the case
-     * sets options; of the octets of a text that is UTF-8, 7 reads, whole and of a range; and the writes of the value.
+     * sets options; of the octets of a text that is UTF-8, 7 reads, whole and of a range; the writes of the value; and
+     * the read back of {@code written} at each format.
      */
     private static final Map<String, Integer> SHAPES = Map.ofEntries(
-            Map.entry("ipv4 input, accepted", 3 * (7 * 5 + 2 + 7 * 2 + 5) + 1),
+            Map.entry("ipv4 input, accepted", 3 * (7 * 5 + 2 + 7 * 2 + 5 + 1) + 1),
             Map.entry("ipv4 input, again, with options", 2 * (7 * 5 + 2 + 7 * 2 + 5) + 1),
             Map.entry("ipv4 value, constraint, with options", 2 * 5),
             Map.entry("ipv4 surrogate, options refused, with options", 0),
             Map.entry("host surrogate, reason", 3 * (7 * 5 + 2)),
-            Map.entry("host input, accepted", 3 * (7 * 5 + 2 + 7 * 2 + 6)),
-            Map.entry("cidr4 input, accepted", 3 * 5 + 2),
+            Map.entry("host input, accepted", 3 * (7 * 5 + 2 + 7 * 2 + 6 + 1)),
+            Map.entry("cidr4 input, accepted", 3 * 5 + 2 + 1),
             Map.entry("cidr4 octets, reason", 3 * 7 * 2),
-            Map.entry("eui48 input, accepted", 3 * (9 * 5 + 2 + 9 * 2 + 5)),
+            Map.entry("eui48 input, accepted", 3 * (9 * 5 + 2 + 9 * 2 + 5 + 1)),
             Map.entry("uri-template input, accepted", 3 * (7 * 5 + 2 + 2)),
-            Map.entry("punycode input, accepted", 3),
+            Map.entry("punycode input, accepted", 4),
             Map.entry("uri-template-expansion value, accepted", 3));
 
     /** The suite's README written to another version of the case format is refused. */
