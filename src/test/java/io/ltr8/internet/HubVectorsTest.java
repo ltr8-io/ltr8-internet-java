@@ -98,7 +98,7 @@ class HubVectorsTest {
     static final Map<String, Format> FORMATS = formats();
 
     /** What the suite holds at {@code SUITE_PIN}: every case run, and none skipped, since the port lacks nothing. */
-    static final HubSuite.Counts COUNTS = new HubSuite.Counts(9078, Map.of());
+    static final HubSuite.Counts COUNTS = new HubSuite.Counts(9102, Map.of());
 
     /** The capabilities the port lacks: none (the hub's {@code docs/differences.md}). */
     static final Set<String> LACKS = Set.of();
@@ -108,8 +108,8 @@ class HubVectorsTest {
      * the bounds among them, the checks, the writes of a value, the writes of a text, the values written again, and the
      * plain writes. A comparison dropped, or one made of nothing, moves a figure.
      */
-    static final Map<String, Long> TALLIES = Map.of("cases", 9_078L, "answers", 2_024_485L, "counts", 14_960L,
-            "bounds", 20_180L, "checks", 25_734L, "writes", 13_453L, "texts", 15_347L, "again", 1_712L, "plain", 417L);
+    static final Map<String, Long> TALLIES = Map.of("cases", 9_102L, "answers", 2_027_561L, "counts", 14_960L,
+            "bounds", 20_180L, "checks", 25_800L, "writes", 13_483L, "texts", 15_373L, "again", 1_747L, "plain", 417L);
 
     /** The file of the names the suite asks, and how often each, at the pin, beside this class. */
     static final String ASKED = "hub-asked.txt";
