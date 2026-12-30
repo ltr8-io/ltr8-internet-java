@@ -661,7 +661,11 @@ was refused without reading the text again. A bound broken is refused at `bound`
 level and `maxLevel`, a host and port's port and `minPort` or `maxPort`. A network of host bits set is refused at
 `hostBits`, with its prefix length. `HostSyntaxException.detail(...)`, `IriSyntaxException.detail(...)` and
 `HostPortSyntaxException.detail(...)` word a refusal as the exception's `detail()` does, reading the text again; a host
-and port's is handed what its refusal is, `detail(text, from, to, reason, index, host)`. The
+and port's is handed what its refusal is, `detail(text, from, to, reason, index, host)`. Outside a refusal function
+the host's reason is the exception's cause's, `e.getCause() instanceof HostSyntaxException cause ?
+Optional.of(cause.reason()) : Optional.empty()`; a caller that holds only the text, the reason and the index of a
+`HOST` has no host's reason, and reads the text again to get it. A refusal that hands its `syntax` on to
+`ReadRefusal.throwing()` or `WriteRefusal.throwing()` hands it the `host` it was handed. The
 `ReadRefusal` of an `IriFormat`, a `MailboxFormat` and a `UriTemplateFormat` also answers a text of a length the options
 refuse, at `length`, with the constraint, the text's length in code points and the bound, each a `long`. The read counts
 the text whole only once it has refused it. No option refuses a mailbox that was read, so a mailbox's `ReadRefusal` has

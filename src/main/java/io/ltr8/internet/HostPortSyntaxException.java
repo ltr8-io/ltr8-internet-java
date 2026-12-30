@@ -95,6 +95,10 @@ public final class HostPortSyntaxException extends HostPortParserException {
      * {@code refuseIdn}, and a text refused for {@link Reason#MISSING_PORT} under {@code refuseNoPort}; under neither
      * option is any other refusal moved.
      *
+     * <p>Outside a refusal function the host's reason is the exception's cause's, {@code e.getCause() instanceof
+     * HostSyntaxException cause ? Optional.of(cause.reason()) : Optional.empty()}. A caller that holds only the text,
+     * the reason and the index of a {@link Reason#HOST} has no host's reason, and reads the text again to get it.
+     *
      * @param host the host's reason, as a refusal is handed it: present for {@link Reason#HOST} and
      *        {@link Reason#HOST_TOO_LONG}, empty for every other reason
      * @throws IllegalArgumentException if no read refuses the text so
@@ -108,9 +112,19 @@ public final class HostPortSyntaxException extends HostPortParserException {
         return words(reason, index, hostCause(source, from, to, index, host));
     }
 
-    /** The exception a read throws for the refusal of {@code text} over {@code [from, to)}, of the host's reason. */
+    /**
+     * The exception a read throws for the refusal of {@code text} over {@code [from, to)}, of the host's reason. A
+     * caller's refusal that hands on what it was handed is refused where it hands something else: a null
+     * {@code host}, a host's reason with a reason that is not the host's or none with one that is, and a host's reason
+     * the text is not refused for.
+     */
     static HostPortSyntaxException of(CharSequence text, int from, int to, Reason reason, int index,
             Optional<HostSyntaxException.Reason> host) {
+        if (Objects.requireNonNull(host, "host").isPresent() != (reason == Reason.HOST
+                || reason == Reason.HOST_TOO_LONG)) {
+            throw new IllegalArgumentException(host.isPresent() ? "a host's reason is handed with " + reason
+                    : "no host's reason is handed with " + reason);
+        }
         HostSyntaxException cause = hostCause(Octets.source(text), from, to, index, host);
         return new HostPortSyntaxException(reason, index, words(reason, index, cause), cause);
     }

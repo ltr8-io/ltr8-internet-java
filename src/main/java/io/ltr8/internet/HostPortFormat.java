@@ -467,7 +467,11 @@ public final class HostPortFormat {
 
         /**
          * The refusal a format reads with where it is given none: a {@link HostPortSyntaxException} or a
-         * {@link HostPortConstraintException}, with what its method is given and nothing of the text.
+         * {@link HostPortConstraintException}, with what its method is given and nothing of the text. A refusal of the
+         * caller's that hands its {@code syntax} on must hand it the {@code host} it was handed: it throws a
+         * {@link NullPointerException} for a null {@code host}, an {@link IllegalArgumentException} for an empty one
+         * with {@link Reason#HOST} or {@link Reason#HOST_TOO_LONG} and for a present one with any other reason, and an
+         * {@link IllegalArgumentException} for a host's reason the text is not refused for.
          */
         static ReadRefusal throwing() {
             return ThrowingFormatRefusals.HOST_PORT_READ;
@@ -515,7 +519,9 @@ public final class HostPortFormat {
 
         /**
          * The refusal a format writes with where it is given none: a {@link HostPortSyntaxException}, a
-         * {@link HostPortConstraintException} or an {@link InternetTextException}, holding nothing of the value.
+         * {@link HostPortConstraintException} or an {@link InternetTextException}, holding nothing of the value. A
+         * refusal of the caller's that hands its {@code syntax} on must hand it the {@code host} it was handed, and is
+         * refused as {@link ReadRefusal#throwing()} says where it does not.
          */
         static WriteRefusal throwing() {
             return ThrowingFormatRefusals.HOST_PORT_WRITE;

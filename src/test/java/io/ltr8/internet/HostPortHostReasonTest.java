@@ -193,6 +193,64 @@ class HostPortHostReasonTest {
                 assertInstanceOf(HostSyntaxException.class, own.getCause()).reason());
     }
 
+    /**
+     * The library's own refusal is handed the host's reason it is to build its cause from, and a caller's refusal
+     * that hands it on hands what it was handed; where it hands something else, the refusal says so where it enters.
+     */
+    @Test
+    void theLibrarysRefusalRefusesAHostsReasonThatIsNotTheOneHanded() {
+        HostPortFormat.ReadRefusal read = HostPortFormat.ReadRefusal.throwing();
+        HostPortFormat.WriteRefusal write = HostPortFormat.WriteRefusal.throwing();
+        HostPortFormat format = HostPortFormat.STANDARD;
+        Optional<HostSyntaxException.Reason> label = Optional.of(HostSyntaxException.Reason.LABEL_CHARACTER);
+        // As handed: the cause of the host's reason, and none for a reason not the host's.
+        assertEquals(HostSyntaxException.Reason.LABEL_CHARACTER, assertInstanceOf(HostSyntaxException.class,
+                read.syntax("a_b:80", 0, 6, format, Reason.HOST, 1, label).getCause()).reason());
+        assertEquals(HostSyntaxException.Reason.LABEL_CHARACTER, assertInstanceOf(HostSyntaxException.class,
+                write.syntax("a_b:80", format, Reason.HOST, 1, label).getCause()).reason());
+        assertNull(read.syntax("a:8a", 0, 4, format, Reason.PORT, 2, Optional.empty()).getCause());
+        assertNull(write.syntax("a:8a", format, Reason.PORT, 2, Optional.empty()).getCause());
+        // None with the host's reasons.
+        assertThrows(IllegalArgumentException.class,
+                () -> read.syntax("a_b:80", 0, 6, format, Reason.HOST, 1, Optional.empty()));
+        assertThrows(IllegalArgumentException.class,
+                () -> write.syntax("a_b:80", format, Reason.HOST, 1, Optional.empty()));
+        assertThrows(IllegalArgumentException.class, () -> read.syntax(LONG_NAME + ":80", 0, LONG_NAME.length() + 3,
+                format, Reason.HOST_TOO_LONG, -1, Optional.empty()));
+        assertThrows(IllegalArgumentException.class, () -> write.syntax(LONG_NAME + ":80", format,
+                Reason.HOST_TOO_LONG, -1, Optional.empty()));
+        // One with a reason that is not the host's.
+        assertThrows(IllegalArgumentException.class,
+                () -> read.syntax("a:8a", 0, 4, format, Reason.PORT, 2, label));
+        assertThrows(IllegalArgumentException.class, () -> write.syntax("a:8a", format, Reason.PORT, 2, label));
+        // One the text is not refused for.
+        Optional<HostSyntaxException.Reason> empty = Optional.of(HostSyntaxException.Reason.EMPTY_LABEL);
+        assertThrows(IllegalArgumentException.class,
+                () -> read.syntax("a_b:80", 0, 6, format, Reason.HOST, 1, empty));
+        assertThrows(IllegalArgumentException.class, () -> write.syntax("a_b:80", format, Reason.HOST, 1, empty));
+        // Null.
+        assertEquals("host", assertThrows(NullPointerException.class,
+                () -> read.syntax("a_b:80", 0, 6, format, Reason.HOST, 1, null)).getMessage());
+        assertEquals("host", assertThrows(NullPointerException.class,
+                () -> write.syntax("a_b:80", format, Reason.HOST, 1, null)).getMessage());
+        // A caller's refusal that drops what it was handed is refused when the format reads with it.
+        HostPortFormat dropping = HostPortFormat.builder().readRefusal(new HostPortFormat.ReadRefusal() {
+            @Override
+            public RuntimeException syntax(CharSequence text, int from, int to, HostPortFormat f, Reason reason,
+                    int index, Optional<HostSyntaxException.Reason> host) {
+                return read.syntax(text, from, to, f, reason, index, Optional.empty());
+            }
+
+            @Override
+            public RuntimeException bound(CharSequence text, int from, int to, HostPortFormat f,
+                    Constraint constraint, int port, int bound) {
+                return read.bound(text, from, to, f, constraint, port, bound);
+            }
+        }).build();
+        assertThrows(IllegalArgumentException.class, () -> dropping.readHostPort("a_b:80"));
+        assertThrows(HostPortSyntaxException.class, () -> dropping.readHostPort("a:8a"));
+    }
+
     /** The host's reason a refusal is handed words it, with no option given and no second format. */
     @Test
     void theHandedReasonWordsTheRefusal() {
