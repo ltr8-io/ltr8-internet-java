@@ -108,6 +108,28 @@ class NameAndReferenceFormatTest {
         assertFalse(HostNameFormat.builder().refuseIdn(true).refuseIdn(false).build().refuseIdn());
     }
 
+    /** Each of the four set false is the standard's reading, as unset is: it refuses nothing it would admit. */
+    @Test
+    void anOptionSetFalseReadsAsUnset() {
+        HostNameFormat name = HostNameFormat.builder().refuseIdn(false).build();
+        assertFalse(name.refuseIdn());
+        String idn = "b\u00FCcher.example";
+        assertEquals(HostNameFormat.STANDARD.readHostName(idn), name.readHostName(idn));
+        assertTrue(name.isValid("xn--bcher-kva.example"));
+        HostPortFormat port = HostPortFormat.builder().refuseIdn(false).refuseNoPort(false).build();
+        assertFalse(port.refuseIdn() || port.refuseNoPort());
+        assertEquals(HostPortFormat.STANDARD.readHostPort(idn), port.readHostPort(idn));
+        assertTrue(port.isValid("example.com:"));
+        for (Iri.Grammar grammar : Iri.Grammar.values()) {
+            IriFormat reference = IriFormat.builder().grammar(grammar).refuseRelative(false).refuseFragment(false)
+                    .build();
+            assertFalse(reference.refuseRelative() || reference.refuseFragment());
+            for (String text : List.of("#f", "/a#", "//example.com/a?q#f", "")) {
+                assertEquals(text, reference.readIri(text).text(), grammar + " " + text);
+            }
+        }
+    }
+
     /** The two options that narrow the grammar refuse as syntax, before {@code schemes}, a constraint. */
     @Test
     void aReferenceIsJudgedRelativeThenFragmentThenScheme() {
@@ -126,7 +148,7 @@ class NameAndReferenceFormatTest {
         assertEquals(URI_FORMAT.readIri("https://example.com/a?b"), WEB.readIri("https://example.com/a?b"));
     }
 
-    /** Under the URI grammar {@code NON_ASCII} comes first wherever it stands; under the IRI grammar it is no reason. */
+    /** Under the URI grammar {@code NON_ASCII} comes first wherever it stands; the IRI grammar has no such reason. */
     @Test
     void aFragmentIsRefusedAfterNonAsciiUnderTheUriGrammarAlone() {
         IriFormat uri = IriFormat.builder().grammar(Iri.Grammar.URI).refuseFragment(true).build();

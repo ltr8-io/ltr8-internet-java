@@ -32,9 +32,8 @@ import java.util.OptionalInt;
  * {@link HostPort#text()}, the canonical text: the host's, as {@link HostFormat} writes it but with an IPv6 address
  * bracketed, then {@code :} and the port in its fewest digits where there is one. It refuses a value the read of that
  * text would refuse through the format's {@link WriteRefusal}, and the sink is then as it was; and a host that is an
- * IPv6 address with a
- * scope, whose {@code text()} drops the scope, through {@link WriteRefusal#unwritable}. A write of a {@code String}
- * appends it as given, where a read of it would succeed.
+ * IPv6 address with a scope, whose {@code text()} drops the scope, through {@link WriteRefusal#unwritable}. A write of
+ * a {@code String} appends it as given, where a read of it would succeed.
  *
  * <p>Text must not change during a call, and nothing retains it after the call returns but a host name built from it.
  */
@@ -303,8 +302,7 @@ public final class HostPortFormat {
      *         {@link HostPortSyntaxException} or a {@link HostPortConstraintException}, for a value the read of that text
      *         refuses: under {@code refuseIdn}, a host name with an internationalized label, for {@link Reason#HOST};
      *         then under {@code refuseNoPort}, a value with no port, for {@link Reason#MISSING_PORT}; then for a port
-     *         bound; or what
-     *         {@link WriteRefusal#unwritable} answers, by default an {@link InternetTextException} for
+     *         bound; or what {@link WriteRefusal#unwritable} answers, by default an {@link InternetTextException} for
      *         {@link InternetTextException.Reason#SCOPED_ADDRESS}, where the host is an IPv6 address with a scope,
      *         which the text has no place for and no read answers
      * @throws NullPointerException if an argument is null
