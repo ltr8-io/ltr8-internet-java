@@ -2,6 +2,7 @@ package io.ltr8.internet;
 
 import io.ltr8.internet.HostPortConstraintException.Constraint;
 import io.ltr8.internet.HostPortSyntaxException.Reason;
+import java.util.Optional;
 import java.util.OptionalInt;
 
 /**
@@ -97,7 +98,8 @@ final class HostPortParser {
         Octets.checkRange(text, from, to);
         long delimiters = delimiters(text, from, to);
         if (delimiters < 0) {
-            return syntax(text, from, to, refusal, REASONS[(int) (delimiters >>> 32) & 0x7FFFFFFF], (int) delimiters);
+            return syntax(text, from, to, refusal, REASONS[(int) (delimiters >>> 32) & 0x7FFFFFFF], (int) delimiters,
+                    HostPortSyntaxException.NO_HOST);
         }
         int hostTo = hostEnd(delimiters);
         int colon = (int) delimiters;
@@ -108,7 +110,7 @@ final class HostPortParser {
         if (host >= 0) {
             Reason reason = HostName.REASONS[HostName.reason(host)] == HostSyntaxException.Reason.NAME_TOO_LONG
                     ? Reason.HOST_TOO_LONG : Reason.HOST;
-            return syntax(text, from, to, refusal, reason, HostName.index(host));
+            return syntax(text, from, to, refusal, reason, HostName.index(host), HostPortSyntaxException.host(host));
         }
         return withPort(text, from, to, hostTo, colon, host, 0, 0, value, refusal);
     }
@@ -123,19 +125,20 @@ final class HostPortParser {
             Object value, Object refusal) {
         int port = -1;
         if (refuseNoPort && (colon < 0 || colon + 1 == to)) {
-            return syntax(text, from, to, refusal, Reason.MISSING_PORT, to);
+            return syntax(text, from, to, refusal, Reason.MISSING_PORT, to, HostPortSyntaxException.NO_HOST);
         }
         if (colon >= 0 && colon + 1 < to) {
             port = 0;
             for (int i = colon + 1; i < to; i++) {
                 char c = Octets.at(text, i);
                 if (c < '0' || c > '9') {
-                    return syntax(text, from, to, refusal, Reason.PORT, i);
+                    return syntax(text, from, to, refusal, Reason.PORT, i, HostPortSyntaxException.NO_HOST);
                 }
                 port = Math.min(port * 10 + c - '0', MAX + 1);
             }
             if (port > MAX) {
-                return syntax(text, from, to, refusal, Reason.PORT_RANGE, colon + 1);
+                return syntax(text, from, to, refusal, Reason.PORT_RANGE, colon + 1,
+                        HostPortSyntaxException.NO_HOST);
             }
         }
         Constraint broken = judge(port);
@@ -155,9 +158,10 @@ final class HostPortParser {
     }
 
     @SuppressWarnings("unchecked")
-    private static <T> T syntax(Object text, int from, int to, Object refusal, Reason reason, int index) {
+    private static <T> T syntax(Object text, int from, int to, Object refusal, Reason reason, int index,
+            Optional<HostSyntaxException.Reason> host) {
         return refusal instanceof Answer<?> answer ? (T) answer.answer()
-                : ((HostPortRefusal<T>) refusal).syntax(Octets.of(text), from, to, reason, index);
+                : ((HostPortRefusal<T>) refusal).syntax(Octets.of(text), from, to, reason, index, host);
     }
 
     /** Judged on the port, -1 for none, which every bound admits, so that a value the options refuse is never built. */
@@ -225,13 +229,15 @@ final class HostPortParser {
         @Override
         public <R> R refuse(Object text, int from, int to, int colon, Object value, Object refusal) {
             if (refusal instanceof Answer<?>) {
-                return syntax(text, from - 1, to, refusal, Reason.HOST, -1);
+                // A quiet read answers with neither, so the host is not judged for them.
+                return syntax(text, from - 1, to, refusal, Reason.HOST, -1, HostPortSyntaxException.NO_HOST);
             }
             long host = HostGrammar.judge(text, from - 1, colon < 0 ? to : colon, refuseIdn);
             if (host < 0) {
                 throw new IllegalStateException("the read refused an IPv6 host its judgement admits");
             }
-            return syntax(text, from - 1, to, refusal, Reason.HOST, HostName.index(host));
+            return syntax(text, from - 1, to, refusal, Reason.HOST, HostName.index(host),
+                    HostPortSyntaxException.host(host));
         }
     }
 

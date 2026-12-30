@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Optional;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Stream;
@@ -465,7 +466,7 @@ final class RefusalIndexTest {
                 .readRefusal(new HostPortFormat.ReadRefusal() {
             @Override
             public RuntimeException syntax(CharSequence text, int from, int to, HostPortFormat format,
-                    HostPortSyntaxException.Reason reason, int index) {
+                    HostPortSyntaxException.Reason reason, int index, Optional<HostSyntaxException.Reason> host) {
                 return new Refused(format, self[0], "syntax", reason, index, null);
             }
 
@@ -477,7 +478,7 @@ final class RefusalIndexTest {
         }).writeRefusal(new HostPortFormat.WriteRefusal() {
             @Override
             public RuntimeException syntax(CharSequence text, HostPortFormat format,
-                    HostPortSyntaxException.Reason reason, int index) {
+                    HostPortSyntaxException.Reason reason, int index, Optional<HostSyntaxException.Reason> host) {
                 return new Refused(format, self[0], "syntax", reason, index, null);
             }
 

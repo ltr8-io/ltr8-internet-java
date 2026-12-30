@@ -109,7 +109,8 @@ class HostPortTest {
             assertEquals(direct.reason(), cause.reason(), text);
             assertEquals(direct.index(), cause.index(), text);
             assertEquals(direct.index(), e.index(), text);
-            assertEquals(e.detail(), HostPortSyntaxException.detail(text, 0, text.length(), Reason.HOST, e.index()));
+            assertEquals(e.detail(), HostPortSyntaxException.detail(text, 0, text.length(), Reason.HOST, e.index(),
+                    Optional.of(cause.reason())));
         }
         assertEquals(HostSyntaxException.Reason.EMPTY, ((HostSyntaxException) assertThrows(
                 HostPortSyntaxException.class, () -> HostPortFormat.STANDARD.readHostPort(":8080")).getCause()).reason());
@@ -125,7 +126,8 @@ class HostPortTest {
                     () -> HostPortFormat.STANDARD.readHostPort(text), text);
             HostSyntaxException cause = assertInstanceOf(HostSyntaxException.class, e.getCause(), text);
             assertEquals(HostSyntaxException.Reason.NAME_TOO_LONG, cause.reason(), text);
-            assertEquals(e.detail(), HostPortSyntaxException.detail(text, 0, text.length(), Reason.HOST_TOO_LONG, -1));
+            assertEquals(e.detail(), HostPortSyntaxException.detail(text, 0, text.length(), Reason.HOST_TOO_LONG, -1,
+                    Optional.of(HostSyntaxException.Reason.NAME_TOO_LONG)));
         }
         assertRefused(LONG_NAME + ":x", Reason.HOST_TOO_LONG, -1);
         String longest = ("a".repeat(63) + ".").repeat(3) + "a".repeat(61);
@@ -155,13 +157,21 @@ class HostPortTest {
         for (String text : List.of("[::1", "[::1]x", "::1", "a:8a", "a:70000", "[v1.x]")) {
             HostPortSyntaxException refused = assertThrows(HostPortSyntaxException.class,
                     () -> HostPortFormat.STANDARD.readHostPort(text));
+            Optional<HostSyntaxException.Reason> host = refused.getCause() instanceof HostSyntaxException cause
+                    ? Optional.of(cause.reason()) : Optional.empty();
             assertEquals(refused.detail(), HostPortSyntaxException.detail(new StringBuilder(text), 0, text.length(),
-                    refused.reason(), refused.index()), text);
+                    refused.reason(), refused.index(), host), text);
         }
         assertThrows(IllegalArgumentException.class, () -> HostPortSyntaxException.detail("a:8a", 0, 4, Reason.PORT,
-                2));
+                2, Optional.empty()));
         assertThrows(IllegalArgumentException.class, () -> HostPortSyntaxException.detail("a:80", 0, 4, Reason.PORT,
-                3));
+                3, Optional.empty()));
+        assertThrows(IllegalArgumentException.class, () -> HostPortSyntaxException.detail("a:8a", 0, 4, Reason.PORT,
+                2, Optional.of(HostSyntaxException.Reason.EMPTY)), "a host's reason for a reason not the host's");
+        assertThrows(IllegalArgumentException.class, () -> HostPortSyntaxException.detail("a_b:1", 0, 5, Reason.HOST,
+                1, Optional.empty()), "no host's reason for HOST");
+        assertThrows(NullPointerException.class, () -> HostPortSyntaxException.detail("a_b:1", 0, 5, Reason.HOST,
+                1, null));
     }
 
     private static String refused(HostPortFormat format, String text) {
@@ -188,13 +198,14 @@ class HostPortTest {
                 HostPortSyntaxException.class, () -> ascii.readHostPort("<a.b\u00FCcher:1>", 1, 11)).getCause());
         assertEquals(HostSyntaxException.Reason.INTERNATIONALIZED_LABEL, cause.reason());
         assertEquals(3, cause.index());
-        String detail = HostPortSyntaxException.detail("a.b\u00FCcher:1", 0, 10, true, Reason.HOST, 2);
+        Optional<HostSyntaxException.Reason> il = Optional.of(HostSyntaxException.Reason.INTERNATIONALIZED_LABEL);
+        String detail = HostPortSyntaxException.detail("a.b\u00FCcher:1", 0, 10, Reason.HOST, 2, il);
         assertTrue(detail.contains("internationalized"), detail);
         assertThrows(IllegalArgumentException.class, () -> HostPortSyntaxException.detail("a.b\u00FCcher:1", 0, 10,
-                Reason.HOST, 2));
-        assertTrue(HostPortSyntaxException.detail("bu\u0308cher.example", 0, 15, Reason.HOST, 0)
-                .contains("Normalization"));
-        assertTrue(HostPortSyntaxException.detail("bu\u0308cher.example", 0, 15, true, Reason.HOST, 0)
+                Reason.HOST, 2, Optional.of(HostSyntaxException.Reason.NOT_NFC)));
+        assertTrue(HostPortSyntaxException.detail("bu\u0308cher.example", 0, 15, Reason.HOST, 0,
+                Optional.of(HostSyntaxException.Reason.NOT_NFC)).contains("Normalization"));
+        assertTrue(HostPortSyntaxException.detail("bu\u0308cher.example", 0, 15, Reason.HOST, 0, il)
                 .contains("internationalized"));
     }
 
@@ -210,7 +221,8 @@ class HostPortTest {
         assertEquals("AFTER_IP_LITERAL at 5", refused(ported, "[::1]x"));
         assertEquals("MISSING_PORT at 12", refused(ported, "<example.com>", 1, 12));
         assertEquals(OptionalInt.of(0), ported.readHostPort("example.com:0").port());
-        assertTrue(HostPortSyntaxException.detail("example.com", 0, 11, Reason.MISSING_PORT, 11).contains("port"));
+        assertTrue(HostPortSyntaxException.detail("example.com", 0, 11, Reason.MISSING_PORT, 11, Optional.empty())
+                .contains("port"));
         HostPortFormat both = HostPortFormat.builder().refuseIdn(true).refuseNoPort(true).build();
         assertEquals("HOST at 0 of INTERNATIONALIZED_LABEL at 0", refused(both, "b\u00FCcher.example"));
         assertEquals("MISSING_PORT at 11", refused(both, "example.com"));
@@ -288,7 +300,7 @@ class HostPortTest {
         HostPortFormat.ReadRefusal refusal = new HostPortFormat.ReadRefusal() {
             @Override
             public RuntimeException syntax(CharSequence text, int from, int to, HostPortFormat format, Reason reason,
-                    int index) {
+                    int index, Optional<HostSyntaxException.Reason> host) {
                 calls.add(text.subSequence(from, to) + " " + reason + " " + index);
                 return answered;
             }
@@ -425,7 +437,8 @@ class HostPortTest {
         List<Object> refused = new ArrayList<>();
         HostPortFormat recording = HostPortFormat.builder().readRefusal(new HostPortFormat.ReadRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence t, int from, int to, HostPortFormat format, Reason r, int i) {
+            public RuntimeException syntax(CharSequence t, int from, int to, HostPortFormat format, Reason r, int i,
+                    Optional<HostSyntaxException.Reason> h) {
                 refused.add(r);
                 refused.add(i);
                 return new IllegalStateException();

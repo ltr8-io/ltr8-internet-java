@@ -195,7 +195,7 @@ class HostPortFormatTest {
                 .readRefusal(new HostPortFormat.ReadRefusal() {
                     @Override
                     public RuntimeException syntax(CharSequence text, int from, int to, HostPortFormat format,
-                            HostPortSyntaxException.Reason reason, int index) {
+                            HostPortSyntaxException.Reason reason, int index, Optional<HostSyntaxException.Reason> host) {
                         formats.add(format);
                         return answered;
                     }
@@ -210,7 +210,7 @@ class HostPortFormatTest {
                 .writeRefusal(new HostPortFormat.WriteRefusal() {
                     @Override
                     public RuntimeException syntax(CharSequence text, HostPortFormat format,
-                            HostPortSyntaxException.Reason reason, int index) {
+                            HostPortSyntaxException.Reason reason, int index, Optional<HostSyntaxException.Reason> host) {
                         formats.add(format);
                         return answered;
                     }

@@ -570,7 +570,7 @@ class CallerFunctionsTest {
         HostPortFormat listener = listener().readRefusal(new HostPortFormat.ReadRefusal() {
             @Override
             public RuntimeException syntax(CharSequence text, int from, int to, HostPortFormat format,
-                    HostPortSyntaxException.Reason reason, int index) {
+                    HostPortSyntaxException.Reason reason, int index, Optional<HostSyntaxException.Reason> host) {
                 answered.add("syntax " + reason);
                 return new Answered(false);
             }
@@ -1019,8 +1019,9 @@ class CallerFunctionsTest {
     private static <R> R recording(Class<R> type) {
         return refusal(type, (method, a) -> {
             assertEquals(type.getEnclosingClass(), a[3].getClass(), method);
+            int n = reasonEnd(a);
             return new Answered(method.equals("syntax")
-                    ? syntax((CharSequence) a[0], (int) a[1], (int) a[2], a[a.length - 2], (int) a[a.length - 1])
+                    ? syntax((CharSequence) a[0], (int) a[1], (int) a[2], a[n - 2], (int) a[n - 1])
                     : constraint((CharSequence) a[0], (int) a[1], (int) a[2], method.equals("hostBits")
                             ? CidrConstraintException.Constraint.ZERO_HOST_BITS : a[4]));
         });
@@ -1034,7 +1035,12 @@ class CallerFunctionsTest {
     /** A refusal that answers a syntax refusal's reason and index, for a read the test knows refuses nothing else. */
     private static <R> R reasons(Class<R> type) {
         return refusal(type, (method, a) -> method.equals("syntax")
-                ? new Answered(List.of(a[a.length - 2], a[a.length - 1])) : fail(a));
+                ? new Answered(List.of(a[reasonEnd(a) - 2], a[reasonEnd(a) - 1])) : fail(a));
+    }
+
+    /** Where a syntax refusal's reason and index end: last, but before a host and port's host's reason. */
+    private static int reasonEnd(Object[] a) {
+        return a[a.length - 1] instanceof Optional<?> ? a.length - 1 : a.length;
     }
 
     /** A refusal that answers the name of the method called. */
