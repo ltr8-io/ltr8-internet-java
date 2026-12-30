@@ -73,7 +73,11 @@ public final class HostPortSyntaxException extends HostPortParserException {
     /**
      * What is wrong with {@code text} over {@code [from, to)}, which a read of a format without {@code refuseIdn}
      * refused with {@code reason} at {@code index}, as {@link #detail()} words it: for a refusal function, which is
-     * handed the reason and the index alone. A sequence a read of octets handed it is read as those octets.
+     * handed the reason and the index alone. A sequence a read of octets handed it is read as those octets. Given a
+     * refusal of a format with {@code refuseIdn}, it throws an {@link IllegalArgumentException} where the read without
+     * the option admits the text or refuses it elsewhere, and words a cause that is not the format's where it refuses
+     * the text at the same index for another cause; such a refusal is worded by
+     * {@link #detail(CharSequence, int, int, boolean, Reason, int)}.
      *
      * @throws IllegalArgumentException if such a read does not refuse the text so
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
