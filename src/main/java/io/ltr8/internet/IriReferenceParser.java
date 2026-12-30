@@ -13,10 +13,10 @@ import java.util.List;
  * ill-formed sequence. A parser given no {@code maxLength}
  * takes a text of up to 8,192.
  *
- * <p>A reference is then judged in the order {@link Constraint} declares: it must have a scheme where
- * {@code allowRelative} is false; its scheme must be one of {@code schemes} where that list is set, so a
- * reference with no scheme is outside every list; and it must have no fragment where {@code allowFragment} is false,
- * an empty one included. A scheme is compared without ASCII case, as RFC 3986 §3.1 compares one.
+ * <p>{@code refuseRelative} and {@code refuseFragment} narrow what the grammar reads, and {@link IriGrammar} refuses as
+ * syntax what they refuse: a reference with no scheme, and one with a fragment, an empty one included. A reference read
+ * is then judged by {@code schemes}, where that list is set: its scheme must be one of them, so a reference with no
+ * scheme is outside every list. A scheme is compared without ASCII case, as RFC 3986 §3.1 compares one.
  *
  * <p>{@link #read} is handed the value function and the refusal of each call: the format's read passes its own, and its
  * {@code tryRead} and {@code isValid} pass an {@link Answer}, which builds no refusal. A reference's options are
@@ -36,13 +36,19 @@ final class IriReferenceParser {
     /** The parser of every IRI-reference of up to 8,192 code points: no option set, and {@link Iri#of}'s value. */
     public static final IriReferenceParser IRI_REFERENCE = Iri.iriParser().build();
 
+    /** The parsers of each grammar with each option that narrows the read, which a refusal is worded by reading with. */
+    static final IriReferenceParser URI_REFUSE_RELATIVE = Iri.uriParser().refuseRelative(true).build();
+    static final IriReferenceParser IRI_REFUSE_RELATIVE = Iri.iriParser().refuseRelative(true).build();
+    static final IriReferenceParser URI_REFUSE_FRAGMENT = Iri.uriParser().refuseFragment(true).build();
+    static final IriReferenceParser IRI_REFUSE_FRAGMENT = Iri.iriParser().refuseFragment(true).build();
+
     private final Iri.Grammar grammar;
     private final int minLength;
     private final int maxLength;
     private final List<String> schemes;
     private final List<String> foldedSchemes;
-    private final boolean allowRelative;
-    private final boolean allowFragment;
+    private final boolean refuseRelative;
+    private final boolean refuseFragment;
 
     private IriReferenceParser(Builder builder) {
         this.grammar = builder.grammar;
@@ -50,8 +56,8 @@ final class IriReferenceParser {
         this.maxLength = builder.maxLength;
         this.schemes = builder.schemes == null ? List.of() : builder.schemes;
         this.foldedSchemes = schemes.stream().map(IriReferenceParser::asciiLowercase).toList();
-        this.allowRelative = builder.allowRelative;
-        this.allowFragment = builder.allowFragment;
+        this.refuseRelative = builder.refuseRelative;
+        this.refuseFragment = builder.refuseFragment;
     }
 
     public Iri.Grammar grammar() {
@@ -73,12 +79,12 @@ final class IriReferenceParser {
         return schemes;
     }
 
-    public boolean allowRelative() {
-        return allowRelative;
+    public boolean refuseRelative() {
+        return refuseRelative;
     }
 
-    public boolean allowFragment() {
-        return allowFragment;
+    public boolean refuseFragment() {
+        return refuseFragment;
     }
 
     /**
@@ -103,15 +109,10 @@ final class IriReferenceParser {
                 : ((IriRefusal<T>) refusal).length(Octets.of(text), from, to, broken, bound);
     }
 
-    /** The first option a reference breaks, its scheme {@code [from, schemeEnd)} of {@code text} or absent at -1. */
-    Constraint judge(Object text, int from, int schemeEnd, boolean hasFragment) {
-        if (!allowRelative && schemeEnd < 0) {
-            return Constraint.ALLOW_RELATIVE;
-        }
-        if (!foldedSchemes.isEmpty() && (schemeEnd < 0 || !admitsScheme(text, from, schemeEnd))) {
-            return Constraint.SCHEMES;
-        }
-        return !allowFragment && hasFragment ? Constraint.ALLOW_FRAGMENT : null;
+    /** The option a reference breaks, its scheme {@code [from, schemeEnd)} of {@code text} or absent at -1. */
+    Constraint judge(Object text, int from, int schemeEnd) {
+        return !foldedSchemes.isEmpty() && (schemeEnd < 0 || !admitsScheme(text, from, schemeEnd)) ? Constraint.SCHEMES
+                : null;
     }
 
     private boolean admitsScheme(Object text, int from, int to) {
@@ -157,8 +158,8 @@ final class IriReferenceParser {
         private int maxLength = LengthBound.REFERENCE;
         /** Null where unset. */
         private List<String> schemes;
-        private boolean allowRelative = true;
-        private boolean allowFragment = true;
+        private boolean refuseRelative;
+        private boolean refuseFragment;
 
         Builder(Iri.Grammar grammar) {
             this.grammar = grammar;
@@ -185,15 +186,21 @@ final class IriReferenceParser {
             return this;
         }
 
-        /** Whether a relative reference (RFC 3986 §4.2), one with no scheme, is admitted; true by default. */
-        public Builder allowRelative(boolean allow) {
-            allowRelative = allow;
+        /**
+         * Whether a relative reference (RFC 3986 §4.2), one with no scheme, is refused, for
+         * {@link IriSyntaxException.Reason#MISSING_SCHEME}; false by default.
+         */
+        public Builder refuseRelative(boolean refuse) {
+            refuseRelative = refuse;
             return this;
         }
 
-        /** Whether a reference with a fragment is admitted; true by default. */
-        public Builder allowFragment(boolean allow) {
-            allowFragment = allow;
+        /**
+         * Whether a reference with a fragment, an empty one included, is refused, for
+         * {@link IriSyntaxException.Reason#FRAGMENT}; false by default.
+         */
+        public Builder refuseFragment(boolean refuse) {
+            refuseFragment = refuse;
             return this;
         }
 

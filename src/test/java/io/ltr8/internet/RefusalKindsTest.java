@@ -32,26 +32,29 @@ class RefusalKindsTest {
                 .readCidrInet4Network("10.0.0.0/24")));
     }
 
+    /** No option of a host or a host name judges the value read, so the base has one kind. */
     @Test
-    void aHostRefusalIsOneOfTheTwoKindsOfItsBase() {
+    void aHostRefusalIsTheOneKindOfItsBase() {
         assertEquals("syntax EMPTY_LABEL 2", host(() -> HostNameFormat.STANDARD.readHostName("a..b")));
         assertEquals("syntax NOT_IPV6 2", host(() -> HostFormat.STANDARD.readHost("::g")));
-        assertEquals("constraint ALLOW_IDN", host(() -> HostNameFormat.builder().allowIdn(false).build()
+        assertEquals("syntax INTERNATIONALIZED_LABEL 0", host(() -> HostNameFormat.builder().refuseIdn(true).build()
                 .readHostName("bücher.example")));
     }
 
     @Test
     void aHostAndPortRefusalIsOneOfTheTwoKindsOfItsBase() {
         assertEquals("syntax UNCLOSED_IP_LITERAL 0", hostPort(() -> HostPortFormat.STANDARD.readHostPort("[::1")));
-        assertEquals("constraint ALLOW_NO_PORT", hostPort(() -> HostPortFormat.builder().allowNoPort(false).build()
+        assertEquals("syntax MISSING_PORT 11", hostPort(() -> HostPortFormat.builder().refuseNoPort(true).build()
                 .readHostPort("example.com")));
+        assertEquals("constraint MIN_PORT", hostPort(() -> HostPortFormat.builder().minPort(81).build()
+                .readHostPort("example.com:80")));
     }
 
     @Test
     void aReferenceRefusalIsOneOfTheTwoKindsOfItsBase() {
         assertEquals("syntax CHARACTER 8", reference(() -> URI.readIri("http://a b")));
-        assertEquals("constraint ALLOW_RELATIVE -1", reference(() -> IriFormat.builder().grammar(Iri.Grammar.URI)
-                .allowRelative(false).build().readIri("a")));
+        assertEquals("syntax MISSING_SCHEME 0", reference(() -> IriFormat.builder().grammar(Iri.Grammar.URI)
+                .refuseRelative(true).build().readIri("a")));
     }
 
     @Test
@@ -95,8 +98,8 @@ class RefusalKindsTest {
                 .minLength(7).build().readIri("http:x")));
         assertEquals("constraint SCHEMES -1", reference(() -> IriFormat.builder().grammar(Iri.Grammar.URI)
                 .schemes(List.of("https")).build().readIri("http:x")));
-        assertEquals("constraint ALLOW_FRAGMENT -1", reference(() -> IriFormat.builder().grammar(Iri.Grammar.URI)
-                .allowFragment(false).build().readIri("http:x#")));
+        assertEquals("syntax FRAGMENT 6", reference(() -> IriFormat.builder().grammar(Iri.Grammar.URI)
+                .refuseFragment(true).build().readIri("http:x#")));
     }
 
     @Test
@@ -146,7 +149,6 @@ class RefusalKindsTest {
     private static String host(Executable read) {
         return switch (assertThrows(HostParserException.class, read)) {
             case HostSyntaxException s -> "syntax " + s.reason() + " " + s.index();
-            case HostNameConstraintException c -> "constraint " + c.constraint();
         };
     }
 

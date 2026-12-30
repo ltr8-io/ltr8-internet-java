@@ -255,9 +255,13 @@ Each is easy to break silently; the test that holds it is named, or it says that
   the format it is handed, since its arguments do not hold the maximum
   (`CallerFunctionsTest.theThrowingTemplateRefusalNamesItsFormatsMaximum`).
 - Every format refuses one way, a `…SyntaxException` with a `reason()` code and an `index()` that every port of the
-  library agrees on, and a value outside a format's options is a `…ConstraintException`, another type. A format's
-  two kinds are one sealed base, `InternetAddressParserException` and the rest, which permits exactly them; an EUI's
-  one kind has no base, and
+  library agrees on, and a value outside a format's options that judge a value is a `…ConstraintException`, another
+  type. An option that narrows what the grammar reads, `refuseIdn`, `refuseNoPort`, `refuseRelative` and
+  `refuseFragment`, false until set, refuses as syntax in its place in the format's order, before every constraint but
+  a length (`NameAndReferenceFormatTest`, `HostPortTest`). A format's
+  two kinds are one sealed base, `InternetAddressParserException` and the rest, which permits exactly them; a host's
+  and a host name's base, `HostParserException`, permits the one kind, `HostSyntaxException`, since no option of
+  theirs judges a value; an EUI's one kind has no base, and
   a refusal that is no parse's (`UriTemplateExpansionException`, the conversions', and `InternetTextException`, a
   write's refusal of a value its form has no text for) stands outside every base
   (`PublicSurfaceTest.eachBaseIsSealedOverItsKindsAndHasNoMemberOfItsOwn`, `RefusalKindsTest`). A host's and a
@@ -265,7 +269,9 @@ Each is easy to break silently; the test that holds it is named, or it says that
   not the contract. The non-throwing forms (`tryRead…`, `isValid`, `isWritable`) never catch: every
   judgement answers a refusal as a packed `long` of reason and index, and only the throwing form builds an exception
   from it. A host's and a reference's sentence is built by reading the text again (`HostSyntaxException.detail`,
-  `IriSyntaxException.detail`), since a refusal function is handed the reason and index alone; the judgement builds
+  `IriSyntaxException.detail`), since a refusal function is handed the reason and index alone, under the option that
+  gives the reason where one does (`INTERNATIONALIZED_LABEL`, `MISSING_PORT`, `MISSING_SCHEME`, `FRAGMENT`); a host and
+  port's `HOST` under `refuseIdn` is worded by `HostPortSyntaxException.detail` with the option; the judgement builds
   its words only when asked for them (`HostJudgement.WORDS`, `IriGrammar.WORDS`), and a read that is not asked
   allocates nothing for a refusal, which the `…ParseAllocationTest` classes measure. An internationalized label is
   the exception: its IDNA2008 checks answer with an `Idna.Violation` and a predicate, asked for or not.

@@ -160,10 +160,10 @@ class IriFromJavaUriTest {
     /** The format's options judge the {@code URI}'s text as they judge any text the format reads. */
     @Test
     void theFormatsOptionsApply() {
-        IriFormat web = IriFormat.builder().grammar(Iri.Grammar.URI).allowRelative(false).schemes(List.of("https"))
+        IriFormat web = IriFormat.builder().grammar(Iri.Grammar.URI).refuseRelative(true).schemes(List.of("https"))
                 .build();
-        assertEquals(IriConstraintException.Constraint.ALLOW_RELATIVE, assertThrows(IriConstraintException.class,
-                () -> Iri.fromJavaUri(URI.create("a/b"), web)).constraint());
+        assertEquals(IriSyntaxException.Reason.MISSING_SCHEME, assertThrows(IriSyntaxException.class,
+                () -> Iri.fromJavaUri(URI.create("a/b"), web)).reason());
         assertEquals(IriConstraintException.Constraint.SCHEMES, assertThrows(IriConstraintException.class,
                 () -> Iri.fromJavaUri(URI.create("http://example.com/"), web)).constraint());
         assertEquals(Optional.empty(), Iri.tryFromJavaUri(URI.create("http://example.com/"), web));
@@ -228,19 +228,19 @@ class IriFromJavaUriTest {
     @Test
     void theRelativeReferenceIsJudgedAsOne() {
         URI uri = URI.create("http://h/").relativize(URI.create("http://h/a:b"));
-        IriFormat absolute = IriFormat.builder().allowRelative(false).build();
-        assertEquals(IriConstraintException.Constraint.ALLOW_RELATIVE, assertThrows(IriConstraintException.class,
-                () -> Iri.fromJavaUri(uri, absolute)).constraint());
+        IriFormat absolute = IriFormat.builder().refuseRelative(true).build();
+        assertEquals(IriSyntaxException.Reason.MISSING_SCHEME, assertThrows(IriSyntaxException.class,
+                () -> Iri.fromJavaUri(uri, absolute)).reason());
         assertEquals(Optional.empty(), Iri.tryFromJavaUri(uri, absolute));
         IriFormat schemeA = IriFormat.builder().schemes(List.of("a")).build();
         assertEquals(IriConstraintException.Constraint.SCHEMES, assertThrows(IriConstraintException.class,
                 () -> Iri.fromJavaUri(uri, schemeA)).constraint());
         assertEquals(Optional.empty(), Iri.tryFromJavaUri(uri, schemeA));
         assertEquals("a:b", Iri.fromJavaUri(URI.create("a:b"), schemeA).text());
-        IriFormat web = IriFormat.builder().grammar(Iri.Grammar.URI).allowRelative(false).schemes(List.of("https"))
+        IriFormat web = IriFormat.builder().grammar(Iri.Grammar.URI).refuseRelative(true).schemes(List.of("https"))
                 .build();
-        assertEquals(IriConstraintException.Constraint.ALLOW_RELATIVE, assertThrows(IriConstraintException.class,
-                () -> Iri.fromJavaUri(uri, web)).constraint());
+        assertEquals(IriSyntaxException.Reason.MISSING_SCHEME, assertThrows(IriSyntaxException.class,
+                () -> Iri.fromJavaUri(uri, web)).reason());
     }
 
     /**

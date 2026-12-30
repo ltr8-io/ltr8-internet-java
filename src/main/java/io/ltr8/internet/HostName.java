@@ -121,11 +121,16 @@ public final class HostName implements Host {
      * they encode, and the index of a refusal is moved back into the octets.
      */
     static long judgeAny(Object text, int from, int to, HostJudgement[] words) {
+        return judgeAny(text, from, to, false, words);
+    }
+
+    /** {@link #judgeAny(Object, int, int, HostJudgement[])}, refusing an internationalized label where asked. */
+    static long judgeAny(Object text, int from, int to, boolean refuseIdn, HostJudgement[] words) {
         if (!(text instanceof byte[] octets) || Octets.isAscii(octets, from, to)) {
-            return judge(text, from, to, words);
+            return judge(text, from, to, refuseIdn, words);
         }
         String decoded = Octets.string(octets, from, to);
-        long judged = judge(decoded, 0, decoded.length(), words);
+        long judged = judge(decoded, 0, decoded.length(), refuseIdn, words);
         if (judged < 0 || index(judged) < 0) {
             return judged;
         }
@@ -140,10 +145,11 @@ public final class HostName implements Host {
      * The one judgement of a host name, over {@code [from, to)} of a {@link CharSequence} or of octets that are all
      * ASCII: {@link #LDH} or {@link #IDN} where it admits the name, and otherwise the refusal, its reason and index
      * packed by {@link #refusal}. A name of letters, digits and hyphens is judged in place and allocates nothing; an
-     * internationalized label is judged as the strings IDNA2008's checks read. With {@code words}, a refusal also
-     * leaves in it the {@link HostJudgement} that words it.
+     * internationalized label is judged as the strings IDNA2008's checks read. With {@code refuseIdn}, an
+     * internationalized label is refused for {@link Reason#INTERNATIONALIZED_LABEL} once its size is judged, before
+     * IDNA2008's checks of it. With {@code words}, a refusal also leaves in it the {@link HostJudgement} that words it.
      */
-    static long judge(Object text, int from, int to, HostJudgement[] words) {
+    static long judge(Object text, int from, int to, boolean refuseIdn, HostJudgement[] words) {
         if (plainLdh(text, from, to) != NOT_PLAIN) {
             return LDH;
         }
@@ -178,8 +184,14 @@ public final class HostName implements Host {
             if (tooLongBySize(text, start, end)) {
                 return refuse(Reason.LABEL_TOO_LONG, start, words, words == null ? null : tooLong(number));
             }
+            boolean ascii = Octets.isAscii(text, start, end);
+            if (refuseIdn && (!ascii || isALabel(text, start, end))) {
+                return refuse(Reason.INTERNATIONALIZED_LABEL, start, words, words == null ? null : "has label "
+                        + number + ", which is internationalized, and only labels of ASCII letters, digits and "
+                        + "hyphens are admitted");
+            }
             int labelOctets;
-            if (Octets.isAscii(text, start, end) && !isALabel(text, start, end)) {
+            if (ascii && !isALabel(text, start, end)) {
                 long problem = ldhProblem(text, start, end);
                 if (problem != LDH) {
                     Reason reason = REASONS[reason(problem)];

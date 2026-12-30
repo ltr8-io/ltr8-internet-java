@@ -80,7 +80,7 @@ class FormatParseAllocationTest {
     private static final CidrInet6NetworkValue<Object> CIDR6_NOTHING = (high, low, prefixLength) -> Boolean.TRUE;
 
     private static final String NAME = "www.example.com";
-    private static final HostNameFormat NAME_FORMAT = HostNameFormat.builder().allowIdn(false).build();
+    private static final HostNameFormat NAME_FORMAT = HostNameFormat.builder().refuseIdn(true).build();
     private static final HostNameValue<Object> NAME_NOTHING = (text, from, to, idn) -> Boolean.TRUE;
     private static final HostName LDH = HostNameFormat.STANDARD.readHostName(NAME);
 
@@ -90,7 +90,7 @@ class FormatParseAllocationTest {
     private static final Host HOST_IPV6 = HostFormat.STANDARD.readHost("2001:db8::1");
 
     private static final String HOST_PORT = "www.example.com:8080";
-    private static final HostPortFormat HOST_PORT_FORMAT = HostPortFormat.builder().allowNoPort(false).maxPort(9000)
+    private static final HostPortFormat HOST_PORT_FORMAT = HostPortFormat.builder().refuseNoPort(true).maxPort(9000)
             .build();
     private static final HostPortValue<Object> HOST_PORT_NOTHING = new HostPortValue<>() {
         @Override
@@ -119,7 +119,7 @@ class FormatParseAllocationTest {
 
     private static final String REFERENCE = "https://user@www.example.com:8080/a/b?q=1#f";
     private static final IriFormat REFERENCE_FORMAT = IriFormat.builder().grammar(Iri.Grammar.URI)
-            .schemes(List.of("https")).allowFragment(true).maxLength(100).build();
+            .schemes(List.of("https")).refuseFragment(false).maxLength(100).build();
     private static final IriValue<Object> REFERENCE_NOTHING = (text, from, to, schemeEnd, userinfoEnd, hostFrom,
             hostTo, hostKind, portAt, pathFrom, queryAt, fragmentAt) -> Boolean.TRUE;
     private static final Iri A_REFERENCE = IriFormat.STANDARD.readIri(REFERENCE);
@@ -261,9 +261,9 @@ class FormatParseAllocationTest {
                 NAME_NOTHING));
         ledger.none("readString of a whole String", () -> sink = NAME_FORMAT.readString(NAME));
         ledger.none("isValid", () -> sink = NAME_FORMAT.isValid(NAME));
-        // An internationalized label is judged by IDNA2008 before allowIdn refuses it, and is held to that figure.
-        ledger.atMost("isValid of an internationalized name refused", () -> sink = NAME_FORMAT.isValid(
-                "b\u00FCcher.example"), 2368);
+        // refuseIdn refuses an internationalized label before IDNA2008 would judge it.
+        ledger.none("isValid of an internationalized name refused", () -> sink = NAME_FORMAT.isValid(
+                "b\u00FCcher.example"));
         ledger.none("write of a name", written(() -> NAME_FORMAT.write(ROOM, LDH)));
         ledger.none("write of a String", written(() -> NAME_FORMAT.write(ROOM, NAME)));
     }
@@ -369,6 +369,28 @@ class FormatParseAllocationTest {
     }
 
     /**
+     * The most a {@code tryRead} of octets allocates where {@code refuseIdn} refuses a label beyond ASCII before
+     * IDNA2008 judges it: the octets' decoded text, 112 bytes on JDK 21 and 27 for {@code bücher.example}.
+     */
+    private static final long OCTETS_DECODED = 128;
+
+    /**
+     * A {@code tryRead} of {@code text}, which {@code refuseIdn} refuses before IDNA2008 judges a label of it,
+     * allocates nothing of its characters and at most {@link #OCTETS_DECODED} bytes of its UTF-8 octets, and each
+     * answers empty.
+     */
+    private static void refusedBeforeIdna(AllocationProbe.Ledger ledger, String entry, String text,
+            OfText characters, OfOctets octets) {
+        byte[] encoded = text.getBytes(StandardCharsets.UTF_8);
+        int length = text.length();
+        if (!isEmpty(characters.read(text, 0, length)) || !isEmpty(octets.read(encoded, 0, encoded.length))) {
+            throw new AssertionError(entry + " was not refused");
+        }
+        ledger.none(entry, () -> sink = characters.read(text, 0, length));
+        ledger.atMost(entry + " of octets", () -> sink = octets.read(encoded, 0, encoded.length), OCTETS_DECODED);
+    }
+
+    /**
      * The most a refused {@code tryRead} of octets allocates beyond the same read of the text's characters, where
      * IDNA2008 judges a label: the octets are judged as characters, through a view and the decoded label.
      */
@@ -433,12 +455,13 @@ class FormatParseAllocationTest {
         refusedAlike(ledger, "IPv6 network tryReadString", "2001:db8::1/32", CIDR6_FORMAT::tryReadString,
                 CIDR6_FORMAT::tryReadString);
         refusedAlike(ledger, "tryReadHostName", "a..b", NAME_FORMAT::tryReadHostName, NAME_FORMAT::tryReadHostName);
+        // refuseIdn refuses a label before IDNA2008 judges it: of octets beyond ASCII, the decoded text alone.
+        refusedBeforeIdna(ledger, "tryReadHostName of an internationalized name, refuseIdn", IDN_NAME,
+                NAME_FORMAT::tryReadHostName, NAME_FORMAT::tryReadHostName);
+        refusedAlike(ledger, "tryReadHostName of an A-label, refuseIdn", A_LABEL_NAME,
+                NAME_FORMAT::tryReadHostName, NAME_FORMAT::tryReadHostName);
         // IDNA2008 judges a label beyond ASCII, or an A-label, before the read refuses the text, of octets as of
         // characters, and its judgement of octets may allocate more than of characters.
-        refusedByIdna(ledger, "tryReadHostName of an internationalized name, allowIdn false", IDN_NAME,
-                NAME_FORMAT::tryReadHostName, NAME_FORMAT::tryReadHostName);
-        refusedByIdna(ledger, "tryReadHostName of an A-label, allowIdn false", A_LABEL_NAME,
-                NAME_FORMAT::tryReadHostName, NAME_FORMAT::tryReadHostName);
         HostNameFormat names = HostNameFormat.STANDARD;
         refusedByIdna(ledger, "tryReadHostName of a Bidi fault", "a\u05D0.example", names::tryReadHostName,
                 names::tryReadHostName);
@@ -451,8 +474,8 @@ class FormatParseAllocationTest {
         refusedByIdna(ledger, "host tryReadValue of a Bidi fault", "a\u05D0.example",
                 (t, f, e) -> HostFormat.STANDARD.tryReadValue(t, f, e, HOST_NOTHING),
                 (t, f, e) -> HostFormat.STANDARD.tryReadValue(t, f, e, HOST_NOTHING));
-        HostPortFormat noIdn = HostPortFormat.builder().allowIdn(false).build();
-        refusedByIdna(ledger, "tryReadHostPort of an internationalized name, allowIdn false", IDN_PORT_TEXT,
+        HostPortFormat noIdn = HostPortFormat.builder().refuseIdn(true).build();
+        refusedBeforeIdna(ledger, "tryReadHostPort of an internationalized name, refuseIdn", IDN_PORT_TEXT,
                 noIdn::tryReadHostPort, noIdn::tryReadHostPort);
         refusedByIdna(ledger, "tryReadHostPort of an A-label past maxPort", A_LABEL_NAME + ":9001",
                 HOST_PORT_FORMAT::tryReadHostPort, HOST_PORT_FORMAT::tryReadHostPort);
@@ -583,7 +606,7 @@ class FormatParseAllocationTest {
                 ROOM, 0x20010DB800000000L, 1L, 32)), 144);
         ledger.none("IPv6 network's String of host bits set, at hostBits", refused(() -> cidr6.write(ROOM,
                 "2001:db8::1/32")));
-        HostNameFormat ascii = HostNameFormat.builder().allowIdn(false).writeRefusal(HeldWriteRefusals.hostName(HELD))
+        HostNameFormat ascii = HostNameFormat.builder().refuseIdn(true).writeRefusal(HeldWriteRefusals.hostName(HELD))
                 .build();
         HostName idn = HostNameFormat.STANDARD.readHostName("b\u00FCcher.example");
         ledger.none("host name: its text, which it holds", refused(() -> ascii.write(ROOM, idn)));
@@ -611,8 +634,8 @@ class FormatParseAllocationTest {
         ledger.none("mailbox of a U-label domain", refused(() -> asciiMailbox.write(ROOM, IDN_DOMAIN_MAILBOX)));
         ledger.none("mailbox's String of a U-label domain", refused(() -> asciiMailbox.write(ROOM,
                 IDN_DOMAIN_MAILBOX.toString())));
-        // A String's internationalized label is judged by IDNA2008 before allowIdn refuses it.
-        ledger.atMost("host name's String of a U-label", refused(() -> ascii.write(ROOM, IDN_NAME)), 2368);
+        // refuseIdn refuses a String's internationalized label before IDNA2008 would judge it.
+        ledger.none("host name's String of a U-label", refused(() -> ascii.write(ROOM, IDN_NAME)));
         IriFormat absolute = IriFormat.builder().schemes(List.of("ftp")).writeRefusal(HeldWriteRefusals.iri(HELD))
                 .build();
         ledger.none("reference", refused(() -> absolute.write(ROOM, A_REFERENCE)));

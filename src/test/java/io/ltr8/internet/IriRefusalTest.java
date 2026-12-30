@@ -24,7 +24,17 @@ class IriRefusalTest {
         };
     }
 
+    /** A reason only an option gives is read under that option. */
     private record Refusal(Grammar grammar, String text, Reason reason, int index) {
+
+        IriFormat format() {
+            IriFormat plain = IriRefusalTest.format(grammar);
+            return switch (reason) {
+                case MISSING_SCHEME -> IriFormat.builder().grammar(grammar).refuseRelative(true).build();
+                case FRAGMENT -> IriFormat.builder().grammar(grammar).refuseFragment(true).build();
+                default -> plain;
+            };
+        }
     }
 
     private static final List<Refusal> REFUSALS = List.of(
@@ -42,13 +52,18 @@ class IriRefusalTest {
             new Refusal(Grammar.URI, "http://[1::2::3]/", Reason.IPV6_ADDRESS, 8),
             new Refusal(Grammar.IRI, "http://[v1]/", Reason.IP_FUTURE, 8),
             new Refusal(Grammar.URI, "http://a:b/", Reason.PORT, 9),
-            new Refusal(Grammar.URI, "1a:b", Reason.COLON_IN_FIRST_SEGMENT, 2));
+            new Refusal(Grammar.URI, "1a:b", Reason.COLON_IN_FIRST_SEGMENT, 2),
+            new Refusal(Grammar.URI, "//a b", Reason.MISSING_SCHEME, 0),
+            new Refusal(Grammar.IRI, "#f", Reason.MISSING_SCHEME, 0),
+            new Refusal(Grammar.URI, "a:b c#", Reason.CHARACTER, 3),
+            new Refusal(Grammar.URI, "a:b#c d", Reason.FRAGMENT, 3),
+            new Refusal(Grammar.IRI, "#", Reason.FRAGMENT, 0));
 
     @Test
     void eachRefusalHasItsReasonAndIndex() {
         assertAll(REFUSALS.stream().map(refusal -> () -> {
             IriSyntaxException thrown = assertThrows(IriSyntaxException.class,
-                    () -> format(refusal.grammar()).readIri(refusal.text()));
+                    () -> refusal.format().readIri(refusal.text()));
             assertEquals(List.of(refusal.reason(), refusal.index()), List.of(thrown.reason(), thrown.index()),
                     refusal.text());
             assertEquals("the text " + thrown.detail(), thrown.getMessage());

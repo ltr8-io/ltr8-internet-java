@@ -67,17 +67,17 @@ class TryReadOfOctetsTest {
         subjects.add(new Subject("IPv6 network bounded", Ipv6NetworkFormat.builder().maxPrefix(48).build(),
                 cidr6));
         subjects.add(new Subject("host name", HostNameFormat.STANDARD, names));
-        subjects.add(new Subject("host name of ASCII", HostNameFormat.builder().allowIdn(false).build(), names));
+        subjects.add(new Subject("host name of ASCII", HostNameFormat.builder().refuseIdn(true).build(), names));
         subjects.add(new Subject("host", HostFormat.STANDARD, hosts));
         subjects.add(new Subject("host and port", HostPortFormat.STANDARD, hostPorts));
-        subjects.add(new Subject("host and port bounded", HostPortFormat.builder().allowNoPort(false).minPort(1)
-                .maxPort(9000).allowIdn(false).build(), hostPorts));
+        subjects.add(new Subject("host and port bounded", HostPortFormat.builder().refuseNoPort(true).minPort(1)
+                .maxPort(9000).refuseIdn(true).build(), hostPorts));
         subjects.add(new Subject("mailbox", MailboxFormat.STANDARD, mailboxes));
         subjects.add(new Subject("mailbox internationalized", MailboxFormat.builder().allowInternationalized(true)
                 .allowDotAtomDomain(true).maxLength(20).build(), mailboxes));
         subjects.add(new Subject("IRI", IriFormat.STANDARD, references));
         subjects.add(new Subject("URI of https, absolute", IriFormat.builder().grammar(Iri.Grammar.URI)
-                .schemes(List.of("https", "mailto")).allowRelative(false).allowFragment(false).maxLength(40).build(),
+                .schemes(List.of("https", "mailto")).refuseRelative(true).refuseFragment(true).maxLength(40).build(),
                 references));
         return subjects;
     }

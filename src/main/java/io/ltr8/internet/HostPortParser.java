@@ -8,12 +8,13 @@ import java.util.OptionalInt;
  * Reads a {@link HostPort} and judges it against the options: the engine of {@link HostPortFormat}, from
  * {@link HostPort#parser()}. Immutable, and safe to share between threads.
  *
- * <p>The options are judged in the order {@link Constraint} declares, after the text is read: whether the host name
- * may be internationalized, whether the port may be absent, and the port's bounds where it is present.
+ * <p>{@code refuseIdn} and {@code refuseNoPort} narrow what is read, each refused as syntax in its place:
+ * {@code refuseIdn} as the host's own refusal, {@link Reason#HOST} at the first internationalized label, and
+ * {@code refuseNoPort} after the host and before the port's characters, {@link Reason#MISSING_PORT} at the text's end.
+ * The port's bounds, where set, are judged once the text is read, in the order {@link Constraint} declares.
  *
  * <p>{@link #read} is handed the value function and the refusal of each call: the format's read passes its own, and its
- * {@code tryRead} and {@code isValid} pass an {@link Answer}, which builds no refusal. A value the options refuse is
- * never built.
+ * {@code tryRead} and {@code isValid} pass an {@link Answer}, which builds no refusal. A value refused is never built.
  *
  * <p>Text is any {@link CharSequence}, read as {@link HostFormat} reads a host, as a range {@code [from, to)}, or a
  * range of octets in a {@code byte[]}, read as UTF-8, an index or a range a function is handed counting octets. It
@@ -47,8 +48,13 @@ final class HostPortParser {
     /** The parser of every host and port: no option set. */
     public static final HostPortParser ANY = HostPort.parser().build();
 
-    private final boolean allowIdn;
-    private final boolean allowNoPort;
+    /** The parsers of each of the options that narrow the read, which a refusal is worded by reading again with. */
+    static final HostPortParser REFUSE_IDN = HostPort.parser().refuseIdn(true).build();
+    static final HostPortParser REFUSE_NO_PORT = HostPort.parser().refuseNoPort(true).build();
+    static final HostPortParser REFUSE_BOTH = HostPort.parser().refuseIdn(true).refuseNoPort(true).build();
+
+    private final boolean refuseIdn;
+    private final boolean refuseNoPort;
     /** -1 where unset. */
     private final int minPort;
     /** -1 where unset. */
@@ -56,18 +62,18 @@ final class HostPortParser {
     private final AddressGrammar.Ipv6Reading reading = new Reading();
 
     private HostPortParser(Builder builder) {
-        this.allowIdn = builder.allowIdn;
-        this.allowNoPort = builder.allowNoPort;
+        this.refuseIdn = builder.refuseIdn;
+        this.refuseNoPort = builder.refuseNoPort;
         this.minPort = builder.minPort.orElse(-1);
         this.maxPort = builder.maxPort.orElse(-1);
     }
 
-    public boolean allowIdn() {
-        return allowIdn;
+    public boolean refuseIdn() {
+        return refuseIdn;
     }
 
-    public boolean allowNoPort() {
-        return allowNoPort;
+    public boolean refuseNoPort() {
+        return refuseNoPort;
     }
 
     public OptionalInt minPort() {
@@ -98,7 +104,7 @@ final class HostPortParser {
         if (hostTo > from && Octets.at(text, from) == '[') {
             return AddressGrammar.admitIpv6(text, from + 1, hostTo - 1, to, colon, reading, value, refusal);
         }
-        long host = HostGrammar.judge(text, from, hostTo);
+        long host = HostGrammar.judge(text, from, hostTo, refuseIdn);
         if (host >= 0) {
             Reason reason = HostName.REASONS[HostName.reason(host)] == HostSyntaxException.Reason.NAME_TOO_LONG
                     ? Reason.HOST_TOO_LONG : Reason.HOST;
@@ -108,13 +114,17 @@ final class HostPortParser {
     }
 
     /**
-     * The host judged, the port's text after {@code colon} judged, then the options, then the value: {@code host}
-     * is {@link HostGrammar#judge}'s answer, and {@code high} and {@code low} an IPv6 address's numbers.
+     * The host judged, the port's absence where {@code refuseNoPort} refuses it, the port's text after {@code colon}
+     * judged, then the port's bounds, then the value: {@code host} is {@link HostGrammar#judge}'s answer, and
+     * {@code high} and {@code low} an IPv6 address's numbers.
      */
     @SuppressWarnings("unchecked")
     private <R> R withPort(Object text, int from, int to, int hostTo, int colon, long host, long high, long low,
             Object value, Object refusal) {
         int port = -1;
+        if (refuseNoPort && (colon < 0 || colon + 1 == to)) {
+            return syntax(text, from, to, refusal, Reason.MISSING_PORT, to);
+        }
         if (colon >= 0 && colon + 1 < to) {
             port = 0;
             for (int i = colon + 1; i < to; i++) {
@@ -128,7 +138,7 @@ final class HostPortParser {
                 return syntax(text, from, to, refusal, Reason.PORT_RANGE, colon + 1);
             }
         }
-        Constraint broken = judge(host == HostName.IDN, port);
+        Constraint broken = judge(port);
         if (broken != null) {
             return refusal instanceof Answer<?> answer ? (R) answer.answer()
                     : ((HostPortRefusal<R>) refusal).constraint(Octets.of(text), from, to, broken, port);
@@ -150,13 +160,10 @@ final class HostPortParser {
                 : ((HostPortRefusal<T>) refusal).syntax(Octets.of(text), from, to, reason, index);
     }
 
-    /** Judged on the host's kind and the port, -1 for none, so that a value the options refuse is never built. */
-    private Constraint judge(boolean idn, int port) {
-        if (idn && !allowIdn) {
-            return Constraint.ALLOW_IDN;
-        }
+    /** Judged on the port, -1 for none, which every bound admits, so that a value the options refuse is never built. */
+    private Constraint judge(int port) {
         if (port < 0) {
-            return allowNoPort ? null : Constraint.ALLOW_NO_PORT;
+            return null;
         }
         if (minPort >= 0 && port < minPort) {
             return Constraint.MIN_PORT;
@@ -220,7 +227,7 @@ final class HostPortParser {
             if (refusal instanceof Answer<?>) {
                 return syntax(text, from - 1, to, refusal, Reason.HOST, -1);
             }
-            long host = HostGrammar.judge(text, from - 1, colon < 0 ? to : colon);
+            long host = HostGrammar.judge(text, from - 1, colon < 0 ? to : colon, refuseIdn);
             if (host < 0) {
                 throw new IllegalStateException("the read refused an IPv6 host its judgement admits");
             }
@@ -231,8 +238,8 @@ final class HostPortParser {
     /** The options of a {@link HostPortParser}, each at its default until given; an option given twice is the second. */
     public static final class Builder {
 
-        private boolean allowIdn = true;
-        private boolean allowNoPort = true;
+        private boolean refuseIdn;
+        private boolean refuseNoPort;
         private OptionalInt minPort = OptionalInt.empty();
         private OptionalInt maxPort = OptionalInt.empty();
 
@@ -240,17 +247,20 @@ final class HostPortParser {
         }
 
         /**
-         * Whether a host name may hold an internationalized label, written as a U-label or an A-label alike; true,
-         * the default, admits one.
+         * Whether a host name holding an internationalized label, written as a U-label or an A-label alike, is
+         * refused, for {@link Reason#HOST}; false by default.
          */
-        public Builder allowIdn(boolean allow) {
-            allowIdn = allow;
+        public Builder refuseIdn(boolean refuse) {
+            refuseIdn = refuse;
             return this;
         }
 
-        /** Whether the port may be absent or empty ({@code example.com}, {@code example.com:}); true by default. */
-        public Builder allowNoPort(boolean allow) {
-            allowNoPort = allow;
+        /**
+         * Whether a text with no port or an empty one ({@code example.com}, {@code example.com:}) is refused, for
+         * {@link Reason#MISSING_PORT}; false by default.
+         */
+        public Builder refuseNoPort(boolean refuse) {
+            refuseNoPort = refuse;
             return this;
         }
 

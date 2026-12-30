@@ -41,7 +41,7 @@ class ConstraintCountTest {
         Iri read7 = IriFormat.STANDARD.readIri("a\u00E9cdefg");
         assertEquals(7, assertThrows(IriConstraintException.class, () -> longest.write(new StringBuilder(), read7))
                 .count());
-        IriFormat schemes = IriFormat.builder().schemes(List.of("https")).allowRelative(false).build();
+        IriFormat schemes = IriFormat.builder().schemes(List.of("https")).build();
         IriConstraintException scheme = assertThrows(IriConstraintException.class, () -> schemes.readIri("http://a"));
         assertEquals(-1, scheme.count());
         assertEquals(-1, scheme.bound());

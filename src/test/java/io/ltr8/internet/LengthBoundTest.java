@@ -494,9 +494,10 @@ class LengthBoundTest {
                 "a URI's text is read through the format, and its bound with it");
         assertEquals(Optional.empty(), Iri.tryFromJavaUri(uri, standard));
 
-        IriFormat whole = IriFormat.builder().grammar(Iri.Grammar.URI).maxLength(65_536).allowFragment(false).build();
-        IriConstraintException refused = assertThrows(IriConstraintException.class, () -> whole.readIri(expanded));
-        assertEquals(IriConstraintException.Constraint.ALLOW_FRAGMENT, refused.constraint());
+        IriFormat whole = IriFormat.builder().grammar(Iri.Grammar.URI).maxLength(65_536).refuseFragment(true).build();
+        IriSyntaxException refused = assertThrows(IriSyntaxException.class, () -> whole.readIri(expanded));
+        assertEquals(IriSyntaxException.Reason.FRAGMENT, refused.reason());
+        assertEquals(expanded.indexOf('#'), refused.index());
         assertEquals("CHARACTER 40021", answer(() -> longer.readIri(expanded + "^")));
         // A write is judged as the format's read: the standard format refuses the text's length.
         assertTrue(longer.isWritable(iri));

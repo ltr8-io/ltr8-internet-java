@@ -623,7 +623,7 @@ class WriteRuleTest {
 
     @Test
     void aHostNameIsWrittenAndReadBack() {
-        HostNameFormat ascii = HostNameFormat.builder().allowIdn(false).build();
+        HostNameFormat ascii = HostNameFormat.builder().refuseIdn(true).build();
         List<String> texts = texts(this::hostName);
         Run run = new Run("host names");
         rule(run, texts, HostNameFormat.STANDARD::tryReadHostName, HostNameFormat.STANDARD::isWritable,
@@ -661,7 +661,7 @@ class WriteRuleTest {
 
     @Test
     void aHostAndPortOfEveryOptionIsWrittenAndReadBack() {
-        HostPortFormat narrow = HostPortFormat.builder().allowIdn(false).allowNoPort(false).minPort(1024)
+        HostPortFormat narrow = HostPortFormat.builder().refuseIdn(true).refuseNoPort(true).minPort(1024)
                 .maxPort(49_151).build();
         List<String> texts = texts(this::hostPort);
         Run run = new Run("hosts and ports");
@@ -711,8 +711,8 @@ class WriteRuleTest {
     @Test
     void aReferenceOfEveryOptionIsWrittenAndReadBack() {
         IriFormat uri = IriFormat.builder().grammar(Iri.Grammar.URI).build();
-        IriFormat narrow = IriFormat.builder().schemes(List.of("http", "https")).allowRelative(false)
-                .allowFragment(false).minLength(10).maxLength(60).build();
+        IriFormat narrow = IriFormat.builder().schemes(List.of("http", "https")).refuseRelative(true)
+                .refuseFragment(true).minLength(10).maxLength(60).build();
         IriFormat narrowUri = IriFormat.builder().grammar(Iri.Grammar.URI).schemes(List.of("urn")).build();
         IriFormat tight = IriFormat.builder().minLength(20).maxLength(24).build();
         List<String> texts = texts(this::reference);

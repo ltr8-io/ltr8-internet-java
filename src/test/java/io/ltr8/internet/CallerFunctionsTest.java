@@ -70,7 +70,7 @@ class CallerFunctionsTest {
     }
 
     private static HostNameFormat.Builder noIdn() {
-        return HostNameFormat.builder().allowIdn(false);
+        return HostNameFormat.builder().refuseIdn(true);
     }
 
     private static IriFormat.Builder uri() {
@@ -78,7 +78,7 @@ class CallerFunctionsTest {
     }
 
     private static IriFormat.Builder web() {
-        return uri().schemes(List.of("https")).allowRelative(false).allowFragment(false).maxLength(64);
+        return uri().schemes(List.of("https")).refuseRelative(true).refuseFragment(true).maxLength(64);
     }
 
     private static MailboxFormat.Builder dotAtom() {
@@ -136,9 +136,9 @@ class CallerFunctionsTest {
     @Test
     void forTheNamesTooTheFactoryAndTheThrowingRefusalAreTheDefaultRead() {
         for (String text : NAMES) {
-            for (boolean allowIdn : List.of(true, false)) {
-                HostNameFormat format = HostNameFormat.builder().allowIdn(allowIdn).build();
-                HostNameFormat bound = HostNameFormat.builder().allowIdn(allowIdn)
+            for (boolean refuseIdn : List.of(true, false)) {
+                HostNameFormat format = HostNameFormat.builder().refuseIdn(refuseIdn).build();
+                HostNameFormat bound = HostNameFormat.builder().refuseIdn(refuseIdn)
                         .readRefusal(HostNameFormat.ReadRefusal.throwing()).build();
                 same(() -> format.readHostName(text), () -> bound.readValue(text, HostName.value()));
                 assertEquals(shifted(outcome(() -> format.readHostName(text)), 1), outcome(() -> bound.readValue(
@@ -377,27 +377,16 @@ class CallerFunctionsTest {
     @Test
     void aRefusalThatKeepsTheReasonAndIndexAnswersWhy() {
         List<Object> why = new ArrayList<>();
-        HostNameFormat names = noIdn().readRefusal(new HostNameFormat.ReadRefusal() {
-            @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, HostNameFormat format,
-                    HostSyntaxException.Reason reason, int index) {
-                why.add(List.of(reason, index));
-                return new Answered(Boolean.FALSE);
-            }
-
-            @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, HostNameFormat format,
-                    HostNameConstraintException.Constraint constraint) {
-                why.add(constraint);
-                return new Answered(Boolean.FALSE);
-            }
+        HostNameFormat names = noIdn().readRefusal((text, from, to, format, reason, index) -> {
+            why.add(List.of(reason, index));
+            return new Answered(Boolean.FALSE);
         }).build();
         HostNameValue<Object> admitted = (text, from, to, idn) -> Boolean.TRUE;
         assertEquals(List.of(true, false, false), List.of(answer(() -> names.readValue("example.com", admitted)),
                 answer(() -> names.readValue("a..b", admitted)), answer(() -> names.readValue("bücher.example",
                         admitted))));
         assertEquals(List.of(List.of(HostSyntaxException.Reason.EMPTY_LABEL, 2),
-                HostNameConstraintException.Constraint.ALLOW_IDN), why);
+                List.of(HostSyntaxException.Reason.INTERNATIONALIZED_LABEL, 0)), why);
         assertEquals(List.of(true, false, false), List.of(names.isValid("example.com"), names.isValid("a..b"),
                 names.isValid("bücher.example")));
         why.clear();
@@ -475,6 +464,27 @@ class CallerFunctionsTest {
                 13));
     }
 
+    /** A maximal subpart of an ill-formed sequence is a character beyond ASCII, which {@code refuseIdn} refuses. */
+    @Test
+    void anInternationalizedLabelOverOctetsIsRefusedAtItsStartInOctets() {
+        HostNameFormat format = noIdn().readRefusal(reasons(HostNameFormat.ReadRefusal.class)).build();
+        byte[] later = "a.é.ü".getBytes(StandardCharsets.UTF_8);
+        assertEquals(List.of(HostSyntaxException.Reason.INTERNATIONALIZED_LABEL, 2), answer(() -> format.readValue(
+                later, 0, later.length, (read, start, end, idn) -> "accepted")));
+        byte[] afterOne = "é.a_b.ü".getBytes(StandardCharsets.UTF_8);
+        assertEquals(List.of(HostSyntaxException.Reason.INTERNATIONALIZED_LABEL, 0), answer(() -> format.readValue(
+                afterOne, 0, afterOne.length, (read, start, end, idn) -> "accepted")));
+        byte[] illFormed = {'a', 'b', '.', 'c', (byte) 0xFF, '.', 'd'};
+        assertEquals(List.of(HostSyntaxException.Reason.INTERNATIONALIZED_LABEL, 3), answer(() -> format.readValue(
+                illFormed, 0, illFormed.length, (read, start, end, idn) -> "accepted")));
+        byte[] surrogate = {'a', '.', (byte) 0xED, (byte) 0xA0, (byte) 0x80, '.', 'b'};
+        assertEquals(List.of(HostSyntaxException.Reason.INTERNATIONALIZED_LABEL, 2), answer(() -> format.readValue(
+                surrogate, 0, surrogate.length, (read, start, end, idn) -> "accepted")));
+        assertEquals(List.of(HostSyntaxException.Reason.CHARACTER_NOT_PERMITTED, 4), answer(() -> HostNameFormat
+                .builder().readRefusal(reasons(HostNameFormat.ReadRefusal.class)).build().readValue(illFormed, 0,
+                        illFormed.length, (read, start, end, idn) -> "accepted")));
+    }
+
     @Test
     void aReferencesRefusalOverOctetsIsIndexedInOctets() {
         assertEquals(List.of(IriSyntaxException.Reason.CHARACTER, 9), referenceRefusal("bücher/a b", 0, 11));
@@ -507,21 +517,10 @@ class CallerFunctionsTest {
     /** Each kind of refusal reaches its own method of the format's refusal, and the read throws what it answers. */
     @Test
     void eachKindOfRefusalReachesItsOwnMethod() {
-        HostNameFormat noIdn = noIdn().readRefusal(new HostNameFormat.ReadRefusal() {
-            @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, HostNameFormat format,
-                    HostSyntaxException.Reason reason, int index) {
-                return new Answered("syntax " + reason);
-            }
-
-            @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, HostNameFormat format,
-                    HostNameConstraintException.Constraint constraint) {
-                return new Answered("constraint " + constraint);
-            }
-        }).build();
+        HostNameFormat noIdn = noIdn().readRefusal((text, from, to, format, reason, index) ->
+                new Answered("syntax " + reason)).build();
         assertEquals("syntax EMPTY_LABEL", answer(() -> noIdn.readHostName("a..b")));
-        assertEquals("constraint ALLOW_IDN", answer(() -> noIdn.readHostName("bücher.example")));
+        assertEquals("syntax INTERNATIONALIZED_LABEL", answer(() -> noIdn.readHostName("bücher.example")));
 
         IriFormat.ReadRefusal reference = new IriFormat.ReadRefusal() {
             @Override
@@ -545,7 +544,8 @@ class CallerFunctionsTest {
         IriFormat web = web().readRefusal(reference).build();
         assertEquals("syntax PORT", answer(() -> web.readIri("http://a:b/")));
         assertEquals("constraint SCHEMES 4", answer(() -> web.readIri("http://example.com/")));
-        assertEquals("constraint ALLOW_FRAGMENT 5", answer(() -> web.readIri("https://example.com/#f")));
+        assertEquals("syntax FRAGMENT", answer(() -> web.readIri("https://example.com/#f")));
+        assertEquals("syntax MISSING_SCHEME", answer(() -> web.readIri("//example.com/")));
         assertEquals("length MAX_LENGTH 8193 of 8192", answer(() -> uri().readRefusal(reference).build()
                 .readIri("a".repeat(8_193))));
 
@@ -572,13 +572,6 @@ class CallerFunctionsTest {
             public RuntimeException syntax(CharSequence text, int from, int to, HostPortFormat format,
                     HostPortSyntaxException.Reason reason, int index) {
                 answered.add("syntax " + reason);
-                return new Answered(false);
-            }
-
-            @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, HostPortFormat format,
-                    HostPortConstraintException.Constraint constraint) {
-                answered.add("constraint " + constraint);
                 return new Answered(false);
             }
 

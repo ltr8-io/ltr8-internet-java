@@ -28,7 +28,7 @@ class HostPortFormatTest {
             "bücher.example:80", "XN--BCHER-KVA.example:080", "192.0.2.1:443", "[2001:db8::1]:443", "[::1]",
             "::1", "2001:db8::1:443", "[::1]x", "[::1", "example.com:65536", "example.com:8o", "a..b:1", "", ":80",
             "example.com:79", "example.com:1024");
-    private static final HostPortFormat BOUNDED = HostPortFormat.builder().allowIdn(false).allowNoPort(false)
+    private static final HostPortFormat BOUNDED = HostPortFormat.builder().refuseIdn(true).refuseNoPort(true)
             .minPort(80).maxPort(1023).build();
 
     @Test
@@ -107,8 +107,8 @@ class HostPortFormatTest {
                         format.tryReadHostPort(text), text);
             }
         }
-        assertEquals(false, BOUNDED.allowIdn());
-        assertEquals(false, BOUNDED.allowNoPort());
+        assertEquals(true, BOUNDED.refuseIdn());
+        assertEquals(true, BOUNDED.refuseNoPort());
         assertEquals(OptionalInt.of(80), BOUNDED.minPort());
         assertEquals(OptionalInt.of(1023), BOUNDED.maxPort());
         assertEquals(OptionalInt.empty(), HostPortFormat.STANDARD.maxPort());
@@ -129,18 +129,17 @@ class HostPortFormatTest {
         StringBuilder sink = new StringBuilder("kept");
         HostName idn = HostNameFormat.STANDARD.readHostName("bücher.example");
         HostName ldh = HostNameFormat.STANDARD.readHostName("example.com");
-        assertEquals(Constraint.ALLOW_IDN, assertThrows(HostPortConstraintException.class,
-                () -> BOUNDED.write(sink, HostPort.of(idn, 80))).constraint());
-        assertEquals(Constraint.ALLOW_NO_PORT, assertThrows(HostPortConstraintException.class,
-                () -> BOUNDED.write(sink, HostPort.of(ldh))).constraint());
+        assertEquals("HOST at 0", syntax(() -> BOUNDED.write(sink, HostPort.of(idn, 80))));
+        assertEquals("HOST at 0", syntax(() -> BOUNDED.write(sink, HostPort.of(idn))), "refuseIdn before refuseNoPort");
+        assertEquals("HOST at 0", syntax(() -> BOUNDED.write(sink, HostPort.of(idn, 8080))), "and before the bounds");
+        assertEquals("MISSING_PORT at 11", syntax(() -> BOUNDED.write(sink, HostPort.of(ldh))));
         assertEquals(Constraint.MIN_PORT, assertThrows(HostPortConstraintException.class,
                 () -> BOUNDED.write(sink, 0, 79)).constraint());
         assertEquals(Constraint.MAX_PORT, assertThrows(HostPortConstraintException.class,
                 () -> BOUNDED.write(sink, 0, 0, 1024)).constraint());
-        assertEquals(Constraint.ALLOW_NO_PORT, assertThrows(HostPortConstraintException.class,
-                () -> BOUNDED.write(sink, 0, 0, -1)).constraint());
-        assertEquals(Constraint.ALLOW_NO_PORT, assertThrows(HostPortConstraintException.class,
-                () -> BOUNDED.write(sink, "example.com:")).constraint());
+        assertEquals("MISSING_PORT at 4", syntax(() -> BOUNDED.write(sink, 0, 0, -1)));
+        assertEquals("MISSING_PORT at 7", syntax(() -> BOUNDED.write(sink, 0, -1)));
+        assertEquals("MISSING_PORT at 12", syntax(() -> BOUNDED.write(sink, "example.com:")));
         assertEquals(HostPortSyntaxException.Reason.UNBRACKETED_IPV6, assertThrows(HostPortSyntaxException.class,
                 () -> HostPortFormat.STANDARD.write(sink, "::1")).reason());
         for (Runnable write : List.<Runnable>of(() -> HostPortFormat.STANDARD.write(sink, 0, 65536),
@@ -167,6 +166,11 @@ class HostPortFormatTest {
         assertFalse(HostPortFormat.STANDARD.isWritable((CharSequence) null));
         assertTrue(BOUNDED.isWritable("example.com:443"));
         assertFalse(BOUNDED.isWritable("example.com:8080"));
+    }
+
+    private static String syntax(Runnable write) {
+        HostPortSyntaxException e = assertThrows(HostPortSyntaxException.class, write::run);
+        return e.reason() + " at " + e.index();
     }
 
     @Test
@@ -197,13 +201,6 @@ class HostPortFormatTest {
                     }
 
                     @Override
-                    public RuntimeException constraint(CharSequence text, int from, int to, HostPortFormat format,
-                            Constraint constraint) {
-                        formats.add(format);
-                        return answered;
-                    }
-
-                    @Override
                     public RuntimeException bound(CharSequence text, int from, int to, HostPortFormat format,
                             Constraint constraint, int port, int bound) {
                         formats.add(format);
@@ -214,13 +211,6 @@ class HostPortFormatTest {
                     @Override
                     public RuntimeException syntax(CharSequence text, HostPortFormat format,
                             HostPortSyntaxException.Reason reason, int index) {
-                        formats.add(format);
-                        return answered;
-                    }
-
-                    @Override
-                    public RuntimeException constraint(CharSequence text, HostPortFormat format,
-                            Constraint constraint) {
                         formats.add(format);
                         return answered;
                     }

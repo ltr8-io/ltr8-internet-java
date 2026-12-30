@@ -89,7 +89,7 @@ class PublicSurfaceTest {
                 "CidrConstraintException", "CidrConstraintException$Constraint", "CidrInet4Network",
                 "CidrInet4NetworkValue", "CidrInet6Network", "CidrInet6NetworkValue", "CidrNetwork",
                 "CidrSyntaxException", "CidrSyntaxException$Reason", "Host", "Host$Address", "HostName",
-                "HostNameConstraintException", "HostNameConstraintException$Constraint", "HostNameValue",
+                "HostNameValue",
                 "HostSyntaxException", "HostSyntaxException$Reason", "HostValue", "Idna", "Idna$Property",
                 "Idna$Violation", "Idna$Violation$Rule", "Inet4AddressValue", "Inet6AddressValue", "InternetAddress",
                 "InternetAddressConstraintException", "InternetAddressConstraintException$Constraint",
@@ -258,7 +258,7 @@ class PublicSurfaceTest {
                 InternetAddressParserException.class,
                 Set.of(InternetAddressSyntaxException.class, InternetAddressConstraintException.class),
                 CidrNetworkParserException.class, Set.of(CidrSyntaxException.class, CidrConstraintException.class),
-                HostParserException.class, Set.of(HostSyntaxException.class, HostNameConstraintException.class),
+                HostParserException.class, Set.of(HostSyntaxException.class),
                 HostPortParserException.class,
                 Set.of(HostPortSyntaxException.class, HostPortConstraintException.class),
                 IriReferenceParserException.class, Set.of(IriSyntaxException.class, IriConstraintException.class),
@@ -292,7 +292,7 @@ class PublicSurfaceTest {
         assertEquals(Set.of("constraint()", "bound()", "count()"), publicMembers(MailboxConstraintException.class));
         assertEquals(Set.of("constraint()", "bound()", "count()"), publicMembers(UriTemplateConstraintException.class));
         for (Class<?> type : List.of(InternetAddressConstraintException.class, CidrConstraintException.class,
-                HostNameConstraintException.class, HostPortConstraintException.class)) {
+                HostPortConstraintException.class)) {
             assertEquals(Set.of("constraint()"), publicMembers(type), type::toString);
         }
     }

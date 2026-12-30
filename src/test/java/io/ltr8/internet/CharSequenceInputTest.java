@@ -108,9 +108,9 @@ class CharSequenceInputTest {
             .build();
 
     private static final IriFormat WEB = IriFormat.builder().grammar(Iri.Grammar.URI).schemes(List.of("http"))
-            .allowFragment(false).build();
+            .refuseFragment(true).build();
 
-    private static final HostNameFormat ASCII_NAMES = HostNameFormat.builder().allowIdn(false).build();
+    private static final HostNameFormat ASCII_NAMES = HostNameFormat.builder().refuseIdn(true).build();
 
     private static final MailboxFormat WIDEST = MailboxFormat.builder().allowDotAtomDomain(true)
             .allowInternationalized(true).build();
@@ -380,7 +380,6 @@ class CharSequenceInputTest {
             }
             case InternetAddressConstraintException x -> reason = x.constraint();
             case CidrConstraintException x -> reason = x.constraint();
-            case HostNameConstraintException x -> reason = x.constraint();
             case IriConstraintException x -> reason = x.constraint();
             default -> throw new AssertionError("unexpected " + e, e);
         }

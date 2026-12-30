@@ -26,7 +26,7 @@ class IriFormatTest {
             "http://[::1/", "a b", "%zz", "mailto:user@example.com", "ftp://x", "https://x/" + "a".repeat(60));
     private static final IriFormat URI = IriFormat.builder().grammar(Iri.Grammar.URI).build();
     private static final IriFormat NARROW = IriFormat.builder().grammar(Iri.Grammar.URI).minLength(2).maxLength(40)
-            .schemes(List.of("https", "mailto")).allowRelative(false).allowFragment(false).build();
+            .schemes(List.of("https", "mailto")).refuseRelative(true).refuseFragment(true).build();
 
     @Test
     void aWriteReadsBackToTheSameReference() {
@@ -95,10 +95,10 @@ class IriFormatTest {
         assertEquals(Optional.empty(), IriFormat.STANDARD.schemes());
         assertEquals(2L, NARROW.minLength());
         assertEquals(0L, IriFormat.STANDARD.minLength());
-        assertEquals(true, IriFormat.STANDARD.allowRelative());
-        assertEquals(true, IriFormat.STANDARD.allowFragment());
-        assertEquals(false, NARROW.allowRelative());
-        assertEquals(false, NARROW.allowFragment());
+        assertEquals(false, IriFormat.STANDARD.refuseRelative());
+        assertEquals(false, IriFormat.STANDARD.refuseFragment());
+        assertEquals(true, NARROW.refuseRelative());
+        assertEquals(true, NARROW.refuseFragment());
     }
 
     /** What a read of a range from {@code offset} came to, its index counted from the range's start, no message. */
@@ -135,12 +135,13 @@ class IriFormatTest {
         Iri international = IriFormat.STANDARD.readIri("https://bücher.example/");
         assertEquals(IriSyntaxException.Reason.NON_ASCII, assertThrows(IriSyntaxException.class,
                 () -> URI.write(sink, international)).reason());
-        assertEquals(Constraint.ALLOW_RELATIVE, assertThrows(IriConstraintException.class,
-                () -> NARROW.write(sink, URI.readIri("/a"))).constraint());
+        assertEquals(IriSyntaxException.Reason.MISSING_SCHEME, assertThrows(IriSyntaxException.class,
+                () -> NARROW.write(sink, URI.readIri("/a"))).reason());
         assertEquals(Constraint.SCHEMES, assertThrows(IriConstraintException.class,
                 () -> NARROW.write(sink, "ftp://x")).constraint());
-        assertEquals(Constraint.ALLOW_FRAGMENT, assertThrows(IriConstraintException.class,
-                () -> NARROW.write(sink, "https://x#f")).constraint());
+        IriSyntaxException fragment = assertThrows(IriSyntaxException.class, () -> NARROW.write(sink, "ftp://x#f"));
+        assertEquals(IriSyntaxException.Reason.FRAGMENT, fragment.reason(), "a syntax refusal before schemes");
+        assertEquals(7, fragment.index());
         assertEquals(Constraint.MAX_LENGTH, assertThrows(IriConstraintException.class,
                 () -> NARROW.write(sink, "https://x/" + "a".repeat(40))).constraint());
         assertEquals("kept", sink.toString());
@@ -161,7 +162,7 @@ class IriFormatTest {
         int[] schemeEnd = {-2};
         long[] bound = {-2};
         List<Object> formats = new ArrayList<>();
-        IriFormat format = IriFormat.builder().allowRelative(false).maxLength(20)
+        IriFormat format = IriFormat.builder().schemes(List.of("http")).maxLength(20)
                 .readRefusal(new IriFormat.ReadRefusal() {
                     @Override
                     public RuntimeException syntax(CharSequence text, int from, int to, IriFormat format,
@@ -212,12 +213,12 @@ class IriFormatTest {
         assertSame(answered, assertThrows(RuntimeException.class, () -> format.readIri("/a")));
         assertEquals(-1, schemeEnd[0]);
         assertSame(answered, assertThrows(RuntimeException.class, () -> format.readIri("a b")));
-        assertSame(answered, assertThrows(RuntimeException.class, () -> format.readIri("a:" + "b".repeat(20))));
+        assertSame(answered, assertThrows(RuntimeException.class, () -> format.readIri("http:" + "b".repeat(17))));
         assertEquals(20L, bound[0]);
         assertSame(answered, assertThrows(RuntimeException.class, () -> format.write(new StringBuilder(), "/a")));
         assertSame(answered, assertThrows(RuntimeException.class, () -> format.write(new StringBuilder(), "a b")));
         assertSame(answered, assertThrows(RuntimeException.class, () -> format.write(new StringBuilder(),
-                "a:" + "b".repeat(20))));
+                "http:" + "b".repeat(17))));
         assertEquals(6, formats.size());
         for (Object handed : formats) {
             assertSame(format, handed, "each refusal is handed the format that refused");
@@ -227,7 +228,7 @@ class IriFormatTest {
                 fa) -> {
             throw new AssertionError("a value made of a reference refused");
         }));
-        assertEquals(Optional.of("a:"), format.tryReadString("a:"));
+        assertEquals(Optional.of("http:"), format.tryReadString("http:"));
         assertThrows(IllegalArgumentException.class, () -> IriFormat.builder().schemes(List.of()).build());
         assertThrows(IllegalArgumentException.class, () -> IriFormat.builder().maxLength(65_537).build());
         assertEquals("minLength is negative: -4294967296", assertThrows(IllegalArgumentException.class,

@@ -127,19 +127,7 @@ final class HeldWriteRefusals {
     }
 
     static HostNameFormat.WriteRefusal hostName(RuntimeException held) {
-        return new HostNameFormat.WriteRefusal() {
-            @Override
-            public RuntimeException syntax(CharSequence text, HostNameFormat format, HostSyntaxException.Reason reason,
-                    int index) {
-                return held;
-            }
-
-            @Override
-            public RuntimeException constraint(CharSequence text, HostNameFormat format,
-                    HostNameConstraintException.Constraint constraint) {
-                return held;
-            }
-        };
+        return (text, format, reason, index) -> held;
     }
 
     static HostFormat.WriteRefusal host(RuntimeException held) {
@@ -162,12 +150,6 @@ final class HeldWriteRefusals {
             @Override
             public RuntimeException syntax(CharSequence text, HostPortFormat format,
                     HostPortSyntaxException.Reason reason, int index) {
-                return held;
-            }
-
-            @Override
-            public RuntimeException constraint(CharSequence text, HostPortFormat format,
-                    HostPortConstraintException.Constraint constraint) {
                 return held;
             }
 

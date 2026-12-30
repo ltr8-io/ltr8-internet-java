@@ -401,33 +401,12 @@ final class RefusalIndexTest {
         };
     }
 
-    private static Reader hostName() {
+    private static Reader hostName(boolean refuseIdn) {
         HostNameFormat[] self = new HostNameFormat[1];
-        self[0] = HostNameFormat.builder().readRefusal(new HostNameFormat.ReadRefusal() {
-            @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, HostNameFormat format,
-                    HostSyntaxException.Reason reason, int index) {
-                return new Refused(format, self[0], "syntax", reason, index, null);
-            }
-
-            @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, HostNameFormat format,
-                    HostNameConstraintException.Constraint constraint) {
-                return new Refused(format, self[0], "constraint", constraint, NONE, null);
-            }
-        }).writeRefusal(new HostNameFormat.WriteRefusal() {
-            @Override
-            public RuntimeException syntax(CharSequence text, HostNameFormat format,
-                    HostSyntaxException.Reason reason, int index) {
-                return new Refused(format, self[0], "syntax", reason, index, null);
-            }
-
-            @Override
-            public RuntimeException constraint(CharSequence text, HostNameFormat format,
-                    HostNameConstraintException.Constraint constraint) {
-                return new Refused(format, self[0], "constraint", constraint, NONE, null);
-            }
-        }).build();
+        self[0] = HostNameFormat.builder().refuseIdn(refuseIdn).readRefusal((text, from, to, format, reason, index) ->
+                new Refused(format, self[0], "syntax", reason, index, null))
+                .writeRefusal((text, format, reason, index) -> new Refused(format, self[0], "syntax", reason, index,
+                        null)).build();
         HostNameFormat f = self[0];
         return new Reader() {
             public void read(CharSequence text, int from, int to) {
@@ -480,19 +459,14 @@ final class RefusalIndexTest {
         };
     }
 
-    private static Reader hostPort() {
+    private static Reader hostPort(boolean refuseIdn, boolean refuseNoPort) {
         HostPortFormat[] self = new HostPortFormat[1];
-        self[0] = HostPortFormat.builder().readRefusal(new HostPortFormat.ReadRefusal() {
+        self[0] = HostPortFormat.builder().refuseIdn(refuseIdn).refuseNoPort(refuseNoPort)
+                .readRefusal(new HostPortFormat.ReadRefusal() {
             @Override
             public RuntimeException syntax(CharSequence text, int from, int to, HostPortFormat format,
                     HostPortSyntaxException.Reason reason, int index) {
                 return new Refused(format, self[0], "syntax", reason, index, null);
-            }
-
-            @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, HostPortFormat format,
-                    HostPortConstraintException.Constraint constraint) {
-                return new Refused(format, self[0], "constraint", constraint, NONE, null);
             }
 
             @Override
@@ -505,12 +479,6 @@ final class RefusalIndexTest {
             public RuntimeException syntax(CharSequence text, HostPortFormat format,
                     HostPortSyntaxException.Reason reason, int index) {
                 return new Refused(format, self[0], "syntax", reason, index, null);
-            }
-
-            @Override
-            public RuntimeException constraint(CharSequence text, HostPortFormat format,
-                    HostPortConstraintException.Constraint constraint) {
-                return new Refused(format, self[0], "constraint", constraint, NONE, null);
             }
 
             @Override
@@ -617,11 +585,11 @@ final class RefusalIndexTest {
         };
     }
 
-    private static IriFormat iriFormat(Iri.Grammar grammar, List<String> schemes, boolean allowRelative,
-            boolean allowFragment) {
+    private static IriFormat iriFormat(Iri.Grammar grammar, List<String> schemes, boolean refuseRelative,
+            boolean refuseFragment) {
         IriFormat[] self = new IriFormat[1];
-        IriFormat.Builder builder = IriFormat.builder().grammar(grammar).allowRelative(allowRelative)
-                .allowFragment(allowFragment)
+        IriFormat.Builder builder = IriFormat.builder().grammar(grammar).refuseRelative(refuseRelative)
+                .refuseFragment(refuseFragment)
                 .readRefusal(new IriFormat.ReadRefusal() {
                     @Override
                     public RuntimeException syntax(CharSequence text, int from, int to, IriFormat format,
@@ -666,9 +634,9 @@ final class RefusalIndexTest {
         return self[0];
     }
 
-    private static Reader iri(Iri.Grammar grammar, List<String> schemes, boolean allowRelative,
-            boolean allowFragment) {
-        IriFormat f = iriFormat(grammar, schemes, allowRelative, allowFragment);
+    private static Reader iri(Iri.Grammar grammar, List<String> schemes, boolean refuseRelative,
+            boolean refuseFragment) {
+        IriFormat f = iriFormat(grammar, schemes, refuseRelative, refuseFragment);
         return new Reader() {
             public void read(CharSequence text, int from, int to) {
                 f.readString(text, from, to);
@@ -759,11 +727,11 @@ final class RefusalIndexTest {
             case "ipv6" -> inet6();
             case "cidr4", "cidr4-network" -> cidr4();
             case "cidr6", "cidr6-network" -> cidr6();
-            case "host-name" -> hostName();
+            case "host-name" -> hostName(false);
             case "host" -> host();
-            case "host-port" -> hostPort();
-            case "iri-reference" -> iri(Iri.Grammar.IRI, null, true, true);
-            case "uri-reference" -> iri(Iri.Grammar.URI, null, true, true);
+            case "host-port" -> hostPort(false, false);
+            case "iri-reference" -> iri(Iri.Grammar.IRI, null, false, false);
+            case "uri-reference" -> iri(Iri.Grammar.URI, null, false, false);
             case "uri-template" -> template(4);
             default -> null;
         };
@@ -838,11 +806,19 @@ final class RefusalIndexTest {
             assertTrue(judge(text[0] + " " + text[1], Objects.requireNonNull(reader(text[0], Map.of())), text[1], null),
                     () -> text[0] + " admits " + text[1]);
         }
-        assertTrue(judge("iri-reference schemes", iri(Iri.Grammar.IRI, List.of("https"), true, true), "http://ex",
+        assertTrue(judge("iri-reference schemes", iri(Iri.Grammar.IRI, List.of("https"), false, false), "http://ex",
                 null));
-        assertTrue(judge("iri-reference relative", iri(Iri.Grammar.IRI, null, false, true), "//ex/a", null));
-        assertTrue(judge("iri-reference fragment", iri(Iri.Grammar.IRI, null, true, false), "http://ex#f", null));
-        assertTrue(judge("iri-reference fragment", iri(Iri.Grammar.IRI, null, true, false), "a#f", null));
+        assertTrue(judge("iri-reference relative", iri(Iri.Grammar.IRI, null, true, false), "//ex/a", null));
+        assertTrue(judge("uri-reference relative", iri(Iri.Grammar.URI, null, true, false), "#f", null));
+        assertTrue(judge("iri-reference fragment", iri(Iri.Grammar.IRI, null, false, true), "http://ex#f", null));
+        assertTrue(judge("iri-reference fragment", iri(Iri.Grammar.IRI, null, false, true), "a#f", null));
+        assertTrue(judge("uri-reference fragment", iri(Iri.Grammar.URI, null, false, true), "a#", null));
+        assertTrue(judge("host-name internationalized", hostName(true), "a.xn--a.b", null));
+        assertTrue(judge("host-name internationalized", hostName(true), "a.b\u00FCcher", null));
+        assertTrue(judge("host-port internationalized", hostPort(true, false), "a.b\u00FCcher:80", null));
+        assertTrue(judge("host-port no port", hostPort(false, true), "a.example", null));
+        assertTrue(judge("host-port no port", hostPort(false, true), "a.example:", null));
+        assertTrue(judge("host-port no port", hostPort(true, true), "[::1]", null));
         assertTrue(judge("uri-template level", template(1), "{+a}", null));
         assertTrue(judge("mailbox length", mailbox(Map.of("allow_dot_atom_domain", true, "max_length",
                 BigInteger.TEN)), "abcdefghij@k", null));
@@ -851,20 +827,20 @@ final class RefusalIndexTest {
 
     @Test
     void aSchemeEndIsIntoTheTextAndMinusOneWhereThereIsNone() {
-        IriFormat https = iriFormat(Iri.Grammar.IRI, List.of("https"), true, true);
+        IriFormat https = iriFormat(Iri.Grammar.IRI, List.of("https"), false, false);
         assertEquals(new Seen("constraint", IriConstraintException.Constraint.SCHEMES, 4, null),
                 seen(() -> https.readString("http://ex")));
         assertEquals(new Seen("constraint", IriConstraintException.Constraint.SCHEMES, 7, null),
                 seen(() -> https.readString("%%%http://ex%%%", 3, 12)));
-        IriFormat absolute = iriFormat(Iri.Grammar.IRI, null, false, true);
-        assertEquals(new Seen("constraint", IriConstraintException.Constraint.ALLOW_RELATIVE, -1, null),
+        IriFormat absolute = iriFormat(Iri.Grammar.IRI, null, true, false);
+        assertEquals(new Seen("syntax", IriSyntaxException.Reason.MISSING_SCHEME, 3, null),
                 seen(() -> absolute.readString("%%%//ex%%%", 3, 7)));
     }
 
     @Test
     void aValueWriteHandsAnIndexIntoTheValuesOwnText() {
         Iri iri = IriFormat.STANDARD.readIri("http://ex/\u00E9");
-        IriFormat uri = iriFormat(Iri.Grammar.URI, null, true, true);
+        IriFormat uri = iriFormat(Iri.Grammar.URI, null, false, false);
         Seen read = seen(() -> uri.readString(iri.text()));
         assertEquals("syntax", read.kind());
         assertEquals(10, read.index());

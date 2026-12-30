@@ -65,7 +65,7 @@ class HostPortAndUriTemplateInputTest {
 
     private static final HostPortFormat HOST_PORT = HostPortFormat.STANDARD;
 
-    private static final HostPortFormat BOUNDED = HostPortFormat.builder().allowIdn(false).allowNoPort(false)
+    private static final HostPortFormat BOUNDED = HostPortFormat.builder().refuseIdn(true).refuseNoPort(true)
             .minPort(80).maxPort(8080).build();
 
     private static final UriTemplateFormat TEMPLATE = UriTemplateFormat.STANDARD;
