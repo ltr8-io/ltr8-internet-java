@@ -32,8 +32,12 @@ What a caller of 1.0.1 gains, loses and must change.
   `HostNameFormat.ReadRefusal.constraint` and `WriteRefusal.constraint` are removed. `HostParserException` stays, and
   permits `HostSyntaxException` alone. `HostNameFormat`'s `ReadRefusal` and `WriteRefusal` have the one method
   `syntax`, so a lambda is one.
-- **`HostPortSyntaxException.detail` takes the option.** `detail(text, from, to, refuseIdn, reason, index)` words a
-  `HOST` refused under `refuseIdn`, whose cause the five-argument form, of no option, does not give.
+- **A host and port's syntax refusal is handed the host's reason.** `HostPortFormat.ReadRefusal.syntax` and
+  `WriteRefusal.syntax` take, last, an `Optional<HostSyntaxException.Reason>`: for `HOST` and `HOST_TOO_LONG` the
+  reason of the library's own refusal's cause, under the format's options, `refuseIdn` among them, and empty for
+  every other reason. A caller's refusal words it in one line,
+  `HostPortSyntaxException.detail(text, from, to, reason, index, host)`. The five-argument `detail` is removed: it
+  read with no option, and so worded another cause for a `HOST` refused under `refuseIdn`.
 - **A host name `refuseIdn` refuses allocates less.** It is refused before IDNA2008 judges the label: a throwing read
   of `bücher.example` allocates 3,256 bytes, where it allocated 5,160, and its `tryRead`, its `isValid` and a refused
   write of its text allocate nothing, where they allocated 2,368.

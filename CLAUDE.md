@@ -271,7 +271,9 @@ Each is easy to break silently; the test that holds it is named, or it says that
   from it. A host's and a reference's sentence is built by reading the text again (`HostSyntaxException.detail`,
   `IriSyntaxException.detail`), since a refusal function is handed the reason and index alone, under the option that
   gives the reason where one does (`INTERNATIONALIZED_LABEL`, `MISSING_PORT`, `MISSING_SCHEME`, `FRAGMENT`); a host and
-  port's `HOST` under `refuseIdn` is worded by `HostPortSyntaxException.detail` with the option; the judgement builds
+  port's syntax refusal is also handed the host's reason, an `Optional` present for `HOST` and `HOST_TOO_LONG` alone
+  and one of `HostPortSyntaxException`'s constants, so that handing it allocates nothing, and
+  `HostPortSyntaxException.detail` takes it in place of an option (`HostPortHostReasonTest`); the judgement builds
   its words only when asked for them (`HostJudgement.WORDS`, `IriGrammar.WORDS`), and a read that is not asked
   allocates nothing for a refusal, which the `…ParseAllocationTest` classes measure. An internationalized label is
   the exception: its IDNA2008 checks answer with an `Idna.Violation` and a predicate, asked for or not.
@@ -350,7 +352,8 @@ Each is easy to break silently; the test that holds it is named, or it says that
   host's numbers it leaves to `AddressGrammar.admitIpv6`, with the port's `:` passed in place of a prefix length),
   so that no function capturing the port is made per call. Change how `Host` routes a text and change both:
   `HostPortTest.hostGrammarsPackedJudgementIsHostsReading` holds them to one verdict, and `HostPortSyntaxException`'s
-  cause is built by `HostSyntaxException.of`, which throws where they disagree.
+  cause is built by `HostSyntaxException.of` from the host's reason the read hands it, with no second judgement, and
+  throws where the two readings disagree.
 - `UriTemplate` refuses a literal `'`, as RFC 6570 §2.1's ABNF does, though two cases of the uritemplate-test corpus
   expect it read; an exploded pair with an empty value follows §3.2.1, not Appendix A's hint. Neither is a bug to fix
   toward the corpus or the hint: the README's table is the ruling
