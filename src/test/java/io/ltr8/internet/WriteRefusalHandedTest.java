@@ -203,15 +203,15 @@ class WriteRefusalHandedTest {
     @Test
     void aHostNameIsHandedAsTheTextItHolds() throws Throwable {
         Recorded refusal = new Recorded();
-        HostNameFormat ascii = HostNameFormat.builder().allowIdn(false)
+        HostNameFormat ascii = HostNameFormat.builder().refuseIdn(true)
                 .writeRefusal(refusal.as(HostNameFormat.WriteRefusal.class)).build();
-        HostName idn = HostNameFormat.STANDARD.readHostName("B\u00FCcher.example");
-        HostNameConstraintException.Constraint allowIdn = HostNameConstraintException.Constraint.ALLOW_IDN;
+        HostName idn = HostNameFormat.STANDARD.readHostName("www.B\u00FCcher.example");
+        HostSyntaxException.Reason internationalized = HostSyntaxException.Reason.INTERNATIONALIZED_LABEL;
         StringBuilder sink = sink();
         assertEquals(idn.unicode(), appended(s -> HostNameFormat.STANDARD.write(s, idn)));
-        refusal.refuses(() -> ascii.write(sink, idn), sink, "constraint", idn.unicode(), ascii, allowIdn);
+        refusal.refuses(() -> ascii.write(sink, idn), sink, "syntax", idn.unicode(), ascii, internationalized, 4);
         String text = "b\u00FCcher.example";
-        refusal.refuses(() -> ascii.write(sink, text), sink, "constraint", text, ascii, allowIdn);
+        refusal.refuses(() -> ascii.write(sink, text), sink, "syntax", text, ascii, internationalized, 0);
         String broken = "a..b";
         refusal.refuses(() -> ascii.write(sink, broken), sink, "syntax", broken, ascii,
                 HostSyntaxException.Reason.EMPTY_LABEL, 2);
@@ -221,7 +221,7 @@ class WriteRefusalHandedTest {
     @Test
     void aHostAndPortIsHandedAsTheTextItsWriteAppends() throws Throwable {
         Recorded refusal = new Recorded();
-        HostPortFormat format = HostPortFormat.builder().maxPort(9000).allowIdn(false)
+        HostPortFormat format = HostPortFormat.builder().maxPort(9000).refuseIdn(true)
                 .writeRefusal(refusal.as(HostPortFormat.WriteRefusal.class)).build();
         HostPort high = HostPortFormat.STANDARD.readHostPort("example.com:9001");
         HostPortConstraintException.Constraint max = HostPortConstraintException.Constraint.MAX_PORT;
@@ -236,8 +236,15 @@ class WriteRefusalHandedTest {
         String text = "example.com:9001";
         refusal.refuses(() -> format.write(sink, text), sink, "bound", text, format, max, 9001, 9000);
         HostPort idn = HostPortFormat.STANDARD.readHostPort("b\u00FCcher.example:80");
-        refusal.refuses(() -> format.write(sink, idn), sink, "constraint", new Spelled("b\u00FCcher.example:80"),
-                format, HostPortConstraintException.Constraint.ALLOW_IDN);
+        refusal.refuses(() -> format.write(sink, idn), sink, "syntax", new Spelled("b\u00FCcher.example:80"),
+                format, HostPortSyntaxException.Reason.HOST, 0);
+        HostPortFormat ported = HostPortFormat.builder().refuseNoPort(true)
+                .writeRefusal(refusal.as(HostPortFormat.WriteRefusal.class)).build();
+        HostPort bare = HostPortFormat.STANDARD.readHostPort("example.com:");
+        refusal.refuses(() -> ported.write(sink, bare), sink, "syntax", new Spelled("example.com"), ported,
+                HostPortSyntaxException.Reason.MISSING_PORT, 11);
+        refusal.refuses(() -> ported.write(sink, 1L, 2L, -1), sink, "syntax", new Spelled("[::1:0:0:0:2]"), ported,
+                HostPortSyntaxException.Reason.MISSING_PORT, 13);
         refusal.refuses(() -> format.write(sink, 0x0A000001, 65536), sink, "unwritable", format,
                 InternetTextException.Reason.PORT);
         refusal.refuses(() -> format.write(sink, 1L, 2L, -2), sink, "unwritable", format,
@@ -266,11 +273,16 @@ class WriteRefusalHandedTest {
         mailboxes.refuses(() -> ascii.write(sink, wide), sink, "syntax", wide.toString(), ascii,
                 MailboxSyntaxException.Reason.CHARACTER, 0);
         Recorded references = new Recorded();
-        IriFormat absolute = IriFormat.builder().allowRelative(false)
+        IriFormat absolute = IriFormat.builder().refuseRelative(true)
                 .writeRefusal(references.as(IriFormat.WriteRefusal.class)).build();
         Iri relative = IriFormat.STANDARD.readIri("a/b");
-        references.refuses(() -> absolute.write(sink, relative), sink, "constraint", relative.text(),
-                absolute, IriConstraintException.Constraint.ALLOW_RELATIVE, -1);
+        references.refuses(() -> absolute.write(sink, relative), sink, "syntax", relative.text(),
+                absolute, IriSyntaxException.Reason.MISSING_SCHEME, 0);
+        IriFormat web = IriFormat.builder().schemes(List.of("https")).refuseFragment(true)
+                .writeRefusal(references.as(IriFormat.WriteRefusal.class)).build();
+        Iri fragment = IriFormat.STANDARD.readIri("http:a#b");
+        references.refuses(() -> web.write(sink, fragment), sink, "syntax", fragment.text(), web,
+                IriSyntaxException.Reason.FRAGMENT, 6);
         IriFormat shortest = IriFormat.builder().maxLength(2)
                 .writeRefusal(references.as(IriFormat.WriteRefusal.class)).build();
         references.refuses(() -> shortest.write(sink, relative), sink, "length", shortest,

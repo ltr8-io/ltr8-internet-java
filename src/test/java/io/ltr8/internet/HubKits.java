@@ -406,7 +406,7 @@ final class HubKits {
         kits.put("cidr6", new StaticsKit(CidrInet6Network.class, 16));
         kits.put("eui48", new EuiKit(EuiFormat.Width.EUI_48));
         kits.put("eui64", new EuiKit(EuiFormat.Width.EUI_64));
-        kits.put("host-name", new Kit(HostNameFormat.class, "HostName", "HostNameValue", Set.of("allow_idn")) {
+        kits.put("host-name", new Kit(HostNameFormat.class, "HostName", "HostNameValue", Set.of()) {
             @Override
             Object function() {
                 return (HostNameValue<Object>) (text, from, to, idn) ->
@@ -469,7 +469,7 @@ final class HubKits {
             }
         });
         kits.put("host-port", new Kit(HostPortFormat.class, "HostPort", "HostPortValue",
-                Set.of("allow_idn", "allow_no_port", "min_port", "max_port")) {
+                Set.of("min_port", "max_port")) {
             @Override
             Object function() {
                 return new HostPortValue<Object>() {
@@ -808,7 +808,7 @@ final class HubKits {
         private final Iri.Grammar grammar;
 
         ReferenceKit(Iri.Grammar grammar) {
-            super(IriFormat.class, "Iri", "IriValue", Set.of("schemes", "allow_relative", "allow_fragment"));
+            super(IriFormat.class, "Iri", "IriValue", Set.of("schemes"));
             this.grammar = grammar;
         }
 

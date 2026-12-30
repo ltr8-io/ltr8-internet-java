@@ -17,18 +17,18 @@ import io.ltr8.internet.CidrInet6NetworkValue;
 import io.ltr8.internet.Host;
 import io.ltr8.internet.HostFormat;
 import io.ltr8.internet.HostName;
-import io.ltr8.internet.HostNameConstraintException;
 import io.ltr8.internet.HostNameFormat;
 import io.ltr8.internet.HostPort;
 import io.ltr8.internet.HostPortFormat;
+import io.ltr8.internet.HostSyntaxException;
 import io.ltr8.internet.Ipv4AddressFormat;
 import io.ltr8.internet.Inet4AddressValue;
 import io.ltr8.internet.Ipv6AddressFormat;
 import io.ltr8.internet.Inet6AddressValue;
 import io.ltr8.internet.InternetAddressConstraintException;
 import io.ltr8.internet.Iri;
-import io.ltr8.internet.IriConstraintException;
 import io.ltr8.internet.IriFormat;
+import io.ltr8.internet.IriSyntaxException;
 import io.ltr8.internet.EuiFormat;
 import io.ltr8.internet.MacAddressSyntaxException;
 import io.ltr8.internet.MacAddressValue;
@@ -88,21 +88,21 @@ class TsonTieTest {
     record MacType() {
     }
 
-    record HostnameType(boolean allowIdn) {
+    record HostnameType(boolean refuseIdn) {
     }
 
     record HostType() {
     }
 
-    record HostPortType(boolean allowIdn, boolean allowNoPort, Optional<Long> minPort, Optional<Long> maxPort) {
+    record HostPortType(boolean refuseIdn, boolean refuseNoPort, Optional<Long> minPort, Optional<Long> maxPort) {
     }
 
     record UriType(Optional<Long> minLength, Optional<Long> maxLength, Optional<List<String>> schemes,
-            boolean allowRelative, boolean allowFragment) {
+            boolean refuseRelative, boolean refuseFragment) {
     }
 
     record IriType(Optional<Long> minLength, Optional<Long> maxLength, Optional<List<String>> schemes,
-            boolean allowRelative, boolean allowFragment) {
+            boolean refuseRelative, boolean refuseFragment) {
     }
 
     record EmailType(Optional<Long> minLength, Optional<Long> maxLength) {
@@ -147,7 +147,7 @@ class TsonTieTest {
     }
 
     static HostNameFormat configure(HostnameType facets) {
-        return HostNameFormat.builder().allowIdn(facets.allowIdn()).build();
+        return HostNameFormat.builder().refuseIdn(facets.refuseIdn()).build();
     }
 
     static HostFormat configure(HostType facets) {
@@ -155,8 +155,8 @@ class TsonTieTest {
     }
 
     static HostPortFormat configure(HostPortType facets) {
-        HostPortFormat.Builder builder = HostPortFormat.builder().allowIdn(facets.allowIdn())
-                .allowNoPort(facets.allowNoPort());
+        HostPortFormat.Builder builder = HostPortFormat.builder().refuseIdn(facets.refuseIdn())
+                .refuseNoPort(facets.refuseNoPort());
         facets.minPort().ifPresent(port -> builder.minPort(Math.toIntExact(port)));
         facets.maxPort().ifPresent(port -> builder.maxPort(Math.toIntExact(port)));
         return builder.build();
@@ -164,18 +164,18 @@ class TsonTieTest {
 
     static IriFormat configure(UriType facets) {
         return reference(Iri.Grammar.URI, facets.minLength(), facets.maxLength(), facets.schemes(),
-                facets.allowRelative(), facets.allowFragment());
+                facets.refuseRelative(), facets.refuseFragment());
     }
 
     static IriFormat configure(IriType facets) {
         return reference(Iri.Grammar.IRI, facets.minLength(), facets.maxLength(), facets.schemes(),
-                facets.allowRelative(), facets.allowFragment());
+                facets.refuseRelative(), facets.refuseFragment());
     }
 
     private static IriFormat reference(Iri.Grammar grammar, Optional<Long> minLength, Optional<Long> maxLength,
-            Optional<List<String>> schemes, boolean allowRelative, boolean allowFragment) {
-        IriFormat.Builder builder = IriFormat.builder().grammar(grammar).allowRelative(allowRelative)
-                .allowFragment(allowFragment);
+            Optional<List<String>> schemes, boolean refuseRelative, boolean refuseFragment) {
+        IriFormat.Builder builder = IriFormat.builder().grammar(grammar).refuseRelative(refuseRelative)
+                .refuseFragment(refuseFragment);
         minLength.ifPresent(length -> builder.minLength(Math.toIntExact(length)));
         maxLength.ifPresent(length -> builder.maxLength(Math.toIntExact(length)));
         schemes.ifPresent(builder::schemes);
@@ -358,23 +358,23 @@ class TsonTieTest {
         assertEquals(0x001A2B3C4D5EL, (long) macLong.read().invokeExact((CharSequence) "00-1A-2B-3C-4D-5E"));
         assertThrows(MacAddressSyntaxException.class, () -> read(macLong, "00-1A-2B-3C-4D"));
 
-        Tie name = tie(configure(new HostnameType(false)), HostName.class);
+        Tie name = tie(configure(new HostnameType(true)), HostName.class);
         assertEquals("example.com", write(name, read(name, "Example.COM")));
-        assertThrows(HostNameConstraintException.class, () -> read(name, "bücher.example"));
+        assertThrows(HostSyntaxException.class, () -> read(name, "bücher.example"));
 
         Tie host = tie(configure(new HostType()), Host.class);
         assertEquals("2001:db8::1", write(host, read(host, "[2001:db8::1]")));
 
-        Tie hostPort = tie(configure(new HostPortType(true, false, Optional.empty(), Optional.of(1023L))),
+        Tie hostPort = tie(configure(new HostPortType(false, true, Optional.empty(), Optional.of(1023L))),
                 HostPort.class);
         assertEquals("[::1]:443", write(hostPort, read(hostPort, "[::1]:0443")));
 
         Tie uri = tie(configure(new UriType(Optional.empty(), Optional.empty(), Optional.of(List.of("https")),
-                false, true)), Iri.class);
+                true, false)), Iri.class);
         assertEquals("HTTPS://example.com/a", write(uri, read(uri, "HTTPS://example.com/a")));
-        assertThrows(IriConstraintException.class, () -> read(uri, "/a"));
+        assertThrows(IriSyntaxException.class, () -> read(uri, "/a"));
 
-        Tie iri = tie(configure(new IriType(Optional.empty(), Optional.of(64L), Optional.empty(), true, true)),
+        Tie iri = tie(configure(new IriType(Optional.empty(), Optional.of(64L), Optional.empty(), false, false)),
                 Iri.class);
         assertEquals("/bücher", write(iri, read(iri, "/bücher")));
 
@@ -391,9 +391,10 @@ class TsonTieTest {
         List<Object> formats = List.of(configure(new Ipv4Type(Optional.empty(), List.of())), configure(new Ipv6Type(
                 Optional.empty(), List.of())), configure(new Cidr4Type(Optional.empty(), Optional.empty(),
                 Optional.empty(), List.of())), configure(new Cidr6Type(Optional.empty(), Optional.empty(),
-                Optional.empty(), List.of())), configure(new MacType()), configure(new HostnameType(true)),
-                configure(new HostType()), configure(new HostPortType(true, true, Optional.empty(), Optional.empty())),
-                configure(new IriType(Optional.empty(), Optional.empty(), Optional.empty(), true, true)),
+                Optional.empty(), List.of())), configure(new MacType()), configure(new HostnameType(false)),
+                configure(new HostType()), configure(new HostPortType(false, false, Optional.empty(),
+                        Optional.empty())),
+                configure(new IriType(Optional.empty(), Optional.empty(), Optional.empty(), false, false)),
                 configure(new EmailType(Optional.empty(), Optional.empty())), configure(new UriTemplateType(
                         Optional.empty(), Optional.empty(), Optional.empty())));
         List<String> texts = List.of("192.0.2.1", "2001:DB8::1", "192.0.2.0/24", "2001:DB8::/32", "00:1a:2b:3c:4d:5e",

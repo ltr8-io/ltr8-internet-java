@@ -1,14 +1,11 @@
 package io.ltr8.internet;
 
-import io.ltr8.internet.HostNameConstraintException.Constraint;
-
 /**
  * Reads a host name and judges it against the options: the engine of {@link HostNameFormat}, from
  * {@link HostName#parser()}. Immutable, and safe to share between threads.
  *
  * <p>{@link #read} is handed the value function and the refusal of each call: the format's read passes its own, and its
- * {@code tryRead} and {@code isValid} pass an {@link Answer}, which builds no refusal. A name the options refuse is
- * never built.
+ * {@code tryRead} and {@code isValid} pass an {@link Answer}, which builds no refusal. A name refused is never built.
  *
  * <p>Text is any {@link CharSequence}, read as {@link HostName} reads it, as a range {@code [from, to)}, or a range of
  * octets in a {@code byte[]}, read as UTF-8: each maximal subpart of octets that are not well-formed UTF-8 is read as
@@ -17,14 +14,14 @@ import io.ltr8.internet.HostNameConstraintException.Constraint;
  */
 final class HostNameParser {
 
-    private final boolean allowIdn;
+    private final boolean refuseIdn;
 
     private HostNameParser(Builder builder) {
-        this.allowIdn = builder.allowIdn;
+        this.refuseIdn = builder.refuseIdn;
     }
 
-    public boolean allowIdn() {
-        return allowIdn;
+    public boolean refuseIdn() {
+        return refuseIdn;
     }
 
     /**
@@ -41,16 +38,12 @@ final class HostNameParser {
                 return (R) HostName.plain(text, from, to, plain);
             }
         }
-        long judged = HostName.judgeAny(text, from, to, null);
+        long judged = HostName.judgeAny(text, from, to, refuseIdn, null);
         if (judged >= 0) {
             return refusal instanceof Answer<?> answer ? (R) answer.answer() : ((HostRefusal<R>) refusal).syntax(
                     Octets.of(text), from, to, HostName.REASONS[HostName.reason(judged)], HostName.index(judged));
         }
         boolean idn = judged == HostName.IDN;
-        if (idn && !allowIdn) {
-            return refusal instanceof Answer<?> answer ? (R) answer.answer()
-                    : ((HostNameRefusal<R>) refusal).constraint(Octets.of(text), from, to, Constraint.ALLOW_IDN);
-        }
         return value == HostName.NEW ? (R) HostName.build(text, from, to, idn)
                 : ((HostNameValue<R>) value).of(Octets.of(text), from, to, idn);
     }
@@ -58,17 +51,17 @@ final class HostNameParser {
     /** The options of a {@link HostNameParser}, each at its default until given; an option given twice is the second. */
     public static final class Builder {
 
-        private boolean allowIdn = true;
+        private boolean refuseIdn;
 
         Builder() {
         }
 
         /**
-         * Whether a name may hold an internationalized label, written as a U-label or an A-label alike; true, the
-         * default, admits one.
+         * Whether a name holding an internationalized label, written as a U-label or an A-label alike, is refused, for
+         * {@link HostSyntaxException.Reason#INTERNATIONALIZED_LABEL}; false, the default, reads one.
          */
-        public Builder allowIdn(boolean allow) {
-            allowIdn = allow;
+        public Builder refuseIdn(boolean refuse) {
+            refuseIdn = refuse;
             return this;
         }
 

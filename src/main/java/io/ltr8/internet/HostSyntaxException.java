@@ -11,7 +11,8 @@ import java.util.Optional;
  * ({@code EMPTY}, {@code PERCENT_ENCODED}, {@code TRAILING_DOT}); then each label from the left, wholly before the
  * next; then the name ({@code LAST_LABEL_DIGIT}, {@code BIDI_RULE}, {@code NAME_TOO_LONG}). A label is
  * {@code EMPTY_LABEL}; or {@code LABEL_TOO_LONG} where its size alone tells, at more than 63 characters, or more than 59
- * where one is beyond ASCII; or else judged by its form, then {@code LABEL_TOO_LONG}. An ASCII label beginning
+ * where one is beyond ASCII; or, under {@code refuseIdn}, {@code INTERNATIONALIZED_LABEL} where it begins {@code xn--}
+ * or holds a character beyond ASCII; or else judged by its form, then {@code LABEL_TOO_LONG}. An ASCII label beginning
  * {@code xn--} (any case) is an A-label: {@code NOT_AN_A_LABEL} where it does not decode to a label beyond ASCII,
  * its U-label's checks, then {@code NOT_AN_A_LABEL} where the U-label does not encode back to it. Another ASCII
  * label is an LDH label: {@code LABEL_CHARACTER}, {@code LABEL_HYPHEN}, {@code RESERVED_HYPHENS}. A label beyond
@@ -42,6 +43,14 @@ public final class HostSyntaxException extends HostParserException {
 
         /** A label is empty: the text begins with a dot or holds two together; the index is the dot ending it. */
         EMPTY_LABEL,
+
+        /**
+         * Under {@code refuseIdn}, a label is internationalized: it begins {@code xn--} in any case, or holds a
+         * character beyond ASCII, a surrogate standing alone and, read from octets, a maximal subpart of an ill-formed
+         * sequence among them. It is judged once the label's size is, before IDNA2008's checks of it; the index is
+         * the label's first character. {@link Host} never gives it.
+         */
+        INTERNATIONALIZED_LABEL,
 
         /**
          * A label beginning {@code xn--} is not the A-label of a U-label: the rest does not decode by Punycode to a
@@ -155,8 +164,10 @@ public final class HostSyntaxException extends HostParserException {
         if (reason == Reason.ZONE_IDENTIFIER || reason == Reason.NOT_IPV6 || reason == Reason.NOT_IPV4) {
             judgement = HostGrammar.read(source, from, to, null, HostJudgement.WORDS);
         } else {
+            // Only refuseIdn gives its reason, and it adds a refusal to the reading without it and moves no other.
             HostJudgement[] words = new HostJudgement[1];
-            judgement = HostName.judgeAny(source, from, to, words) >= 0 ? words[0] : null;
+            judgement = HostName.judgeAny(source, from, to, reason == Reason.INTERNATIONALIZED_LABEL, words) >= 0
+                    ? words[0] : null;
         }
         if (judgement == null || judgement.reason() != reason || judgement.index() != index) {
             throw new IllegalArgumentException("the text is not refused as " + reason + " at index " + index);

@@ -35,9 +35,10 @@ final class HostGrammar {
      * {@link #read}'s judgement of the host over {@code [from, to)} with nothing built and no function called, for a
      * format that holds a host and carries more than {@code HostValue} passes: a refusal as {@link HostName#refusal}
      * packs one, {@link HostName#LDH} or {@link HostName#IDN} for a name, {@link #IPV6_ADDRESS}, or
-     * {@link #IPV4_ADDRESS} with the address. An IPv6 address's numbers are its caller's to read.
+     * {@link #IPV4_ADDRESS} with the address. An IPv6 address's numbers are its caller's to read. With
+     * {@code refuseIdn}, a name is judged as {@link HostName#judge} judges it with that option.
      */
-    static long judge(Object text, int from, int to) {
+    static long judge(Object text, int from, int to, boolean refuseIdn) {
         boolean bracketed = to > from && Octets.at(text, from) == '[';
         if (bracketed || HostName.indexOf(text, ':', from, to) >= 0) {
             int percent = HostName.indexOf(text, '%', from, to);
@@ -59,7 +60,7 @@ final class HostGrammar {
             return HostName.refusal(Reason.NOT_IPV4, AddressGrammar.index(AddressGrammar.ipv4(Octets.of(text), from,
                     to, null, 0)));
         }
-        return HostName.judgeAny(text, from, to, null);
+        return HostName.judgeAny(text, from, to, refuseIdn, null);
     }
 
     static boolean isIpv4(long judged) {

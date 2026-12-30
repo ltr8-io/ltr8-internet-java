@@ -29,17 +29,23 @@ class NameAndReferenceFormatTest {
             "http://h/?\uE000", "urn:isbn:0451450523", "00-1B-63-84-45-E6", "00:1B:63:84:45:E6", "00-1B:63-84:45-E6",
             "AA:BB:CC:DD:EE", "02-00-5E-10-00-00-00-01", "02:00:5e:10:00:00:00:01", "02-00-5E:10-00-00-00-01");
 
-    private static final HostNameFormat ASCII_NAMES = HostNameFormat.builder().allowIdn(false).build();
+    private static final HostNameFormat ASCII_NAMES = HostNameFormat.builder().refuseIdn(true).build();
 
     private static final IriFormat URI_FORMAT = IriFormat.builder().grammar(Iri.Grammar.URI).build();
 
     private static final IriFormat WEB = IriFormat.builder().grammar(Iri.Grammar.URI)
-            .schemes(List.of("http", "HTTPS")).allowRelative(false).allowFragment(false).build();
+            .schemes(List.of("http", "HTTPS")).refuseRelative(true).refuseFragment(true).build();
 
     private static final IriFormat WEB_REFERENCE = IriFormat.builder().schemes(List.of("https")).build();
 
-    private static HostNameConstraintException.Constraint nameRefused(HostNameFormat format, String text) {
-        return assertThrows(HostNameConstraintException.class, () -> format.readHostName(text)).constraint();
+    private static String nameRefused(HostNameFormat format, String text) {
+        HostSyntaxException e = assertThrows(HostSyntaxException.class, () -> format.readHostName(text));
+        return e.reason() + " at " + e.index();
+    }
+
+    private static String refSyntax(IriFormat format, String text) {
+        IriSyntaxException e = assertThrows(IriSyntaxException.class, () -> format.readIri(text));
+        return e.reason() + " at " + e.index();
     }
 
     private static IriConstraintException.Constraint refRefused(IriFormat format, String text) {
@@ -47,15 +53,35 @@ class NameAndReferenceFormatTest {
     }
 
     @Test
-    void allowIdnRefusesAnInternationalizedNameInEitherForm() {
+    void refuseIdnRefusesAnInternationalizedNameInEitherForm() {
         assertEquals(HostNameFormat.STANDARD.readHostName("example.com"), ASCII_NAMES.readHostName("Example.COM"));
-        assertEquals(HostNameConstraintException.Constraint.ALLOW_IDN,
-                nameRefused(ASCII_NAMES, "b\u00FCcher.example"));
-        assertEquals(HostNameConstraintException.Constraint.ALLOW_IDN,
-                nameRefused(ASCII_NAMES, "xn--bcher-kva.example"));
-        assertEquals(HostSyntaxException.Reason.TRAILING_DOT,
-                assertThrows(HostSyntaxException.class, () -> ASCII_NAMES.readHostName("example.com.")).reason());
-        assertFalse(ASCII_NAMES.allowIdn());
+        assertEquals("INTERNATIONALIZED_LABEL at 0", nameRefused(ASCII_NAMES, "b\u00FCcher.example"));
+        assertEquals("INTERNATIONALIZED_LABEL at 0", nameRefused(ASCII_NAMES, "xn--bcher-kva.example"));
+        assertEquals("INTERNATIONALIZED_LABEL at 4", nameRefused(ASCII_NAMES, "www.XN--BCHER-KVA.example"));
+        assertEquals("TRAILING_DOT at 14", nameRefused(ASCII_NAMES, "b\u00FCcher.example."));
+        assertTrue(ASCII_NAMES.refuseIdn());
+    }
+
+    /**
+     * {@code refuseIdn} is a label's check, after the text's and before IDNA2008's of that label, and after its size
+     * where that alone tells; the labels before it are judged first and those after it are not.
+     */
+    @Test
+    void refuseIdnIsJudgedInItsPlaceAmongALabelsChecks() {
+        assertEquals("INTERNATIONALIZED_LABEL at 0", nameRefused(ASCII_NAMES, "xn--a.example"));
+        assertEquals("INTERNATIONALIZED_LABEL at 0", nameRefused(ASCII_NAMES, "BU\u0308CHER.example"));
+        assertEquals("INTERNATIONALIZED_LABEL at 0", nameRefused(ASCII_NAMES, "B\u00DCCHER.example"));
+        assertEquals("INTERNATIONALIZED_LABEL at 0", nameRefused(ASCII_NAMES, "a".repeat(58) + "\u00E9.b"));
+        assertEquals("LABEL_TOO_LONG at 0", nameRefused(ASCII_NAMES, "\u00E9".repeat(60) + ".b"));
+        assertEquals("LABEL_TOO_LONG at 0", nameRefused(ASCII_NAMES, "xn--" + "a".repeat(60) + ".b"));
+        assertEquals("RESERVED_HYPHENS at 2", nameRefused(ASCII_NAMES, "ab--c.example"));
+        assertEquals("INTERNATIONALIZED_LABEL at 0", nameRefused(ASCII_NAMES, "b\u00FCcher..a"));
+        assertEquals("LABEL_CHARACTER at 1", nameRefused(ASCII_NAMES, "a_b.b\u00FCcher.example"));
+        assertEquals("PERCENT_ENCODED at 6", nameRefused(ASCII_NAMES, "b\u00FCcher%41"));
+        assertEquals("INTERNATIONALIZED_LABEL at 2", nameRefused(ASCII_NAMES, "a.\uD800.b"));
+        assertEquals("LABEL_CHARACTER at 1", nameRefused(HostNameFormat.STANDARD, "a_b..c"));
+        assertEquals("EMPTY_LABEL at 2", nameRefused(ASCII_NAMES, "a..b\u00FCcher"));
+        assertEquals("LAST_LABEL_DIGIT at 8", nameRefused(ASCII_NAMES, "example.1a"));
     }
 
     /** Whatever the options, and not only where the one that asks of the name is set. */
@@ -68,9 +94,7 @@ class NameAndReferenceFormatTest {
 
     @Test
     void aNameTheFormatRefusesIsNotWritable() {
-        HostNameConstraintException thrown = assertThrows(HostNameConstraintException.class,
-                () -> ASCII_NAMES.readHostName("xn--bcher-kva.example"));
-        assertEquals(HostNameConstraintException.Constraint.ALLOW_IDN, thrown.constraint());
+        assertEquals("INTERNATIONALIZED_LABEL at 0", nameRefused(ASCII_NAMES, "xn--bcher-kva.example"));
         assertFalse(ASCII_NAMES.isWritable(HostNameFormat.STANDARD.readHostName("b\u00FCcher.example")));
         assertTrue(ASCII_NAMES.isWritable(HostNameFormat.STANDARD.readHostName("example.com")));
         assertFalse(ASCII_NAMES.isWritable((HostName) null));
@@ -78,19 +102,46 @@ class NameAndReferenceFormatTest {
 
     @Test
     void theStandardHostNameFormatSetsNoOption() {
-        assertTrue(HostNameFormat.STANDARD.allowIdn());
+        assertFalse(HostNameFormat.STANDARD.refuseIdn());
         assertEquals(HostNameFormat.STANDARD.readHostName("b\u00FCcher.example"),
                 HostNameFormat.STANDARD.readHostName("xn--bcher-kva.example"));
-        assertTrue(HostNameFormat.builder().allowIdn(false).allowIdn(true).build().allowIdn());
+        assertFalse(HostNameFormat.builder().refuseIdn(true).refuseIdn(false).build().refuseIdn());
     }
 
+    /** The two options that narrow the grammar refuse as syntax, before {@code schemes}, a constraint. */
     @Test
-    void aReferenceIsJudgedRelativeThenSchemeThenFragment() {
-        assertEquals(IriConstraintException.Constraint.ALLOW_RELATIVE, refRefused(WEB, "foo/bar#x"));
-        assertEquals(IriConstraintException.Constraint.SCHEMES, refRefused(WEB, "ftp://example.com/#x"));
-        assertEquals(IriConstraintException.Constraint.ALLOW_FRAGMENT, refRefused(WEB, "https://example.com/#x"));
-        assertEquals(IriConstraintException.Constraint.ALLOW_FRAGMENT, refRefused(WEB, "https://example.com/#"));
+    void aReferenceIsJudgedRelativeThenFragmentThenScheme() {
+        assertEquals("MISSING_SCHEME at 0", refSyntax(WEB, "foo/bar#x"));
+        assertEquals("MISSING_SCHEME at 0", refSyntax(WEB, "#f"));
+        assertEquals("MISSING_SCHEME at 0", refSyntax(WEB, ""));
+        assertEquals("MISSING_SCHEME at 0", refSyntax(WEB, "ht tp://x"));
+        assertEquals("NON_ASCII at 1", refSyntax(WEB, "f\u00E9/bar"));
+        assertEquals("FRAGMENT at 18", refSyntax(WEB, "ftp://example.com/#x"));
+        assertEquals("FRAGMENT at 20", refSyntax(WEB, "https://example.com/#x"));
+        assertEquals("FRAGMENT at 20", refSyntax(WEB, "https://example.com/#"));
+        assertEquals("FRAGMENT at 22", refSyntax(WEB, "https://example.com/?a#b#c"));
+        assertEquals("CHARACTER at 22", refSyntax(WEB, "https://example.com/?a b#c"));
+        assertEquals("FRAGMENT at 20", refSyntax(WEB, "https://example.com/#a b"));
+        assertEquals(IriConstraintException.Constraint.SCHEMES, refRefused(WEB, "ftp://example.com/"));
         assertEquals(URI_FORMAT.readIri("https://example.com/a?b"), WEB.readIri("https://example.com/a?b"));
+    }
+
+    /** Under the URI grammar {@code NON_ASCII} comes first wherever it stands; under the IRI grammar it is no reason. */
+    @Test
+    void aFragmentIsRefusedAfterNonAsciiUnderTheUriGrammarAlone() {
+        IriFormat uri = IriFormat.builder().grammar(Iri.Grammar.URI).refuseFragment(true).build();
+        IriFormat iri = IriFormat.builder().refuseFragment(true).build();
+        assertEquals("NON_ASCII at 3", refSyntax(uri, "s:#\u00E9"));
+        assertEquals("FRAGMENT at 2", refSyntax(iri, "s:#\u00E9"));
+        assertEquals("FRAGMENT at 2", refSyntax(iri, "s:#\uE000"));
+        assertEquals("NOT_UCSCHAR at 2", refSyntax(iri, "s:\uFFFF#"));
+        assertEquals("FRAGMENT at 0", refSyntax(IriFormat.builder().schemes(List.of("http")).refuseFragment(true)
+                .build(), "#f"));
+        assertEquals("MISSING_SCHEME at 0", refSyntax(IriFormat.builder().refuseRelative(true).refuseFragment(true)
+                .build(), "#f"));
+        IriFormat relative = IriFormat.builder().grammar(Iri.Grammar.URI).refuseRelative(true).build();
+        assertEquals("NON_ASCII at 1", refSyntax(relative, "a\u00E9"));
+        assertEquals("MISSING_SCHEME at 0", refSyntax(relative, "//[v1"));
     }
 
     /** RFC 3986 §3.1: a scheme is compared without ASCII case, and a reference with no scheme is outside a list. */
@@ -111,8 +162,10 @@ class NameAndReferenceFormatTest {
         assertEquals(IriConstraintException.Constraint.SCHEMES, thrown.constraint());
         Iri relative = URI_FORMAT.readIri("foo");
         assertFalse(WEB.isWritable(relative));
-        assertEquals(IriConstraintException.Constraint.ALLOW_RELATIVE, assertThrows(IriConstraintException.class,
-                () -> WEB.write(new StringBuilder(), relative)).constraint());
+        IriSyntaxException written = assertThrows(IriSyntaxException.class,
+                () -> WEB.write(new StringBuilder(), relative));
+        assertEquals(IriSyntaxException.Reason.MISSING_SCHEME, written.reason());
+        assertEquals(0, written.index());
         assertTrue(WEB.isWritable(URI_FORMAT.readIri("http://h/")));
         assertFalse(WEB.isWritable((Iri) null));
     }
@@ -131,7 +184,7 @@ class NameAndReferenceFormatTest {
     void theReferenceFormatsOfAGrammarAloneSetNoOption() {
         for (IriFormat format : List.of(URI_FORMAT, IriFormat.STANDARD)) {
             assertEquals(Optional.empty(), format.schemes());
-            assertTrue(format.allowRelative() && format.allowFragment());
+            assertFalse(format.refuseRelative() || format.refuseFragment());
             assertTrue(format.isValid("foo/bar#x"));
             assertTrue(format.isValid("ftp://example.com/#"));
         }
@@ -142,7 +195,7 @@ class NameAndReferenceFormatTest {
     @Test
     void anOptionGivenTwiceIsTheSecondAndAnEmptyListAdmitsNoSchemeAndBuildsNoFormat() {
         IriFormat format = IriFormat.builder().grammar(Iri.Grammar.URI).schemes(List.of("ftp"))
-                .schemes(List.of("gopher")).allowRelative(false).allowRelative(true).build();
+                .schemes(List.of("gopher")).refuseRelative(true).refuseRelative(false).build();
         assertEquals(Optional.of(List.of("gopher")), format.schemes());
         assertTrue(format.isValid("gopher://h/") && !format.isValid("ftp://h/"));
         assertEquals(Optional.empty(), IriFormat.builder().build().schemes());

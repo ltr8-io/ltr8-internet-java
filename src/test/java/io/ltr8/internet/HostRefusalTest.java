@@ -13,10 +13,19 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
-/** Every reason a host name or a host is refused for, with its index and the IDNA2008 rule where there is one. */
+/**
+ * Every reason a host name or a host is refused for, with its index and the IDNA2008 rule where there is one, a name
+ * of an internationalized label read under {@code refuseIdn}.
+ */
 class HostRefusalTest {
 
+    private static final HostNameFormat NO_IDN = HostNameFormat.builder().refuseIdn(true).build();
+
     private record Refusal(String text, boolean host, Reason reason, int index, Rule rule) {
+
+        boolean refuseIdn() {
+            return reason == Reason.INTERNATIONALIZED_LABEL;
+        }
     }
 
     private static Refusal name(String text, Reason reason, int index) {
@@ -37,6 +46,8 @@ class HostRefusalTest {
             name("example.com.", Reason.TRAILING_DOT, 11),
             name("a..b", Reason.EMPTY_LABEL, 2),
             name(".a", Reason.EMPTY_LABEL, 0),
+            name("a.b\u00FCcher", Reason.INTERNATIONALIZED_LABEL, 2),
+            name("a.XN--bcher-kva", Reason.INTERNATIONALIZED_LABEL, 2),
             name("a.xn--example-.b", Reason.NOT_AN_A_LABEL, 2),
             name("ok.a_b", Reason.LABEL_CHARACTER, 4),
             name("ok.a b", Reason.LABEL_CHARACTER, 4),
@@ -75,6 +86,8 @@ class HostRefusalTest {
                     () -> {
                         if (refusal.host()) {
                             HostFormat.STANDARD.readHost(refusal.text());
+                        } else if (refusal.refuseIdn()) {
+                            NO_IDN.readHostName(refusal.text());
                         } else {
                             HostNameFormat.STANDARD.readHostName(refusal.text());
                         }
@@ -97,7 +110,8 @@ class HostRefusalTest {
     @Test
     void aHostRefusesAsAHostNameDoes() {
         for (Refusal refusal : REFUSALS) {
-            if (!refusal.host() && refusal.text().indexOf(':') < 0 && !refusal.text().matches("[0-9.]+")) {
+            if (!refusal.host() && !refusal.refuseIdn() && refusal.text().indexOf(':') < 0
+                    && !refusal.text().matches("[0-9.]+")) {
                 assertEquals(refusal.reason(), assertThrows(HostSyntaxException.class,
                         () -> HostFormat.STANDARD.readHost(refusal.text())).reason(), refusal.text());
             }

@@ -102,11 +102,13 @@ format share a sealed base, which permits them and no other, and which extends `
 |---|---|
 | `InternetAddressParserException` | `InternetAddressSyntaxException`, `InternetAddressConstraintException` |
 | `CidrNetworkParserException` | `CidrSyntaxException`, `CidrConstraintException` |
-| `HostParserException`, of a host and a host name | `HostSyntaxException`, `HostNameConstraintException` |
+| `HostParserException`, of a host and a host name | `HostSyntaxException` |
 | `HostPortParserException` | `HostPortSyntaxException`, `HostPortConstraintException` |
 | `IriReferenceParserException` | `IriSyntaxException`, `IriConstraintException` |
 | `MailboxParserException` | `MailboxSyntaxException`, `MailboxConstraintException` |
 | `UriTemplateParserException` | `UriTemplateSyntaxException`, `UriTemplateConstraintException` |
+
+A host and a host name have no option that judges a value, so their base permits the one kind, their syntax.
 
 A value written that no form has text for is no text refused, and is an `InternetTextException`, with a `reason()` and
 no index, the same in every format that can meet it: `SCOPED_ADDRESS`, an IPv6 address with a scope, in
@@ -217,10 +219,45 @@ then `:port` where there is one. A refusal's `reason()` is judged in this order:
 (`UNCLOSED_IP_LITERAL` at a `[` with no `]`, `AFTER_IP_LITERAL` at a character after the `]` other than `:`,
 `UNBRACKETED_IPV6` at a second `:` outside brackets), then the host (`HOST`, at the index `Host` refuses it, or
 `HOST_TOO_LONG`, with no index, for a name of more than 253 octets; either way its `HostSyntaxException` the cause and
-its words in `detail()`), then the port's characters (`PORT`), then its value (`PORT_RANGE`, at its first digit).
-A `HostPortFormat`'s options are `allowIdn`, `allowNoPort` (false refuses `host` and `host:` alike), `minPort` and
-`maxPort`, judged in that order after the text, and `build()` refuses a bound outside 0 to 65535 or `minPort` above
-`maxPort`.
+its words in `detail()`), then under `refuseNoPort` a port's absence (`MISSING_PORT`), then the port's characters
+(`PORT`), then its value (`PORT_RANGE`, at its first digit). A `HostPortFormat`'s options are `refuseIdn` and
+`refuseNoPort` ([below](#the-options-that-narrow-a-read)), and `minPort` and `maxPort`, judged after the text; a port
+bound admits a value with no port, and `build()` refuses a bound outside 0 to 65535 or `minPort` above `maxPort`.
+
+## The options that narrow a read
+
+Four options refuse what the standard admits. Each is false until set, and false is the standard's reading. Each
+narrows what the grammar reads, so a text it refuses is a `…SyntaxException`, with a reason and an index, judged in its
+place in the format's order; none is a constraint. A text with a length bound is held to its length first, and each of
+the four comes before every constraint of its format.
+
+| Option | Format | Refuses | Reason | Index |
+|---|---|---|---|---|
+| `refuseIdn` | `HostNameFormat` | a name with an internationalized label | `INTERNATIONALIZED_LABEL` | the label's start |
+| `refuseIdn` | `HostPortFormat` | a host that is such a name | `HOST`, its cause the name's `INTERNATIONALIZED_LABEL` | the label's start |
+| `refuseNoPort` | `HostPortFormat` | no `:` after the host, or nothing after the `:` | `MISSING_PORT` | the text's length |
+| `refuseRelative` | `IriFormat` | a reference with no scheme | `MISSING_SCHEME` | 0 |
+| `refuseFragment` | `IriFormat` | a reference with a fragment, an empty one included | `FRAGMENT` | the first `#` |
+
+A label is internationalized where it holds a character beyond ASCII, a lone surrogate and a maximal subpart of
+ill-formed UTF-8 among them, or where it begins `xn--`, in any case. `--` in a label's third and fourth places alone
+does not make it one, so `ab--c.example` is `RESERVED_HYPHENS` at 2. Labels are judged from the left, so the text's
+own checks and the labels before come first, and the labels after it do not: `bücher..a` is
+`INTERNATIONALIZED_LABEL` at 0, not `EMPTY_LABEL` at 7. Within a label it is judged first of the label's checks, but
+for `LABEL_TOO_LONG` where the label's size alone tells, and IDNA2008 does not judge a label it refuses:
+`BÜCHER.example` and `xn--a.example` are `INTERNATIONALIZED_LABEL` at 0. A label of 58 `a` and an `é` is
+`INTERNATIONALIZED_LABEL`, and one of 60 `é` is `LABEL_TOO_LONG`. A `HostFormat` never refuses for it.
+
+Under `refuseNoPort` the host is judged first, then the port's absence, then its characters: `example.com:x` is
+`PORT` at 12. `MISSING_SCHEME` is at 0 for every reference with no scheme, judged once the delimiters are found and
+before every component; under the URI grammar `NON_ASCII` comes first. `FRAGMENT` comes after every fault before the
+`#` and before every fault after it, but under the URI grammar `NON_ASCII` comes first wherever it stands: `s:#é` is
+`NON_ASCII` at 3 under the URI grammar and `FRAGMENT` at 2 under the IRI grammar. `#f` under both is
+`MISSING_SCHEME`, and under `schemes` and `refuseFragment` it is `FRAGMENT` at 0.
+
+A write refuses a value as the read of its text would, through the format's `WriteRefusal`'s `syntax`, handed the text
+the write would have appended and the index into it: a host name's U-label form under `refuseIdn`, and a host and
+port's canonical text under its options, `refuseIdn` first.
 
 ## URI Templates
 
@@ -334,11 +371,11 @@ the port bounds. A length or a prefix length is a `long`; a port and a level are
 | `Ipv6AddressFormat` | `Inet6Address`, or its halves | `within`, `excluding` | RFC 5952's text |
 | `Ipv4NetworkFormat` | `CidrInet4Network`, or its bits and prefix length | `minPrefix`, `maxPrefix`, `within`, `excluding` | the dotted quad, `/`, the prefix length |
 | `Ipv6NetworkFormat` | `CidrInet6Network`, or its halves and prefix length | as the IPv4 network's | RFC 5952's text, `/`, the prefix length |
-| `HostNameFormat` | `HostName` | `allowIdn` | its U-label form, ASCII's letters lowercase |
+| `HostNameFormat` | `HostName` | `refuseIdn` | its U-label form, ASCII's letters lowercase |
 | `HostFormat` | `Host`, a `Host.Address`, or an address's bits | none | its member's canonical text, an IPv6 address unbracketed |
-| `HostPortFormat` | `HostPort`, or an address's bits and a port | `allowIdn`, `allowNoPort`, `minPort`, `maxPort` | its canonical text, an IPv6 address bracketed |
+| `HostPortFormat` | `HostPort`, or an address's bits and a port | `refuseIdn`, `refuseNoPort`, `minPort`, `maxPort` | its canonical text, an IPv6 address bracketed |
 | `MailboxFormat` | `Mailbox` | `allowDotAtomDomain`, `allowInternationalized`, `minLength`, `maxLength` | its text |
-| `IriFormat` | `Iri` | `grammar`: `IRI`, `URI`; `minLength`, `maxLength`, `schemes`, `allowRelative`, `allowFragment` | its text |
+| `IriFormat` | `Iri` | `grammar`: `IRI`, `URI`; `minLength`, `maxLength`, `schemes`, `refuseRelative`, `refuseFragment` | its text |
 | `UriTemplateFormat` | `UriTemplate` | `minLength`, `maxLength`, `maxLevel` | its text |
 
 Every format reads in the same five ways, each of a whole `CharSequence`, a range `[from, to)` of one, and a range of a
@@ -530,8 +567,9 @@ percent-encoded, as `URI.toASCIIString()` would: `URI.equals` holds a character 
 encoded text reads back to another `URI`. A non-ASCII registered name is refused on the same terms; its
 percent-encoding (`b%C3%BCcher.example`) is a different `URI`, and its A-label a different name.
 
-A format's builder narrows what it reads by its options, and the format refuses what they exclude with a constraint
-exception:
+A format's builder narrows what it reads by its options, and the format refuses what they exclude: with a constraint
+exception where an option judges the value, and as syntax where it narrows the grammar, as the four `refuse` options
+do:
 
 ```java
 Ipv4AddressFormat internal = Ipv4AddressFormat.builder()
@@ -541,10 +579,10 @@ Ipv4AddressFormat internal = Ipv4AddressFormat.builder()
 internal.readInet4Address("10.1.2.3");                 // an Inet4Address
 internal.tryReadInet4Address("192.0.2.1");             // Optional.empty()
 
-IriFormat https = IriFormat.builder().grammar(Iri.Grammar.URI).schemes(List.of("https")).allowRelative(false).build();
+IriFormat https = IriFormat.builder().grammar(Iri.Grammar.URI).schemes(List.of("https")).refuseRelative(true).build();
 Ipv6NetworkFormat routes = Ipv6NetworkFormat.builder().minPrefix(32).maxPrefix(64).build();
-HostNameFormat ascii = HostNameFormat.builder().allowIdn(false).build();
-HostPortFormat listener = HostPortFormat.builder().allowNoPort(false).minPort(1024).build();
+HostNameFormat ascii = HostNameFormat.builder().refuseIdn(true).build();
+HostPortFormat listener = HostPortFormat.builder().refuseNoPort(true).minPort(1024).build();
 UriTemplateFormat simple = UriTemplateFormat.builder().maxLevel(2).build();
 ```
 
@@ -756,10 +794,12 @@ refusal. A `tryRead` or an `isValid` of an ASCII text refused allocates nothing,
 in every format, but where IDNA2008 judges an A-label. Where IDNA2008 judges a label, one beyond ASCII or an A-label,
 of a host name, a host, a host and port or a mailbox's domain, before the read refuses the text, the read allocates the
 strings the judgement reads, and of octets up to a few hundred bytes more than of the characters, since the octets are
-decoded first: under `-Xint`, 2,480 bytes for the octets of `bücher.example` refused by `allowIdn` against 2,368 for
-its characters on JDK 21, and 2,456 against 2,344 on JDK 27; 280 bytes against none for a U-label too long, on both;
-and for the A-label `xn--bcher-kva.example`, 2,616 bytes for each on JDK 21, and 2,616 against 2,592 on JDK 27. The
-allocation test holds each such case to at most 320 bytes more for its octets.
+decoded first: under `-Xint`, 2,480 bytes for the octets of `bücher.example:9001` refused by `maxPort` against 2,368
+for its characters on JDK 21, and 2,456 against 2,344 on JDK 27; 280 bytes against none for a U-label too long, on
+both; and for the A-label `xn--bcher-kva.example:9001`, 2,616 bytes for each on JDK 21, and 2,616 against 2,592 on JDK
+27. The allocation test holds each such case to at most 320 bytes more for its octets. `refuseIdn` refuses a label
+before IDNA2008 judges it: `bücher.example` refused by it allocates nothing of its characters and 112 bytes of its
+octets, on both, and its A-label nothing of either.
 
 **A refused write**, through a refusal that answers an exception it holds, allocates nothing where it is of a
 `String`, which the refusal is handed as itself, or of a host name, a mailbox, a reference or a template, which hand
@@ -768,8 +808,8 @@ text is what it allocates: 112 bytes of an IPv4 address's bits, 136 of an IPv6 a
 and an IPv6 network's parts, 120 and 152 of a host and port's parts, and 64 of a `HostPort` of a name, its text. A JDK
 address or a network adds the octets it copies, as a write that succeeds does: 136 bytes in all of an `Inet4Address`,
 168 of an `Inet6Address`, 144 of a `CidrInet4Network` and 176 of a `CidrInet6Network`. A value with no text, refused at
-`unwritable`, allocates nothing. A host name's text that holds a label beyond ASCII or an A-label is the exception,
-judged by IDNA2008 before `allowIdn` refuses it: a refused write of the `String` `bücher.example` allocates 2,368 bytes.
+`unwritable`, allocates nothing. A host name, or its text, that `refuseIdn` refuses is refused before IDNA2008 judges
+a label, and allocates nothing either.
 
 **`isWritable`** allocates nothing, of a text or of a value, but where IDNA2008 judges a host-name label: of a text,
 2,368 bytes for `bücher.example` and 2,616 for `xn--bcher-kva.example`, as a host name, a host, a host and port or a
@@ -853,8 +893,8 @@ per label, and its value holds names the read builds.
 | `tryReadHostName` | `Optional<HostName>` | 16: the `Optional` | | 0 |
 | `isValid` | `boolean` | 0 | | 0 |
 | `readValue` of a `Boolean` value function, of text / of a `byte[]` | `TRUE` | 0 / 16: the octets' view | | 0, by `tryReadValue` |
-| an `allowIdn(false)` format's `readHostName` | `HostName` (24) | 0 | 5,160, `bücher.example`: judged whole, then refused | |
-| the same format's `tryReadHostName`, `isValid` | as `STANDARD`'s | 16, 0 | | 2,368: judged whole, then refused |
+| a `refuseIdn(true)` format's `readHostName` | `HostName` (24) | 0 | 3,256, `bücher.example`: refused at its label's start | |
+| the same format's `tryReadHostName`, `isValid` | as `STANDARD`'s | 16, 0 | | 0: refused before IDNA2008 judges the label |
 | `HostFormat.STANDARD.readHost` | `HostName` (24) | 0 | 3,056 | |
 | `readHost` of `192.0.2.1` / `[2001:db8::1]` | `Host.Address` (72 / 136) | 24 / 32: the octet array | 3,048, `192.0.2.256` | |
 | `tryReadHost` of the three | `Optional<Host>` | 16, 40, 48 | | 0 |
@@ -872,7 +912,7 @@ an `OptionalInt`, with the host name copied out of the text or the address built
 | `HostPortFormat.STANDARD.readHostPort` | `HostPort` (128 / 216) | 0 | 3,016 / 6,488 | |
 | `tryReadHostPort` | `Optional<HostPort>` | 16: the `Optional` | | 0 |
 | `isValid` | `boolean` | 0 | | 0, `[v1.x]:80` included |
-| a format with `allowIdn`, `allowNoPort` and `minPort` set, `readValue` of a `Boolean` value function, of text / of a `byte[]` | `TRUE` | 0 / 16: the octets' view | | 0, by `tryReadValue`, refused as text or by an option |
+| a format with `refuseIdn`, `refuseNoPort` and `minPort` set, `readValue` of a `Boolean` value function, of text / of a `byte[]` | `TRUE` | 0 / 16: the octets' view | | 0, by `tryReadValue`, refused as text or by an option |
 
 ### URI Templates
 
@@ -901,7 +941,7 @@ by `IriFormat.STANDARD`.
 | `tryReadIri` | `Optional<Iri>` | 16 | | 0 |
 | `isValid` | `boolean` | 0 | | 0 |
 | `readValue` of a `Boolean` value function, of text / of a `byte[]` | `TRUE` | 0 / 16: the octets' view | | 0, by `tryReadValue` |
-| `schemes(https)`, `allowRelative(false)`, `allowFragment(false)`, `readIri` of `https://example.com/a?q=1` | `Iri` (336) | 0 | 2,904, `http://example.com/a?q=1` | |
+| `schemes(https)`, `refuseRelative(true)`, `refuseFragment(true)`, `readIri` of `https://example.com/a?q=1` | `Iri` (336) | 0 | 2,904, `http://example.com/a?q=1` | |
 | the same format's `tryReadIri` | `Optional<Iri>` | 16 | | 0: the options are judged on the boundaries |
 | the same format's `isValid` | `boolean` | 0 | | 0 |
 | `Iri.toJavaUri` of the IRI / of `https://例え.jp/a` U+3000 `b` | `java.net.URI` | 0 / 192: the percent-encoded text's builder, and the character's UTF-8 bytes | | |

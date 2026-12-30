@@ -7,6 +7,37 @@ is this port's own.
 
 What a caller of 1.0.1 gains, loses and must change.
 
+- **Four options that narrow a read are renamed, reversed and refuse as syntax.** `allowIdn`, `allowNoPort`,
+  `allowRelative` and `allowFragment`, each true until set and each refusing as a constraint with no index, are
+  removed, with no alias. In their place `refuseIdn` (`HostNameFormat`, `HostPortFormat`), `refuseNoPort`
+  (`HostPortFormat`), `refuseRelative` and `refuseFragment` (`IriFormat`) are each false until set, so a format that
+  set none reads as before. A caller moves `allowX(false)` to `refuseX(true)`, and drops `allowX(true)`, which was the
+  default. Each refuses as a `…SyntaxException` of a new reason: `HostSyntaxException.Reason.INTERNATIONALIZED_LABEL`
+  at the label's start; in a host and port, `HOST` at the same index, its cause the host name's
+  `INTERNATIONALIZED_LABEL`; `HostPortSyntaxException.Reason.MISSING_PORT` at the text's length, for `host` and
+  `host:`; `IriSyntaxException.Reason.MISSING_SCHEME` at 0; and `IriSyntaxException.Reason.FRAGMENT` at the first `#`.
+  Each is judged in its place in the format's order, before every constraint but a length: `refuseIdn` within a
+  label after its size and before IDNA2008's checks, so `xn--a.example` and `BÜCHER.example` are refused at 0;
+  `refuseNoPort` after the host and before the port's characters, so `example.com:x` is `PORT` at 12;
+  `refuseRelative` before every component, and under the URI grammar after `NON_ASCII`; `refuseFragment` after every
+  fault before the `#` and before every fault after it, and under the URI grammar after `NON_ASCII` wherever it
+  stands. A caller that caught a `…ConstraintException` for one catches the `…SyntaxException`, or matches its reason.
+  A `minPort` or `maxPort` admits a value with no port, as before. A write refuses a value as the read of its text
+  would, at `WriteRefusal.syntax`, handed the text the write would have appended and the index into it.
+- **The constraints of the four are removed.** `HostPortConstraintException.Constraint.ALLOW_IDN` and
+  `ALLOW_NO_PORT`, and `IriConstraintException.Constraint.ALLOW_RELATIVE` and `ALLOW_FRAGMENT`; a switch over them
+  loses the arms. `HostPortFormat.ReadRefusal.constraint` and `WriteRefusal.constraint`, which only the two of a host
+  and port reached, are removed, so a caller's refusal overrides `syntax` and `bound` alone. A host name has no
+  constraint left: `HostNameConstraintException`, its `Constraint`, `HostNameRefusal`, and
+  `HostNameFormat.ReadRefusal.constraint` and `WriteRefusal.constraint` are removed. `HostParserException` stays, and
+  permits `HostSyntaxException` alone. `HostNameFormat`'s `ReadRefusal` and `WriteRefusal` have the one method
+  `syntax`, so a lambda is one.
+- **`HostPortSyntaxException.detail` takes the option.** `detail(text, from, to, refuseIdn, reason, index)` words a
+  `HOST` refused under `refuseIdn`, whose cause the five-argument form, of no option, does not give.
+- **A host name `refuseIdn` refuses allocates less.** It is refused before IDNA2008 judges the label: a throwing read
+  of `bücher.example` allocates 3,256 bytes, where it allocated 5,160, and its `tryRead`, its `isValid` and a refused
+  write of its text allocate nothing, where they allocated 2,368.
+
 - **A format of each type reads it and writes it, under one set of options.** `EuiFormat`,
   `Ipv4AddressFormat`, `Ipv6AddressFormat`, `Ipv4NetworkFormat`, `Ipv6NetworkFormat`, `HostNameFormat`,
   `HostFormat`, `HostPortFormat`, `MailboxFormat`, `IriFormat` and `UriTemplateFormat` are each made by a builder of

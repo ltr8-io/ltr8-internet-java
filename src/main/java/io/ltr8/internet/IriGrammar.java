@@ -98,6 +98,9 @@ final class IriGrammar {
         int hierEnd = queryAt >= 0 ? queryAt : afterQuery;
 
         int schemeEnd = schemeEnd(text, from, hierEnd);
+        if (schemeEnd < 0 && parser.refuseRelative()) {
+            return refuse(text, from, to, iri, refusal, refusal(Reason.MISSING_SCHEME, from, 0));
+        }
         int at = schemeEnd < 0 ? from : schemeEnd + 1;
 
         int userinfoEnd = -1;
@@ -176,7 +179,8 @@ final class IriGrammar {
             refused = characters(text, queryAt + 1, afterQuery, iri, QUERY);
         }
         if (refused == ACCEPTED && fragmentAt >= 0) {
-            refused = characters(text, fragmentAt + 1, to, iri, FRAGMENT);
+            refused = parser.refuseFragment() ? refusal(Reason.FRAGMENT, fragmentAt, 0)
+                    : characters(text, fragmentAt + 1, to, iri, FRAGMENT);
         }
         if (refused != ACCEPTED) {
             return refuse(text, from, to, iri, refusal, refused);
@@ -184,7 +188,7 @@ final class IriGrammar {
         if (refusal == WORDS) {
             return null;
         }
-        Constraint broken = parser.judge(text, from, schemeEnd, fragmentAt >= 0);
+        Constraint broken = parser.judge(text, from, schemeEnd);
         if (broken != null) {
             return refusal instanceof Answer<?> answer ? (T) answer.answer()
                     : ((IriRefusal<T>) refusal).constraint(Octets.of(text), from, to, broken, schemeEnd);
@@ -344,14 +348,20 @@ final class IriGrammar {
 
     /**
      * What is wrong with {@code text} over {@code [from, to)}, which {@code grammar} refuses with {@code reason} at
-     * {@code index}: the sentence {@link IriSyntaxException#detail()} holds.
+     * {@code index}: the sentence {@link IriSyntaxException#detail()} holds. A reason only an option gives is read
+     * again under that option, which adds the refusal to the reading without it and moves no other.
      *
      * @throws IllegalArgumentException if the grammar does not refuse the text so
      */
     static String detail(Object text, int from, int to, Iri.Grammar grammar, Reason reason, int index) {
         Octets.checkRange(text, from, to);
-        Object refused = read(text, from, to, grammar == Iri.Grammar.IRI ? IriReferenceParser.IRI_REFERENCE
-                : IriReferenceParser.URI_REFERENCE, null, WORDS);
+        boolean iri = grammar == Iri.Grammar.IRI;
+        IriReferenceParser parser = switch (reason) {
+            case MISSING_SCHEME -> iri ? IriReferenceParser.IRI_REFUSE_RELATIVE : IriReferenceParser.URI_REFUSE_RELATIVE;
+            case FRAGMENT -> iri ? IriReferenceParser.IRI_REFUSE_FRAGMENT : IriReferenceParser.URI_REFUSE_FRAGMENT;
+            default -> iri ? IriReferenceParser.IRI_REFERENCE : IriReferenceParser.URI_REFERENCE;
+        };
+        Object refused = read(text, from, to, parser, null, WORDS);
         if (!(refused instanceof Long packed) || REASONS[reason(packed)] != reason || index(packed) != index) {
             throw new IllegalArgumentException("the text is not refused as " + reason + " at index " + index
                     + " under the " + grammar + " grammar");
@@ -376,6 +386,8 @@ final class IriGrammar {
             case PORT -> "has a character at index " + i + " in the port, which is digits only";
             case COLON_IN_FIRST_SEGMENT -> "has ':' at index " + i + " in its first segment, which a relative "
                     + "reference may not hold (RFC 3986 §4.2) and a scheme may not precede";
+            case MISSING_SCHEME -> "has no scheme at index " + i + ", and a scheme is required";
+            case FRAGMENT -> "has a fragment at index " + i + ", which is refused";
         };
     }
 }

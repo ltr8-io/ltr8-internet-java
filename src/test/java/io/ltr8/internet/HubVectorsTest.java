@@ -68,11 +68,12 @@ class HubVectorsTest {
     private static final List<String> ADDRESS =
             List.of("UNEXPECTED_CHARACTER", "UNEXPECTED_END", "LEADING_ZERO", "OCTET_ABOVE_255", "OCTET_COUNT");
     private static final List<String> HOST_NAME = List.of("EMPTY", "PERCENT_ENCODED", "TRAILING_DOT", "EMPTY_LABEL",
-            "NOT_AN_A_LABEL", "LABEL_CHARACTER", "LABEL_HYPHEN", "RESERVED_HYPHENS", "NOT_NFC", "LEADING_COMBINING_MARK",
-            "CHARACTER_NOT_PERMITTED", "LABEL_TOO_LONG", "LAST_LABEL_DIGIT", "BIDI_RULE", "NAME_TOO_LONG");
+            "INTERNATIONALIZED_LABEL", "NOT_AN_A_LABEL", "LABEL_CHARACTER", "LABEL_HYPHEN", "RESERVED_HYPHENS",
+            "NOT_NFC", "LEADING_COMBINING_MARK", "CHARACTER_NOT_PERMITTED", "LABEL_TOO_LONG", "LAST_LABEL_DIGIT",
+            "BIDI_RULE", "NAME_TOO_LONG");
     private static final List<String> REFERENCE = List.of("NON_ASCII", "CHARACTER", "PERCENT_ENCODING",
             "PRIVATE_USE", "NOT_UCSCHAR", "UNCLOSED_IP_LITERAL", "AFTER_IP_LITERAL", "IPV6_ADDRESS", "IP_FUTURE",
-            "PORT", "COLON_IN_FIRST_SEGMENT");
+            "PORT", "COLON_IN_FIRST_SEGMENT", "MISSING_SCHEME", "FRAGMENT");
     private static final List<String> MAILBOX = List.of("MISSING_AT", "SECOND_AT", "EMPTY_LOCAL_PART",
             "EMPTY_DOMAIN", "EMPTY_ATOM", "CHARACTER", "LOCAL_PART_TOO_LONG", "DOMAIN", "DOMAIN_TOO_LONG");
     private static final Set<String> UNINDEXED =
@@ -83,15 +84,18 @@ class HubVectorsTest {
             Set.of("zero_host_bits", "min_prefix", "max_prefix", "within", "excluding");
     private static final Set<String> LENGTHS = Set.of("min_length", "max_length");
     private static final Set<String> REFERENCE_OPTIONS =
-            Set.of("min_length", "max_length", "schemes", "allow_relative", "allow_fragment");
+            Set.of("min_length", "max_length", "schemes", "refuse_relative", "refuse_fragment");
+    private static final Set<String> REFERENCE_CONSTRAINTS = Set.of("min_length", "max_length", "schemes");
     private static final Set<String> TEMPLATE_OPTIONS = Set.of("min_length", "max_length", "max_level");
     private static final List<String> PUNYCODE = List.of("NOT_BASIC", "DIGIT", "TRUNCATED", "OVERFLOW", "CODE_POINT",
             "TOO_LONG");
     private static final List<String> TEMPLATE = List.of("LITERAL", "NOT_UCSCHAR", "PERCENT_ENCODING",
             "UNCLOSED_EXPRESSION", "RESERVED_OPERATOR", "VARIABLE_NAME", "MODIFIER");
     private static final List<String> HOST_PORT = List.of("UNCLOSED_IP_LITERAL", "AFTER_IP_LITERAL",
-            "UNBRACKETED_IPV6", "HOST", "HOST_TOO_LONG", "PORT", "PORT_RANGE");
-    private static final Set<String> HOST_PORT_OPTIONS = Set.of("allow_idn", "allow_no_port", "min_port", "max_port");
+            "UNBRACKETED_IPV6", "HOST", "HOST_TOO_LONG", "MISSING_PORT", "PORT", "PORT_RANGE");
+    private static final Set<String> HOST_PORT_OPTIONS =
+            Set.of("refuse_idn", "refuse_no_port", "min_port", "max_port");
+    private static final Set<String> HOST_PORT_CONSTRAINTS = Set.of("min_port", "max_port");
     /** The constraints that bound the value by an option, whose bound a caller's refusal is handed. */
     private static final Set<String> VALUE_BOUNDS = Set.of("min_prefix", "max_prefix", "min_port", "max_port",
             "max_level");
@@ -99,7 +103,7 @@ class HubVectorsTest {
     static final Map<String, Format> FORMATS = formats();
 
     /** What the suite holds at {@code SUITE_PIN}: every case run, and none skipped, since the port lacks nothing. */
-    static final HubSuite.Counts COUNTS = new HubSuite.Counts(9102, Map.of());
+    static final HubSuite.Counts COUNTS = new HubSuite.Counts(9493, Map.of());
 
     /** The capabilities the port lacks: none (the hub's {@code docs/differences.md}). */
     static final Set<String> LACKS = Set.of();
@@ -110,9 +114,9 @@ class HubVectorsTest {
      * plain writes, and the reads back of {@code written}. A comparison dropped, or one made of nothing, moves a
      * figure.
      */
-    static final Map<String, Long> TALLIES = Map.of("cases", 9_102L, "answers", 2_030_064L, "counts", 14_960L,
-            "bounds", 20_180L, "checks", 25_800L, "writes", 13_483L, "texts", 15_373L, "again", 1_747L, "plain", 417L,
-            "back", 2_503L);
+    static final Map<String, Long> TALLIES = Map.of("cases", 9_493L, "answers", 2_133_193L, "counts", 14_960L,
+            "bounds", 20_180L, "checks", 26_713L, "writes", 13_719L, "texts", 16_152L, "again", 1_597L, "plain", 417L,
+            "back", 2_579L);
 
     /** The file of the names the suite asks, and how often each, at the pin, beside this class. */
     static final String ASKED = "hub-asked.txt";
@@ -159,18 +163,18 @@ class HubVectorsTest {
         formats.put("cidr6-network", format(NETWORK_OPTIONS, cidr, NETWORK_CONSTRAINTS));
         formats.put("eui48", format(Set.of(), List.of("DIGIT", "SEPARATOR", "LENGTH"), Set.of()));
         formats.put("eui64", format(Set.of(), List.of("DIGIT", "SEPARATOR", "LENGTH"), Set.of()));
-        formats.put("host-name", format(Set.of("allow_idn"), HOST_NAME, Set.of("allow_idn")));
+        formats.put("host-name", format(Set.of("refuse_idn"), HOST_NAME, Set.of()));
         formats.put("host", format(Set.of(), host, Set.of()));
         formats.put("mailbox", format(Set.of("allow_dot_atom_domain", "allow_internationalized", "min_length",
                 "max_length"), MAILBOX, LENGTHS).writingNothing());
-        formats.put("uri-reference", format(REFERENCE_OPTIONS, REFERENCE, REFERENCE_OPTIONS).writingNothing());
-        formats.put("iri-reference", format(REFERENCE_OPTIONS, REFERENCE, REFERENCE_OPTIONS).writingNothing());
+        formats.put("uri-reference", format(REFERENCE_OPTIONS, REFERENCE, REFERENCE_CONSTRAINTS).writingNothing());
+        formats.put("iri-reference", format(REFERENCE_OPTIONS, REFERENCE, REFERENCE_CONSTRAINTS).writingNothing());
         formats.put("punycode", format(Set.of(), PUNYCODE, Set.of()).writer(Set.of("TOO_LONG", "CODE_POINT"),
                 Set.of()));
         formats.put("uri-template", format(TEMPLATE_OPTIONS, TEMPLATE, TEMPLATE_OPTIONS).writingNothing());
         formats.put("uri-template-expansion", new Format(Set.of(), Map.of(), Set.of())
                 .writer(Set.of("PREFIX_OF_COMPOSITE", "NOT_UNICODE"), Set.of()));
-        formats.put("host-port", format(HOST_PORT_OPTIONS, HOST_PORT, HOST_PORT_OPTIONS));
+        formats.put("host-port", format(HOST_PORT_OPTIONS, HOST_PORT, HOST_PORT_CONSTRAINTS));
         return Map.copyOf(formats);
     }
 

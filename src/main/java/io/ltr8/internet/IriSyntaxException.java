@@ -8,9 +8,11 @@ import java.util.Objects;
  * library; {@link #detail()} and the message are for reading, and may change.
  *
  * <p><b>The order a reference is judged in</b>, which decides the reason where text breaks two rules: under the URI
- * grammar, {@code NON_ASCII} before anything else; then the components from the left, each wholly before the next
- * -- the authority (userinfo, host, port), the path, the query, the fragment. The delimiters are found first and
- * each component's characters judged over its span, so a refusal in one component is reported whatever follows it.
+ * grammar, {@code NON_ASCII} before anything else; then, under {@code refuseRelative}, {@code MISSING_SCHEME}; then the
+ * components from the left, each wholly before the next -- the authority (userinfo, host, port), the path, the query,
+ * the fragment, which under {@code refuseFragment} is {@code FRAGMENT} before its characters are judged. The
+ * delimiters are found first and each component's characters judged over its span, so a refusal in one component is
+ * reported whatever follows it.
  *
  * <p>An index counts UTF-16 units into the sequence given, and from its start where a range of it was read; read
  * from octets, it counts octets.
@@ -76,7 +78,19 @@ public final class IriSyntaxException extends IriReferenceParserException {
          * A reference with neither scheme nor authority whose first path segment holds a {@code :}, which RFC 3986
          * §4.2 refuses so that it cannot read as a scheme; the index is the {@code :}.
          */
-        COLON_IN_FIRST_SEGMENT
+        COLON_IN_FIRST_SEGMENT,
+
+        /**
+         * Under {@code refuseRelative}, the reference has no scheme; the index is the text's start, 0 where the whole
+         * text was read, as an absence has no place of its own.
+         */
+        MISSING_SCHEME,
+
+        /**
+         * Under {@code refuseFragment}, the reference has a fragment, an empty one included; the index is the first
+         * {@code #}.
+         */
+        FRAGMENT
     }
 
     private final Reason reason;

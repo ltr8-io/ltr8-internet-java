@@ -164,30 +164,78 @@ class HostPortTest {
                 3));
     }
 
+    private static String refused(HostPortFormat format, String text) {
+        HostPortSyntaxException e = assertThrows(HostPortSyntaxException.class, () -> format.readHostPort(text), text);
+        return e.reason() + " at " + e.index() + (e.getCause() instanceof HostSyntaxException cause
+                ? " of " + cause.reason() + " at " + cause.index() : "");
+    }
+
+    /** {@code refuseIdn} refuses the host as a name under it, and its cause is the host's own refusal. */
     @Test
-    void anOptionRefusesAsAConstraintInTheOrderDeclared() {
-        HostPortFormat ascii = HostPortFormat.builder().allowIdn(false).build();
-        assertEquals(Constraint.ALLOW_IDN, assertThrows(HostPortConstraintException.class,
-                () -> ascii.readHostPort("b\u00FCcher.example:80")).constraint());
-        assertEquals(Constraint.ALLOW_IDN, assertThrows(HostPortConstraintException.class,
-                () -> ascii.readHostPort("xn--bcher-kva.example")).constraint());
+    void refuseIdnRefusesTheHostAndItsCauseIsTheNamesRefusal() {
+        HostPortFormat ascii = HostPortFormat.builder().refuseIdn(true).build();
+        assertEquals("HOST at 0 of INTERNATIONALIZED_LABEL at 0", refused(ascii, "b\u00FCcher.example:80"));
+        assertEquals("HOST at 0 of INTERNATIONALIZED_LABEL at 0", refused(ascii, "xn--bcher-kva.example"));
+        assertEquals("HOST at 4 of INTERNATIONALIZED_LABEL at 4", refused(ascii, "www.XN--BCHER-KVA.example:x"));
+        assertEquals("HOST at 0 of INTERNATIONALIZED_LABEL at 0", refused(ascii, "bu\u0308cher.example"));
+        assertEquals("HOST at 0 of NOT_NFC at 0", refused(HostPortFormat.STANDARD, "bu\u0308cher.example"));
+        assertEquals("UNBRACKETED_IPV6 at 16", refused(ascii, "b\u00FCcher.example:1:2"));
+        assertEquals("HOST at 1 of LABEL_CHARACTER at 1", refused(ascii, "a_b.b\u00FCcher.example"));
         assertEquals(HostPortFormat.STANDARD.readHostPort("example.com:80"), ascii.readHostPort("example.com:80"));
+        assertEquals(HostPortFormat.STANDARD.readHostPort("[::1]:80"), ascii.readHostPort("[::1]:80"));
+        assertEquals(HostPortFormat.STANDARD.readHostPort("192.0.2.1"), ascii.readHostPort("192.0.2.1"));
+        HostSyntaxException cause = assertInstanceOf(HostSyntaxException.class, assertThrows(
+                HostPortSyntaxException.class, () -> ascii.readHostPort("<a.b\u00FCcher:1>", 1, 11)).getCause());
+        assertEquals(HostSyntaxException.Reason.INTERNATIONALIZED_LABEL, cause.reason());
+        assertEquals(3, cause.index());
+        String detail = HostPortSyntaxException.detail("a.b\u00FCcher:1", 0, 10, true, Reason.HOST, 2);
+        assertTrue(detail.contains("internationalized"), detail);
+        assertThrows(IllegalArgumentException.class, () -> HostPortSyntaxException.detail("a.b\u00FCcher:1", 0, 10,
+                Reason.HOST, 2));
+        assertTrue(HostPortSyntaxException.detail("bu\u0308cher.example", 0, 15, Reason.HOST, 0)
+                .contains("Normalization"));
+        assertTrue(HostPortSyntaxException.detail("bu\u0308cher.example", 0, 15, true, Reason.HOST, 0)
+                .contains("internationalized"));
+    }
 
-        HostPortFormat ported = HostPortFormat.builder().allowNoPort(false).build();
-        for (String text : List.of("example.com", "example.com:", "[::1]", "192.0.2.1:")) {
-            HostPortConstraintException e = assertThrows(HostPortConstraintException.class,
-                    () -> ported.readHostPort(text));
-            assertEquals(Constraint.ALLOW_NO_PORT, e.constraint());
+    /** {@code refuseNoPort} refuses after the host and before the port's characters, at the text's end. */
+    @Test
+    void refuseNoPortRefusesAnAbsentPortAtTheTextsEnd() {
+        HostPortFormat ported = HostPortFormat.builder().refuseNoPort(true).build();
+        for (String text : List.of("example.com", "example.com:", "[::1]", "[::1]:", "192.0.2.1:")) {
+            assertEquals("MISSING_PORT at " + text.length(), refused(ported, text));
         }
+        assertEquals("PORT at 12", refused(ported, "example.com:x"));
+        assertEquals("HOST at 2 of EMPTY_LABEL at 2", refused(ported, "a..b"));
+        assertEquals("AFTER_IP_LITERAL at 5", refused(ported, "[::1]x"));
+        assertEquals("MISSING_PORT at 12", refused(ported, "<example.com>", 1, 12));
         assertEquals(OptionalInt.of(0), ported.readHostPort("example.com:0").port());
+        assertTrue(HostPortSyntaxException.detail("example.com", 0, 11, Reason.MISSING_PORT, 11).contains("port"));
+        HostPortFormat both = HostPortFormat.builder().refuseIdn(true).refuseNoPort(true).build();
+        assertEquals("HOST at 0 of INTERNATIONALIZED_LABEL at 0", refused(both, "b\u00FCcher.example"));
+        assertEquals("MISSING_PORT at 11", refused(both, "example.com"));
+        HostPortFormat bound = HostPortFormat.builder().refuseNoPort(true).minPort(1024).build();
+        assertEquals("MISSING_PORT at 11", refused(bound, "example.com"));
+        assertEquals(Constraint.MIN_PORT, assertThrows(HostPortConstraintException.class,
+                () -> bound.readHostPort("example.com:80")).constraint());
+        assertEquals(OptionalInt.empty(), HostPortFormat.builder().minPort(1024).build().readHostPort("example.com")
+                .port(), "a port bound admits a value with no port");
+    }
 
-        HostPortFormat bounded = HostPortFormat.builder().allowIdn(false).minPort(1024).maxPort(2048).build();
+    private static String refused(HostPortFormat format, String text, int from, int to) {
+        HostPortSyntaxException e = assertThrows(HostPortSyntaxException.class,
+                () -> format.readHostPort(text, from, to), text);
+        return e.reason() + " at " + e.index();
+    }
+
+    @Test
+    void aPortBoundRefusesAsAConstraintAfterTheRead() {
+        HostPortFormat bounded = HostPortFormat.builder().refuseIdn(true).minPort(1024).maxPort(2048).build();
         assertEquals(Constraint.MIN_PORT, assertThrows(HostPortConstraintException.class,
                 () -> bounded.readHostPort("a.example:80")).constraint());
         assertEquals(Constraint.MAX_PORT, assertThrows(HostPortConstraintException.class,
                 () -> bounded.readHostPort("a.example:3000")).constraint());
-        assertEquals(Constraint.ALLOW_IDN, assertThrows(HostPortConstraintException.class,
-                () -> bounded.readHostPort("b\u00FCcher.example:80")).constraint());
+        assertEquals("HOST at 0 of INTERNATIONALIZED_LABEL at 0", refused(bounded, "b\u00FCcher.example:80"));
         assertEquals(OptionalInt.of(1024), bounded.readHostPort("a.example:1024").port());
         assertEquals(OptionalInt.of(2048), bounded.readHostPort("[::1]:2048").port());
         assertEquals(OptionalInt.empty(), bounded.readHostPort("a.example").port());
@@ -197,8 +245,9 @@ class HostPortTest {
         assertTrue(bounded.isWritable(HostPortFormat.STANDARD.readHostPort("a.example:1500")));
         assertEquals(OptionalInt.of(1024), bounded.minPort());
         assertEquals(OptionalInt.of(2048), bounded.maxPort());
-        assertFalse(bounded.allowIdn());
-        assertTrue(bounded.allowNoPort());
+        assertTrue(bounded.refuseIdn());
+        assertFalse(bounded.refuseNoPort());
+        assertFalse(HostPortFormat.STANDARD.refuseIdn() || HostPortFormat.STANDARD.refuseNoPort());
         assertEquals(OptionalInt.empty(), HostPortFormat.STANDARD.minPort());
         assertTrue(assertThrows(HostPortSyntaxException.class, () -> bounded.readHostPort("a.example:x"))
                 .getMessage().contains("port"));
@@ -242,12 +291,6 @@ class HostPortTest {
                     int index) {
                 calls.add(text.subSequence(from, to) + " " + reason + " " + index);
                 return answered;
-            }
-
-            @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, HostPortFormat format,
-                    Constraint constraint) {
-                return new RuntimeException("constraint " + constraint + " " + text.subSequence(from, to));
             }
 
             @Override
@@ -343,7 +386,7 @@ class HostPortTest {
         for (String text : List.of("example.com", "B\u00FCcher.example", "xn--bcher-kva.example", "-bad.com", "",
                 "a..b", "example.com.", "1.2.3.4", "[::1]", "::1", "fe80::1%eth0", "300.1.1.1", "[::1", "[]",
                 "[v1.x]", "[::1]x", "B\u00DCCHER.example", "ex%41mple.com", "1.2.3", "a." + "b".repeat(260))) {
-            long judged = HostGrammar.judge(text, 0, text.length());
+            long judged = HostGrammar.judge(text, 0, text.length(), false);
             Optional<Host> host = HostFormat.STANDARD.tryReadHost(text);
             if (judged >= 0) {
                 HostSyntaxException e = assertThrows(HostSyntaxException.class,
@@ -386,12 +429,6 @@ class HostPortTest {
                 refused.add(r);
                 refused.add(i);
                 return new IllegalStateException();
-            }
-
-            @Override
-            public RuntimeException constraint(CharSequence t, int from, int to, HostPortFormat format,
-                    Constraint constraint) {
-                throw new AssertionError("refused for " + constraint);
             }
 
             @Override

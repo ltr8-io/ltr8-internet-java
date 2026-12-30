@@ -231,7 +231,6 @@ final class HubAnswers {
             case HostPortSyntaxException x -> Answer.syntax(x.reason().name(), index(x.index()));
             case InternetAddressConstraintException x -> Answer.constraint(x.constraint().name(), null, null);
             case CidrConstraintException x -> Answer.constraint(x.constraint().name(), null, null);
-            case HostNameConstraintException x -> Answer.constraint(x.constraint().name(), null, null);
             case HostPortConstraintException x -> Answer.constraint(x.constraint().name(), null, null);
             case IriConstraintException x -> Answer.constraint(x.constraint().name(), figure(x.count()),
                     figure(x.bound()));

@@ -14,9 +14,12 @@ import java.util.Optional;
  * <p>A read takes a whole text, a range {@code [from, to)} of one, or a range of the octets of a {@code byte[]}, read
  * as UTF-8. It reads a reference under the format's {@link Iri.Grammar}: RFC 3987's {@code IRI-reference} until
  * {@code grammar} is set, or RFC 3986's {@code URI-reference}, US-ASCII throughout. It judges the text's length in code
- * points, {@code minLength} and {@code maxLength}, before anything else, and then the reference in the order
- * {@link Constraint} declares: {@code allowRelative} and {@code allowFragment}, true until set, and {@code schemes},
- * compared case-insensitively, where it is set. Each read is named for what it answers: {@link #readIri}, the
+ * points, {@code minLength} and {@code maxLength}, before anything else. {@code refuseRelative} and
+ * {@code refuseFragment}, false until set, narrow what the grammar reads, and refuse as syntax: a reference with no
+ * scheme for {@link Reason#MISSING_SCHEME}, once the delimiters are found and before every component, and one with a
+ * fragment for {@link Reason#FRAGMENT}, after the query and before the fragment's characters. It then judges the
+ * reference read by {@code schemes}, compared case-insensitively, where it is set. Each read is named for what it
+ * answers: {@link #readIri}, the
  * library's value; {@link #readString}, the text as given; and {@link #readValue(CharSequence, IriValue)}, what the
  * caller's value function makes of the reference's component boundaries, given at the read. A refused read throws what
  * the format's {@link ReadRefusal} answers. {@code tryRead} and its siblings answer empty in place of refusing, and
@@ -66,7 +69,7 @@ public final class IriFormat {
         LengthBound.check(min, max, 0, LengthBound.REFERENCE);
         IriReferenceParser.Builder options = (builder.grammar == Iri.Grammar.IRI ? Iri.iriParser()
                 : Iri.uriParser()).minLength(LengthBound.narrow(min)).maxLength(LengthBound.narrow(max))
-                .allowRelative(builder.allowRelative).allowFragment(builder.allowFragment);
+                .refuseRelative(builder.refuseRelative).refuseFragment(builder.refuseFragment);
         if (builder.schemes != null) {
             options.schemes(builder.schemes);
         }
@@ -137,14 +140,14 @@ public final class IriFormat {
         return schemes;
     }
 
-    /** Whether a reference may be relative: what was given, else true. */
-    public boolean allowRelative() {
-        return parser.allowRelative();
+    /** Whether a reference with no scheme is refused: what was given, else false. */
+    public boolean refuseRelative() {
+        return parser.refuseRelative();
     }
 
-    /** Whether a reference may have a fragment: what was given, else true. */
-    public boolean allowFragment() {
-        return parser.allowFragment();
+    /** Whether a reference with a fragment is refused: what was given, else false. */
+    public boolean refuseFragment() {
+        return parser.refuseFragment();
     }
 
     /** As {@link #readIri(CharSequence, int, int)}, of the whole of {@code text}. */
@@ -359,9 +362,8 @@ public final class IriFormat {
 
         /**
          * The exception for {@code [from, to)} of {@code text}, a reference whose scheme ends at {@code schemeEnd}, an
-         * index into {@code text}, or -1 where it has none, which breaks {@code constraint}, the first option of
-         * {@code format} in judging order it breaks: {@link Constraint#ALLOW_RELATIVE}, {@link Constraint#SCHEMES} or
-         * {@link Constraint#ALLOW_FRAGMENT}. {@link Constraint#MIN_LENGTH} and {@link Constraint#MAX_LENGTH} arrive by
+         * index into {@code text}, or -1 where it has none, which breaks {@code constraint}:
+         * {@link Constraint#SCHEMES}. {@link Constraint#MIN_LENGTH} and {@link Constraint#MAX_LENGTH} arrive by
          * {@link #length} instead.
          */
         RuntimeException constraint(CharSequence text, int from, int to, IriFormat format, Constraint constraint,
@@ -429,8 +431,8 @@ public final class IriFormat {
         private Long maxLength;
         /** Null where unset. */
         private List<String> schemes;
-        private boolean allowRelative = true;
-        private boolean allowFragment = true;
+        private boolean refuseRelative;
+        private boolean refuseFragment;
         /** Null until given: the library's. */
         private ReadRefusal readRefusal;
         /** Null until given: the library's. */
@@ -475,15 +477,21 @@ public final class IriFormat {
             return this;
         }
 
-        /** Whether a reference may be relative, with no scheme; true, the default, admits one. */
-        public Builder allowRelative(boolean allow) {
-            allowRelative = allow;
+        /**
+         * Whether a relative reference, one with no scheme, is refused, for {@link Reason#MISSING_SCHEME}; false, the
+         * default, reads one.
+         */
+        public Builder refuseRelative(boolean refuse) {
+            refuseRelative = refuse;
             return this;
         }
 
-        /** Whether a reference may have a fragment; true, the default, admits one. */
-        public Builder allowFragment(boolean allow) {
-            allowFragment = allow;
+        /**
+         * Whether a reference with a fragment, an empty one included, is refused, for {@link Reason#FRAGMENT}; false,
+         * the default, reads one.
+         */
+        public Builder refuseFragment(boolean refuse) {
+            refuseFragment = refuse;
             return this;
         }
 

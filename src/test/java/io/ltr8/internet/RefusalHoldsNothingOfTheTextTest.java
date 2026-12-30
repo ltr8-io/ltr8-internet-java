@@ -159,7 +159,7 @@ class RefusalHoldsNothingOfTheTextTest {
     @Test
     void noRefusalOfAHostHoldsItsText() {
         HostNameFormat names = HostNameFormat.STANDARD;
-        HostNameFormat ascii = HostNameFormat.builder().allowIdn(false).build();
+        HostNameFormat ascii = HostNameFormat.builder().refuseIdn(true).build();
         HostFormat host = HostFormat.STANDARD;
         Read hostValue = (text, from, to) -> host.readValue(text, from, to, HOST);
         ReadOctets hostOctets = (text, from, to) -> host.readValue(text, from, to, HOST);
@@ -169,7 +169,9 @@ class RefusalHoldsNothingOfTheTextTest {
             each(text, names::readHostName, names::readHostName);
             each(text, hostValue, hostOctets);
         }
-        each("q\u00FCzx.qwz", ascii::readHostName, ascii::readHostName);
+        for (String text : List.of("q\u00FCzx.qwz", "QZX.XN--QZX.QWZ", "QZX.\uD800QZ.QWZ")) {
+            each(text, ascii::readHostName, ascii::readHostName);
+        }
         for (String text : List.of("198.51.100.256", "[FE80:ABCD::1%25ETH9]", "[FE80:ABCD::QZ]", "FE80:ABCD::1%QZX")) {
             each(text, hostValue, hostOctets);
             each(text, host::readHost, host::readHost);
@@ -179,12 +181,12 @@ class RefusalHoldsNothingOfTheTextTest {
     @Test
     void noRefusalOfAHostAndPortHoldsItsText() {
         HostPortFormat any = HostPortFormat.STANDARD;
-        HostPortFormat strict = HostPortFormat.builder().allowIdn(false).allowNoPort(false).minPort(1024).build();
+        HostPortFormat strict = HostPortFormat.builder().refuseIdn(true).refuseNoPort(true).minPort(1024).build();
         for (String text : List.of("QZX.QWZ:8A", "QZX.QWZ:99999", "FE80:ABCD::7:9", "[FE80:ABCD::1]X", "[FE80:ABCD::1",
                 "QZ_X.QWZ:80", ("Q".repeat(63) + ".").repeat(4) + "QWZ:80", ":80", "QZX.QWZ.:80")) {
             each(text, any::readHostPort, any::readHostPort);
         }
-        for (String text : List.of("q\u00FCzx.qwz:8080", "QZX.QWZ", "QZX.QWZ:80")) {
+        for (String text : List.of("q\u00FCzx.qwz:8080", "QZX.XN--QZX.QWZ:8080", "QZX.QWZ", "QZX.QWZ:", "QZX.QWZ:80")) {
             each(text, strict::readHostPort, strict::readHostPort);
         }
     }
@@ -192,8 +194,8 @@ class RefusalHoldsNothingOfTheTextTest {
     @Test
     void noRefusalOfAReferenceHoldsItsText() {
         IriFormat uri = IriFormat.builder().grammar(Iri.Grammar.URI).build();
-        IriFormat web = IriFormat.builder().grammar(Iri.Grammar.URI).schemes(List.of("HTTPS")).allowRelative(false)
-                .allowFragment(false).build();
+        IriFormat web = IriFormat.builder().grammar(Iri.Grammar.URI).schemes(List.of("HTTPS")).refuseRelative(true)
+                .refuseFragment(true).build();
         IriFormat shortest = IriFormat.builder().minLength(3).maxLength(5).build();
         for (IriFormat format : List.of(uri, IriFormat.STANDARD)) {
             for (String text : List.of("HTTPS://QZ:PW9@HOST/Q Z", "H TTPS://QZX/", "HTTPS://QZX/\u00E9\u00E8",
@@ -241,7 +243,7 @@ class RefusalHoldsNothingOfTheTextTest {
         holdsNothing("QZX-QW", () -> template.expand(Map.of("QZX", UriTemplate.Value.of(List.of("QZX-QW")))));
         holdsNothing("QZX\uD800QW", () -> template.expand(Map.of("QZX", UriTemplate.Value.of("QZ"),
                 "QWZ", UriTemplate.Value.of("QZX\uD800QW"))));
-        IriFormat web = IriFormat.builder().grammar(Iri.Grammar.URI).allowFragment(false).build();
+        IriFormat web = IriFormat.builder().grammar(Iri.Grammar.URI).refuseFragment(true).build();
         holdsNothing("HTTPS://QZX/#QWZ", () -> any.readUriTemplate("{+QZX}").expand(
                 Map.of("QZX", UriTemplate.Value.of("HTTPS://QZX/#QWZ")), web));
     }
@@ -289,7 +291,7 @@ class RefusalHoldsNothingOfTheTextTest {
         Ipv6NetworkFormat narrow6 = Ipv6NetworkFormat.builder().maxPrefix(48).build();
         holdsNothing("fe80:abcd::/64", () -> narrow6.write(sink, Ipv6NetworkFormat.STANDARD
                 .readCidrInet6Network("FE80:ABCD::/64")));
-        HostNameFormat ascii = HostNameFormat.builder().allowIdn(false).build();
+        HostNameFormat ascii = HostNameFormat.builder().refuseIdn(true).build();
         holdsNothing("q\u00FCzx.qwz", () -> ascii.write(sink, HostNameFormat.STANDARD.readHostName("q\u00FCzx.qwz")));
         for (String text : List.of("q\u00FCzx.qwz", "QZ_X.QWZ")) {
             holdsNothing(text, () -> ascii.write(sink, text));
@@ -303,7 +305,7 @@ class RefusalHoldsNothingOfTheTextTest {
         MailboxFormat short9 = MailboxFormat.builder().allowDotAtomDomain(true).maxLength(9).build();
         holdsNothing("QZXQW@QZX.QWZ", () -> short9.write(sink, MailboxFormat.STANDARD.readMailbox("QZXQW@QZX.QWZ")));
         holdsNothing("QZX..QW@QZX.QWZ", () -> short9.write(sink, "QZX..QW@QZX.QWZ"));
-        IriFormat web = IriFormat.builder().grammar(Iri.Grammar.URI).allowRelative(false).maxLength(12).build();
+        IriFormat web = IriFormat.builder().grammar(Iri.Grammar.URI).refuseRelative(true).maxLength(12).build();
         holdsNothing("QZX/QWZ", () -> web.write(sink, IriFormat.STANDARD.readIri("QZX/QWZ")));
         holdsNothing("HTTPS://QZX/QWZ", () -> web.write(sink, IriFormat.STANDARD.readIri("HTTPS://QZX/QWZ")));
         holdsNothing("HTTPS://QZX/\u00E9\u00E8", () -> web.write(sink, "HTTPS://QZX/\u00E9\u00E8"));
@@ -348,13 +350,15 @@ class RefusalHoldsNothingOfTheTextTest {
         assertEquals(0, sink.length(), "a refused write appends nothing");
     }
 
-    /** A value already made is refused by its format's options with the constraint alone. */
+    /** A value already made is refused by its format's options with the constraint or the reason alone. */
     @Test
     void aViolationOfAValueMadeHoldsNothingOfIt() {
         List<IllegalArgumentException> refused = new ArrayList<>();
         refused.add(assertThrows(IriConstraintException.class, () -> IriFormat.builder().grammar(Iri.Grammar.URI)
-                .allowRelative(false).build().readIri("QZX/QWZ")));
-        refused.add(assertThrows(HostNameConstraintException.class, () -> HostNameFormat.builder().allowIdn(false)
+                .schemes(List.of("HTTPS")).build().readIri("QZX/QWZ")));
+        refused.add(assertThrows(IriSyntaxException.class, () -> IriFormat.builder().grammar(Iri.Grammar.URI)
+                .refuseRelative(true).build().readIri("QZX/QWZ")));
+        refused.add(assertThrows(HostSyntaxException.class, () -> HostNameFormat.builder().refuseIdn(true)
                 .build().readHostName("XN--BCHER-KVA.QWZ")));
         for (IllegalArgumentException e : refused) {
             holdsNothing("QZX/QWZ XN--BCHER-KVA.QWZ", e.getMessage(), e);

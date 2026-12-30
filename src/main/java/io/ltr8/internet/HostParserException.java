@@ -2,9 +2,9 @@ package io.ltr8.internet;
 
 /**
  * A refusal of a host or a host name by a read or a write of {@link HostFormat} or {@link HostNameFormat} with its
- * default refusal: a {@link HostSyntaxException} where the text is not one, or a
- * {@link HostNameConstraintException} where a format's options do not admit it. A caller catches this one type and
- * switches over it, and the switch needs no {@code default}, as the permitted kinds are all there are:
+ * default refusal: a {@link HostSyntaxException}, the one kind, since no option of either format judges the value read.
+ * A caller catches this one type and switches over it, and the switch needs no {@code default}, as the permitted kinds
+ * are all there are:
  *
  * <pre>{@code
  * try {
@@ -12,7 +12,6 @@ package io.ltr8.internet;
  * } catch (HostParserException e) {
  *     throw switch (e) {
  *         case HostSyntaxException s -> new BadRequest("not a host name: " + s.reason());
- *         case HostNameConstraintException c -> new BadRequest("not admitted: " + c.constraint());
  *     };
  * }
  * }</pre>
@@ -23,7 +22,7 @@ package io.ltr8.internet;
  * <p>Refusals are not meant to be serialized; no serialized form is kept between versions.
  */
 public sealed abstract class HostParserException extends IllegalArgumentException
-        permits HostSyntaxException, HostNameConstraintException {
+        permits HostSyntaxException {
 
     HostParserException(String message) {
         super(message);

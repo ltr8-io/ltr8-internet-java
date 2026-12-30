@@ -15,8 +15,12 @@ import java.util.OptionalInt;
  * <p>A read takes a whole text, a range {@code [from, to)} of one, or a range of the octets of a {@code byte[]}, read
  * as UTF-8. It reads RFC 3986's {@code host [":" port]} as {@link HostPort} does: a host name, a dotted quad or a
  * bracketed IPv6 address, and a port of ASCII digits from 0 to 65535, leading zeros included, an empty port being no
- * port. It then judges the value in the order {@link Constraint} declares: {@code allowIdn} and {@code allowNoPort},
- * true until set, and {@code minPort} and {@code maxPort} where they are set. Each read is named for what it answers:
+ * port. {@code refuseIdn} and {@code refuseNoPort}, false until set, narrow what is read, and refuse as syntax: a host
+ * name with an internationalized label for {@link Reason#HOST}, whose cause is the host's
+ * {@link HostSyntaxException.Reason#INTERNATIONALIZED_LABEL}, and a text with no port or an empty one for
+ * {@link Reason#MISSING_PORT}, after the host and before the port's characters. It then judges the value in the order
+ * {@link Constraint} declares: {@code minPort} and {@code maxPort} where they are set, each admitting a value with no
+ * port. Each read is named for what it answers:
  * {@link #readHostPort}, the library's value; {@link #readString}, the text as given; and
  * {@link #readValue(CharSequence, HostPortValue)}, what the caller's value function makes of the host's range and kind
  * or bits and of the port, given at the read. A refused read throws what the format's {@link ReadRefusal} answers.
@@ -26,8 +30,9 @@ import java.util.OptionalInt;
  * <p>The value is the host, as {@link Host} equates hosts, and the port's number, so that {@code bücher.example:080}
  * and {@code XN--BCHER-KVA.example:80} are one value, and {@code example.com:} is {@code example.com}. A write appends
  * {@link HostPort#text()}, the canonical text: the host's, as {@link HostFormat} writes it but with an IPv6 address
- * bracketed, then {@code :} and the port in its fewest digits where there is one. It refuses a value the options refuse
- * through the format's {@link WriteRefusal}, and the sink is then as it was; and a host that is an IPv6 address with a
+ * bracketed, then {@code :} and the port in its fewest digits where there is one. It refuses a value the read of that
+ * text would refuse through the format's {@link WriteRefusal}, and the sink is then as it was; and a host that is an
+ * IPv6 address with a
  * scope, whose {@code text()} drops the scope, through {@link WriteRefusal#unwritable}. A write of a {@code String}
  * appends it as given, where a read of it would succeed.
  *
@@ -39,8 +44,8 @@ public final class HostPortFormat {
     public static final HostPortFormat STANDARD = builder().build();
 
     private final HostPortParser parser;
-    private final boolean allowIdn;
-    private final boolean allowNoPort;
+    private final boolean refuseIdn;
+    private final boolean refuseNoPort;
     /** -1 where unset. */
     private final int minPort;
     /** -1 where unset. */
@@ -53,13 +58,13 @@ public final class HostPortFormat {
     private final HostPortRefusal<Object> writing;
 
     private HostPortFormat(Builder builder) {
-        HostPortParser.Builder options = HostPort.parser().allowIdn(builder.allowIdn)
-                .allowNoPort(builder.allowNoPort);
+        HostPortParser.Builder options = HostPort.parser().refuseIdn(builder.refuseIdn)
+                .refuseNoPort(builder.refuseNoPort);
         builder.minPort.ifPresent(options::minPort);
         builder.maxPort.ifPresent(options::maxPort);
         this.parser = options.build();
-        this.allowIdn = builder.allowIdn;
-        this.allowNoPort = builder.allowNoPort;
+        this.refuseIdn = builder.refuseIdn;
+        this.refuseNoPort = builder.refuseNoPort;
         this.minPort = builder.minPort.orElse(-1);
         this.maxPort = builder.maxPort.orElse(-1);
         this.readRefusal = builder.readRefusal;
@@ -73,12 +78,8 @@ public final class HostPortFormat {
 
             @Override
             public Object constraint(CharSequence text, int from, int to, Constraint constraint, int port) {
-                HostPortFormat format = HostPortFormat.this;
-                throw switch (constraint) {
-                    case MIN_PORT -> read.bound(text, from, to, format, constraint, port, minPort);
-                    case MAX_PORT -> read.bound(text, from, to, format, constraint, port, maxPort);
-                    default -> read.constraint(text, from, to, format, constraint);
-                };
+                throw read.bound(text, from, to, HostPortFormat.this, constraint, port,
+                        constraint == Constraint.MIN_PORT ? minPort : maxPort);
             }
         };
         WriteRefusal write = writeRefusal;
@@ -90,12 +91,8 @@ public final class HostPortFormat {
 
             @Override
             public Object constraint(CharSequence text, int from, int to, Constraint constraint, int port) {
-                HostPortFormat format = HostPortFormat.this;
-                throw switch (constraint) {
-                    case MIN_PORT -> write.bound(text, format, constraint, port, minPort);
-                    case MAX_PORT -> write.bound(text, format, constraint, port, maxPort);
-                    default -> write.constraint(text, format, constraint);
-                };
+                throw write.bound(text, HostPortFormat.this, constraint, port,
+                        constraint == Constraint.MIN_PORT ? minPort : maxPort);
             }
         };
     }
@@ -105,12 +102,12 @@ public final class HostPortFormat {
         return new Builder();
     }
 
-    public boolean allowIdn() {
-        return parser.allowIdn();
+    public boolean refuseIdn() {
+        return parser.refuseIdn();
     }
 
-    public boolean allowNoPort() {
-        return parser.allowNoPort();
+    public boolean refuseNoPort() {
+        return parser.refuseNoPort();
     }
 
     public OptionalInt minPort() {
@@ -260,33 +257,33 @@ public final class HostPortFormat {
 
     /**
      * Whether {@link #write(StringBuilder, HostPort)} would write {@code hostPort}: true exactly where its host is no
-     * IPv6 address with a scope and every option admits it. It never throws, and answers false for null; it calls
-     * neither refusal.
+     * IPv6 address with a scope and the read of its text would admit it. It never throws, and answers false for null;
+     * it calls neither refusal.
      */
     public boolean isWritable(HostPort hostPort) {
         if (hostPort == null || hostPort.host() instanceof Host.Address(Inet6Address address)
                 && InternetAddress.isScoped(address)) {
             return false;
         }
-        return judge(hostPort.host() instanceof HostName name && name.isIdn(), hostPort.port().orElse(-1)) == null;
+        return !refuses(hostPort.host() instanceof HostName name && name.isIdn(), hostPort.port().orElse(-1));
     }
 
     /**
      * Whether {@link #write(StringBuilder, int, int)} would write the IPv4 address of the bits {@code address} and
-     * {@code port}, as {@link HostPortValue#ipv4} is handed them: true exactly where the port is -1 to 65535 and every
-     * option admits it. It never throws, calls neither refusal, and allocates nothing.
+     * {@code port}, as {@link HostPortValue#ipv4} is handed them: true exactly where the port is -1 to 65535 and the read
+     * of its text would admit it. It never throws, calls neither refusal, and allocates nothing.
      */
     public boolean isWritable(int address, int port) {
-        return port >= -1 && port <= HostPortParser.MAX && judge(false, port) == null;
+        return port >= -1 && port <= HostPortParser.MAX && !refuses(false, port);
     }
 
     /**
      * Whether {@link #write(StringBuilder, long, long, int)} would write the IPv6 address of the halves {@code high}
      * and {@code low} and {@code port}, as {@link HostPortValue#ipv6} is handed them: true exactly where the port is -1
-     * to 65535 and every option admits it. It never throws, calls neither refusal, and allocates nothing.
+     * to 65535 and the read of its text would admit it. It never throws, calls neither refusal, and allocates nothing.
      */
     public boolean isWritable(long high, long low, int port) {
-        return port >= -1 && port <= HostPortParser.MAX && judge(false, port) == null;
+        return port >= -1 && port <= HostPortParser.MAX && !refuses(false, port);
     }
 
     /**
@@ -303,7 +300,10 @@ public final class HostPortFormat {
      * address without the scope, which reads back to another value.
      *
      * @throws RuntimeException what the format's {@link WriteRefusal} answers, by default a
-     *         {@link HostPortConstraintException}, for a value the options refuse; or what
+     *         {@link HostPortSyntaxException} or a {@link HostPortConstraintException}, for a value the read of that text
+     *         refuses: under {@code refuseIdn}, a host name with an internationalized label, for {@link Reason#HOST};
+     *         then under {@code refuseNoPort}, a value with no port, for {@link Reason#MISSING_PORT}; then for a port
+     *         bound; or what
      *         {@link WriteRefusal#unwritable} answers, by default an {@link InternetTextException} for
      *         {@link InternetTextException.Reason#SCOPED_ADDRESS}, where the host is an IPv6 address with a scope,
      *         which the text has no place for and no read answers
@@ -316,7 +316,7 @@ public final class HostPortFormat {
             throw writeRefusal.unwritable(this, InternetTextException.Reason.SCOPED_ADDRESS);
         }
         int port = hostPort.port().orElse(-1);
-        if (judge(host instanceof HostName name && name.isIdn(), port) != null) {
+        if (refuses(host instanceof HostName name && name.isIdn(), port)) {
             refused(hostPort.text());
         }
         switch (host) {
@@ -340,8 +340,8 @@ public final class HostPortFormat {
      * Appends the IPv4 address of the bits {@code address} and {@code port}, as {@link HostPortValue#ipv4} is handed
      * them, -1 being no port.
      *
-     * @throws RuntimeException what the format's {@link WriteRefusal} answers, for a value the options refuse; or what
-     *         {@link WriteRefusal#unwritable} answers, by default an {@link InternetTextException} for
+     * @throws RuntimeException what the format's {@link WriteRefusal} answers, for a value the read of that text
+     *         refuses; or what {@link WriteRefusal#unwritable} answers, by default an {@link InternetTextException} for
      *         {@link InternetTextException.Reason#PORT}, where {@code port} is outside -1 to 65535, which no read hands
      *         a value function
      * @throws NullPointerException if {@code sink} is null
@@ -349,7 +349,7 @@ public final class HostPortFormat {
     public void write(StringBuilder sink, int address, int port) {
         Formats.sink(sink);
         checkPort(port);
-        if (judge(false, port) != null) {
+        if (refuses(false, port)) {
             StringBuilder spelling = new StringBuilder(21);
             InternetAddress.writeIpv4(address, (Object) spelling, 0);
             port(spelling, port);
@@ -363,15 +363,15 @@ public final class HostPortFormat {
      * Appends the IPv6 address of the halves {@code high} and {@code low}, bracketed, and {@code port}, as
      * {@link HostPortValue#ipv6} is handed them, -1 being no port.
      *
-     * @throws RuntimeException what the format's {@link WriteRefusal} answers, for a value the options refuse; or what
-     *         {@link WriteRefusal#unwritable} answers, where {@code port} is outside -1 to 65535, as
+     * @throws RuntimeException what the format's {@link WriteRefusal} answers, for a value the read of that text
+     *         refuses; or what {@link WriteRefusal#unwritable} answers, where {@code port} is outside -1 to 65535, as
      *         {@link #write(StringBuilder, int, int)} refuses it
      * @throws NullPointerException if {@code sink} is null
      */
     public void write(StringBuilder sink, long high, long low, int port) {
         Formats.sink(sink);
         checkPort(port);
-        if (judge(false, port) != null) {
+        if (refuses(false, port)) {
             StringBuilder spelling = new StringBuilder(47);
             ipv6(spelling, high, low, port);
             refused(spelling.toString());
@@ -401,27 +401,20 @@ public final class HostPortFormat {
     }
 
     /**
-     * Throws what the format's {@link WriteRefusal} answers for {@code spelling}, the text a write of a value an option
-     * refuses would have appended, judged as a {@code String} written is, so that the refusal is handed what that
-     * write's is.
+     * Throws what the format's {@link WriteRefusal} answers for {@code spelling}, the text a write of a value refused
+     * would have appended, judged as a {@code String} written is, so that the refusal is handed what that write's is.
      */
     private void refused(String spelling) {
         parser.read(spelling, 0, spelling.length(), HostPortParser.ADMITTED, writing);
         throw Formats.admitted();
     }
 
-    /** The first option a value of the kind and port breaks, as the read judges it, or null. */
-    private Constraint judge(boolean idn, int port) {
-        if (idn && !allowIdn) {
-            return Constraint.ALLOW_IDN;
+    /** Whether the read of the text of a value of the kind and port would refuse it, as the read judges it. */
+    private boolean refuses(boolean idn, int port) {
+        if (idn && refuseIdn || port < 0 && refuseNoPort) {
+            return true;
         }
-        if (port < 0) {
-            return allowNoPort ? null : Constraint.ALLOW_NO_PORT;
-        }
-        if (minPort >= 0 && port < minPort) {
-            return Constraint.MIN_PORT;
-        }
-        return maxPort >= 0 && port > maxPort ? Constraint.MAX_PORT : null;
+        return port >= 0 && (minPort >= 0 && port < minPort || maxPort >= 0 && port > maxPort);
     }
 
     private static void ipv6(StringBuilder sink, long high, long low, int port) {
@@ -459,13 +452,6 @@ public final class HostPortFormat {
         RuntimeException syntax(CharSequence text, int from, int to, HostPortFormat format, Reason reason, int index);
 
         /**
-         * The exception for {@code [from, to)} of {@code text}, a host and port, which breaks {@code constraint}:
-         * {@link Constraint#ALLOW_IDN} or {@link Constraint#ALLOW_NO_PORT}. {@link Constraint#MIN_PORT} and
-         * {@link Constraint#MAX_PORT}, which have a figure, arrive by {@link #bound} instead.
-         */
-        RuntimeException constraint(CharSequence text, int from, int to, HostPortFormat format, Constraint constraint);
-
-        /**
          * The exception for {@code [from, to)} of {@code text}, a host and port whose port, {@code port}, breaks
          * {@code bound}: the {@code minPort} of {@code format} where {@code constraint} is {@link Constraint#MIN_PORT},
          * its {@code maxPort} where it is {@link Constraint#MAX_PORT}. A port is a value, of 0 to 65535, so both are
@@ -490,25 +476,20 @@ public final class HostPortFormat {
      * format that refused, then why it refused, and a bound's figures. It is called only where a write refuses, and
      * the sink is then as it was. No method has a default, so that a refusal answers each kind itself.
      *
-     * <p>A write of a {@code String} hands the caller's own {@code String}. A write of a value or of its parts that an
-     * option refuses hands the text the write would have appended, made only for the refusal: the host's canonical
-     * text, an IPv6 address bracketed, then {@code :} and the port in its fewest digits where there is one. A value
+     * <p>A write of a {@code String} hands the caller's own {@code String}. A write of a value or of its parts that the
+     * read of its text refuses hands that text, the text the write would have appended, made only for the refusal: the
+     * host's canonical text, an IPv6 address bracketed, then {@code :} and the port in its fewest digits where there is
+     * one, with the reason and the index, or the bound, the read of it gives. A value
      * the text cannot hold is refused by {@link #unwritable}, handed nothing of it: a host that is an IPv6 address
      * with a scope, and a port outside -1 to 65535, which a write by parts may be given.
      */
     public interface WriteRefusal {
 
         /**
-         * The exception for {@code text}, a {@code String} written, which the format's read refuses for
-         * {@code reason} at {@code index}, an index into {@code text}.
+         * The exception for {@code text}, a {@code String} written or the text of a value written, which the format's
+         * read refuses for {@code reason} at {@code index}, an index into {@code text}.
          */
         RuntimeException syntax(CharSequence text, HostPortFormat format, Reason reason, int index);
-
-        /**
-         * The exception for {@code text}, a {@code String} written or the text of a value written, which breaks
-         * {@code constraint}, as {@link ReadRefusal#constraint} is handed it.
-         */
-        RuntimeException constraint(CharSequence text, HostPortFormat format, Constraint constraint);
 
         /**
          * The exception for {@code text}, a host and port whose port breaks {@code bound}, as {@link ReadRefusal#bound}
@@ -539,8 +520,8 @@ public final class HostPortFormat {
      */
     public static final class Builder {
 
-        private boolean allowIdn = true;
-        private boolean allowNoPort = true;
+        private boolean refuseIdn;
+        private boolean refuseNoPort;
         private OptionalInt minPort = OptionalInt.empty();
         private OptionalInt maxPort = OptionalInt.empty();
         private ReadRefusal readRefusal = ReadRefusal.throwing();
@@ -549,25 +530,31 @@ public final class HostPortFormat {
         private Builder() {
         }
 
-        /** Whether the host may be a name with an internationalized label; true, the default, admits one. */
-        public Builder allowIdn(boolean allow) {
-            allowIdn = allow;
+        /**
+         * Whether a host that is a name with an internationalized label is refused, for {@link Reason#HOST}, whose
+         * cause is the host's {@link HostSyntaxException.Reason#INTERNATIONALIZED_LABEL}; false, the default, reads one.
+         */
+        public Builder refuseIdn(boolean refuse) {
+            refuseIdn = refuse;
             return this;
         }
 
-        /** Whether the port may be absent or empty; true, the default, admits that. */
-        public Builder allowNoPort(boolean allow) {
-            allowNoPort = allow;
+        /**
+         * Whether a text with no port, or an empty one, is refused, for {@link Reason#MISSING_PORT}; false, the
+         * default, reads it as a host and no port.
+         */
+        public Builder refuseNoPort(boolean refuse) {
+            refuseNoPort = refuse;
             return this;
         }
 
-        /** The lowest port admitted. */
+        /** The lowest port admitted, by a value with a port; one with none is admitted. */
         public Builder minPort(int port) {
             minPort = OptionalInt.of(port);
             return this;
         }
 
-        /** The highest port admitted. */
+        /** The highest port admitted, by a value with a port; one with none is admitted. */
         public Builder maxPort(int port) {
             maxPort = OptionalInt.of(port);
             return this;

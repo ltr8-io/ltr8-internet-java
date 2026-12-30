@@ -11,8 +11,7 @@ import io.ltr8.internet.HostSyntaxException.Reason;
  * <p>Each method receives the sequence and the range the read was given, so that a function capturing nothing serves
  * every call and nothing is allocated for a refusal it handles. The sequence must not be retained past the call; read
  * from octets, it is the octets, each the character of its value, and the index counts octets.
- * {@link HostSyntaxException#detail} words a refusal as the exception would. A {@link HostNameParser} takes a
- * {@link HostNameRefusal}, which also answers a name its options refuse.
+ * {@link HostSyntaxException#detail} words a refusal as the exception would.
  *
  * <p>An engine's internal type, which no caller sees: a format's {@code ReadRefusal} and {@code WriteRefusal} are.
  *

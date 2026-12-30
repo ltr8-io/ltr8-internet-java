@@ -198,33 +198,11 @@ final class ThrowingFormatRefusals {
         }
     };
 
-    static final HostNameFormat.ReadRefusal HOST_NAME_READ = new HostNameFormat.ReadRefusal() {
-        @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, HostNameFormat format,
-                HostSyntaxException.Reason reason, int index) {
-            return HostSyntaxException.of(text, from, to, reason, index);
-        }
+    static final HostNameFormat.ReadRefusal HOST_NAME_READ = (text, from, to, format, reason, index) ->
+            HostSyntaxException.of(text, from, to, reason, index);
 
-        @Override
-        public RuntimeException constraint(CharSequence text, int from, int to, HostNameFormat format,
-                HostNameConstraintException.Constraint constraint) {
-            return new HostNameConstraintException(constraint);
-        }
-    };
-
-    static final HostNameFormat.WriteRefusal HOST_NAME_WRITE = new HostNameFormat.WriteRefusal() {
-        @Override
-        public RuntimeException syntax(CharSequence text, HostNameFormat format, HostSyntaxException.Reason reason,
-                int index) {
-            return HostSyntaxException.of(text, 0, text.length(), reason, index);
-        }
-
-        @Override
-        public RuntimeException constraint(CharSequence text, HostNameFormat format,
-                HostNameConstraintException.Constraint constraint) {
-            return new HostNameConstraintException(constraint);
-        }
-    };
+    static final HostNameFormat.WriteRefusal HOST_NAME_WRITE = (text, format, reason, index) ->
+            HostSyntaxException.of(text, 0, text.length(), reason, index);
 
     static final HostFormat.ReadRefusal HOST_READ = (text, from, to, format, reason, index) ->
             HostSyntaxException.of(text, from, to, reason, index);
@@ -246,13 +224,7 @@ final class ThrowingFormatRefusals {
         @Override
         public RuntimeException syntax(CharSequence text, int from, int to, HostPortFormat format,
                 HostPortSyntaxException.Reason reason, int index) {
-            return HostPortSyntaxException.of(text, from, to, reason, index);
-        }
-
-        @Override
-        public RuntimeException constraint(CharSequence text, int from, int to, HostPortFormat format,
-                HostPortConstraintException.Constraint constraint) {
-            return new HostPortConstraintException(constraint);
+            return HostPortSyntaxException.of(text, from, to, format.refuseIdn(), reason, index);
         }
 
         @Override
@@ -266,13 +238,7 @@ final class ThrowingFormatRefusals {
         @Override
         public RuntimeException syntax(CharSequence text, HostPortFormat format, HostPortSyntaxException.Reason reason,
                 int index) {
-            return HostPortSyntaxException.of(text, 0, text.length(), reason, index);
-        }
-
-        @Override
-        public RuntimeException constraint(CharSequence text, HostPortFormat format,
-                HostPortConstraintException.Constraint constraint) {
-            return new HostPortConstraintException(constraint);
+            return HostPortSyntaxException.of(text, 0, text.length(), format.refuseIdn(), reason, index);
         }
 
         @Override

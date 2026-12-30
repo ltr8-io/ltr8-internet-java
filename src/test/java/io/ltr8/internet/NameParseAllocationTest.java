@@ -49,7 +49,7 @@ class NameParseAllocationTest {
     private static final String IDN_COPIED = "_" + IDN;
     private static final String IDN_ASCII_COPIED = "_xn--bcher-kva.example";
     private static final String NAME_REFUSED = "www..example.com";
-    private static final HostNameFormat NO_IDN = HostNameFormat.builder().allowIdn(false).build();
+    private static final HostNameFormat NO_IDN = HostNameFormat.builder().refuseIdn(true).build();
     private static final byte[] NAME_BYTES = NAME.getBytes(java.nio.charset.StandardCharsets.US_ASCII);
     private static final HostNameValue<Boolean> NAME_VALID = (text, from, to, idn) -> Boolean.TRUE;
     private static final HostValue<Boolean> HOST_VALID = HostValue.of((text, from, to, idn) -> Boolean.TRUE,
@@ -68,7 +68,7 @@ class NameParseAllocationTest {
     private static final String IRI_REFUSED = "https://\u4F8B\u3048.jp/\u30D1 \u30B9";
     private static final IriFormat URI_FORMAT = IriFormat.builder().grammar(Iri.Grammar.URI).build();
     private static final IriFormat HTTPS_ONLY = IriFormat.builder().grammar(Iri.Grammar.URI).schemes(List.of("https"))
-            .allowRelative(false).allowFragment(false).build();
+            .refuseRelative(true).refuseFragment(true).build();
     private static final String HTTPS = "https://example.com/a?q=1";
     private static final String HTTP = "http://example.com/a?q=1";
     private static final Iri IRI_VALUE = IriFormat.STANDARD.readIri(IRI);
@@ -184,13 +184,14 @@ class NameParseAllocationTest {
         ledger.none("tryReadValue of a Boolean, refused", () -> sink = format.tryReadValue(NAME_REFUSED, NAME_VALID));
         ledger.atMost("readValue of a Boolean, of octets", () -> sink = format.readValue(NAME_BYTES, 0,
                 NAME_BYTES.length, NAME_VALID), 16);
-        ledger.noneBeyond("allowIdn(false) readHostName", () -> sink = NO_IDN.readHostName(NAME), value);
-        ledger.beyondAtMost("allowIdn(false) tryReadHostName", () -> sink = NO_IDN.tryReadHostName(NAME), value, 16);
-        ledger.none("allowIdn(false) isValid", () -> sink = NO_IDN.isValid(NAME));
-        ledger.throwsAtMost("allowIdn(false) readHostName refused \"" + IDN + "\"",
-                HostNameConstraintException.class, () -> sink = NO_IDN.readHostName(IDN), 5160);
-        ledger.atMost("allowIdn(false) tryReadHostName refused", () -> sink = NO_IDN.tryReadHostName(IDN), 2368);
-        ledger.atMost("allowIdn(false) isValid refused", () -> sink = NO_IDN.isValid(IDN), 2368);
+        ledger.noneBeyond("refuseIdn(true) readHostName", () -> sink = NO_IDN.readHostName(NAME), value);
+        ledger.beyondAtMost("refuseIdn(true) tryReadHostName", () -> sink = NO_IDN.tryReadHostName(NAME), value, 16);
+        ledger.none("refuseIdn(true) isValid", () -> sink = NO_IDN.isValid(NAME));
+        ledger.throwsAtMost("refuseIdn(true) readHostName refused \"" + IDN + "\"",
+                HostSyntaxException.class, () -> sink = NO_IDN.readHostName(IDN), 3256);
+        // refuseIdn refuses the label before IDNA2008 judges it, so the quiet forms allocate nothing.
+        ledger.none("refuseIdn(true) tryReadHostName refused", () -> sink = NO_IDN.tryReadHostName(IDN));
+        ledger.none("refuseIdn(true) isValid refused", () -> sink = NO_IDN.isValid(IDN));
     }
 
     /** A label that passes costs the derived property of its characters beyond ASCII and nothing for its checks. */

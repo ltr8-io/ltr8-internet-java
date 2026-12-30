@@ -23,14 +23,8 @@ public final class IriConstraintException extends IriReferenceParserException {
         /** The text has more code points than {@code maxLength}, which every format has. It may be no reference. */
         MAX_LENGTH,
 
-        /** The reference is relative, and {@code allowRelative} is false. */
-        ALLOW_RELATIVE,
-
         /** The reference has no scheme, or one outside {@code schemes}, a list that is not empty. */
-        SCHEMES,
-
-        /** The reference has a fragment, an empty one included, and {@code allowFragment} is false. */
-        ALLOW_FRAGMENT
+        SCHEMES
     }
 
     private final Constraint constraint;
@@ -41,10 +35,8 @@ public final class IriConstraintException extends IriReferenceParserException {
     /** {@code hasScheme} words {@link Constraint#SCHEMES}, which refuses a reference with no scheme or another. */
     IriConstraintException(Constraint constraint, boolean hasScheme) {
         super("the reference " + switch (constraint) {
-            case ALLOW_RELATIVE -> "is a relative reference, and a scheme is required";
             case SCHEMES -> hasScheme ? "has a scheme outside the list admitted"
                     : "has no scheme, and one of a list is required";
-            case ALLOW_FRAGMENT -> "has a fragment, which is refused";
             case MIN_LENGTH, MAX_LENGTH -> throw new IllegalArgumentException(constraint + " refuses a text");
         });
         this.constraint = constraint;

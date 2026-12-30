@@ -36,7 +36,7 @@ class HostPortParseAllocationTest {
             return Boolean.TRUE;
         }
     };
-    private static final HostPortFormat BOUNDED = HostPortFormat.builder().allowIdn(false).allowNoPort(false)
+    private static final HostPortFormat BOUNDED = HostPortFormat.builder().refuseIdn(true).refuseNoPort(true)
             .minPort(1024).build();
 
     @BeforeAll

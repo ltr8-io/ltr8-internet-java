@@ -1,6 +1,5 @@
 package io.ltr8.internet;
 
-import io.ltr8.internet.HostNameConstraintException.Constraint;
 import io.ltr8.internet.HostSyntaxException.Reason;
 import java.util.Objects;
 import java.util.Optional;
@@ -12,7 +11,9 @@ import java.util.Optional;
  * <p>A read takes a whole text, a range {@code [from, to)} of one, or a range of the octets of a {@code byte[]}, read
  * as UTF-8. It reads a name as {@link HostName} does: labels of letters, digits and hyphens, or internationalized
  * labels judged by IDNA2008, as U-labels or A-labels in any mix, ASCII's letters in either case. The option
- * {@code allowIdn}, true until set, admits an internationalized label. Each read is named for what it answers:
+ * {@code refuseIdn}, false until set, refuses a name with an internationalized label, for
+ * {@link Reason#INTERNATIONALIZED_LABEL} at the first such label, which it judges before IDNA2008's checks of it. Each
+ * read is named for what it answers:
  * {@link #readHostName}, the library's value; {@link #readString}, the text as given; and
  * {@link #readValue(CharSequence, HostNameValue)}, what the caller's value function makes of the name's range and
  * kind, given at the read. A refused read throws what the format's {@link ReadRefusal} answers. {@code tryRead} and its
@@ -24,7 +25,8 @@ import java.util.Optional;
  * appends {@link HostName#unicode()}, its canonical text: ASCII's letters lowercase and each label as its U-label
  * where it has one. A caller who wants the A-label form writes {@link HostName#ascii()} as a {@code String}, which a
  * write appends as given where a read of it would succeed. A write refuses what the read of the text it would append
- * refuses, through the format's {@link WriteRefusal}, and the sink is then as it was.
+ * refuses, through the format's {@link WriteRefusal}, and the sink is then as it was: under {@code refuseIdn}, a name
+ * with an internationalized label, whatever spelling it was read from.
  *
  * <p>Text must not change during a call, and nothing retains it after the call returns but a value built from it.
  */
@@ -39,37 +41,21 @@ public final class HostNameFormat {
     private final ReadRefusal readRefusal;
     private final WriteRefusal writeRefusal;
     /** {@link #readRefusal} as the read behind every form calls it, made once so that a read captures nothing. */
-    private final HostNameRefusal<Object> throwing;
+    private final HostRefusal<Object> throwing;
     /** {@link #writeRefusal}, as the judging of a {@code String} written calls it. */
-    private final HostNameRefusal<Object> writing;
+    private final HostRefusal<Object> writing;
 
     private HostNameFormat(Builder builder) {
-        this.parser = HostName.parser().allowIdn(builder.allowIdn).build();
+        this.parser = HostName.parser().refuseIdn(builder.refuseIdn).build();
         this.readRefusal = builder.readRefusal;
         this.writeRefusal = builder.writeRefusal;
         ReadRefusal read = readRefusal;
-        this.throwing = new HostNameRefusal<>() {
-            @Override
-            public Object syntax(CharSequence text, int from, int to, Reason reason, int index) {
-                throw read.syntax(text, from, to, HostNameFormat.this, reason, index);
-            }
-
-            @Override
-            public Object constraint(CharSequence text, int from, int to, Constraint constraint) {
-                throw read.constraint(text, from, to, HostNameFormat.this, constraint);
-            }
+        this.throwing = (text, from, to, reason, index) -> {
+            throw read.syntax(text, from, to, HostNameFormat.this, reason, index);
         };
         WriteRefusal write = writeRefusal;
-        this.writing = new HostNameRefusal<>() {
-            @Override
-            public Object syntax(CharSequence text, int from, int to, Reason reason, int index) {
-                throw write.syntax(text, HostNameFormat.this, reason, index);
-            }
-
-            @Override
-            public Object constraint(CharSequence text, int from, int to, Constraint constraint) {
-                throw write.constraint(text, HostNameFormat.this, constraint);
-            }
+        this.writing = (text, from, to, reason, index) -> {
+            throw write.syntax(text, HostNameFormat.this, reason, index);
         };
     }
 
@@ -78,9 +64,9 @@ public final class HostNameFormat {
         return new Builder();
     }
 
-    /** Whether a name may hold an internationalized label. */
-    public boolean allowIdn() {
-        return parser.allowIdn();
+    /** Whether a name holding an internationalized label is refused. */
+    public boolean refuseIdn() {
+        return parser.refuseIdn();
     }
 
     /** As {@link #readHostName(CharSequence, int, int)}, of the whole of {@code text}. */
@@ -91,8 +77,8 @@ public final class HostNameFormat {
     /**
      * The host name {@code [from, to)} of {@code text} spells, if the options admit it.
      *
-     * @throws RuntimeException what the format's {@link ReadRefusal} answers, by default a {@link HostSyntaxException}
-     *         or a {@link HostNameConstraintException}, where the text is refused
+     * @throws RuntimeException what the format's {@link ReadRefusal} answers, by default a {@link HostSyntaxException},
+     *         where the text is refused
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if {@code text} is null
      */
@@ -226,7 +212,7 @@ public final class HostNameFormat {
      * it. It never throws, and answers false for null; it calls neither refusal, and allocates nothing.
      */
     public boolean isWritable(HostName name) {
-        return name != null && (!name.isIdn() || parser.allowIdn());
+        return name != null && !(name.isIdn() && parser.refuseIdn());
     }
 
     /**
@@ -242,16 +228,18 @@ public final class HostNameFormat {
      * an equal name.
      *
      * @throws RuntimeException what the format's {@link WriteRefusal} answers, by default a
-     *         {@link HostNameConstraintException}, for a name the options refuse
+     *         {@link HostSyntaxException}, for a name the read of that text refuses: under {@code refuseIdn}, one with an
+     *         internationalized label, for {@link Reason#INTERNATIONALIZED_LABEL}
      * @throws NullPointerException if an argument is null
      */
     public void write(StringBuilder sink, HostName name) {
         Formats.sink(sink);
-        Objects.requireNonNull(name, "name");
-        if (name.isIdn() && !parser.allowIdn()) {
-            throw writeRefusal.constraint(name.unicode(), this, Constraint.ALLOW_IDN);
+        String text = Objects.requireNonNull(name, "name").unicode();
+        if (name.isIdn() && parser.refuseIdn()) {
+            parser.read(text, 0, text.length(), ADMITTED, writing);
+            throw Formats.admitted();
         }
-        sink.append(name.unicode());
+        sink.append(text);
     }
 
     /**
@@ -259,7 +247,7 @@ public final class HostNameFormat {
      * text, so this is its write by parts too, and the write of its A-label form, {@link HostName#ascii()}.
      *
      * @throws RuntimeException what the format's {@link WriteRefusal} answers where the read would refuse the text,
-     *         with the reason and the index, or the constraint, the read gives
+     *         with the reason and the index the read gives
      * @throws NullPointerException if an argument is null
      */
     public void write(StringBuilder sink, String text) {
@@ -270,15 +258,15 @@ public final class HostNameFormat {
 
     /**
      * What a read of a {@link HostNameFormat} throws in place of a name it refuses: the format is built with one, and
-     * throws what it answers, so that the caller owns the refusal's type and its wording. Each method is given what the
-     * read was, the sequence and the range, the format that refused, and why it refused, and answers the exception to
-     * throw, which must not be null. It is called only where a read refuses, and never by a {@code tryRead} or {@link
+     * throws what it answers, so that the caller owns the refusal's type and its wording. It is given what the read
+     * was, the sequence and the range, the format that refused, and why it refused, and answers the exception to throw,
+     * which must not be null. It is called only where a read refuses, and never by a {@code tryRead} or {@link
      * #isValid}. The sequence must not be retained past the call. A read hands it the very sequence the read was given,
      * the same reference, with the range, so that a caller may know its call by it. A read of a {@code byte[]} hands a
      * {@link CharSequence} view of the octets, one character for each octet, made only for the refusal: one small
-     * object over the array, which copies none of it. No method has a default, so that a refusal answers each kind
-     * itself.
+     * object over the array, which copies none of it.
      */
+    @FunctionalInterface
     public interface ReadRefusal {
 
         /**
@@ -289,12 +277,9 @@ public final class HostNameFormat {
          */
         RuntimeException syntax(CharSequence text, int from, int to, HostNameFormat format, Reason reason, int index);
 
-        /** The exception for {@code [from, to)} of {@code text}, a host name, which breaks {@code constraint}. */
-        RuntimeException constraint(CharSequence text, int from, int to, HostNameFormat format, Constraint constraint);
-
         /**
-         * The refusal a format reads with where it is given none: a {@link HostSyntaxException} or a
-         * {@link HostNameConstraintException}, with what its method is given and nothing of the text.
+         * The refusal a format reads with where it is given none: a {@link HostSyntaxException}, with what its method
+         * is given and nothing of the text.
          */
         static ReadRefusal throwing() {
             return ThrowingFormatRefusals.HOST_NAME_READ;
@@ -304,31 +289,26 @@ public final class HostNameFormat {
     /**
      * What a write of a {@link HostNameFormat} throws in place of a value it refuses: the format is built with one, and
      * throws what it answers, which must not be null. A write refuses where the format's read would refuse the text it
-     * would write. Each method is handed the text of what the write was asked to write, then the format that refused,
-     * then why it refused. It is called only where a write refuses, and the sink is then as it was. No method has a
-     * default, so that a refusal answers each kind itself.
+     * would write. It is handed the text of what the write was asked to write, then the format that refused, then why
+     * it refused. It is called only where a write refuses, and the sink is then as it was.
      *
      * <p>A write of a {@code String} hands the caller's own {@code String}. A write of a {@link HostName} hands the text
-     * the write would have appended, {@link HostName#unicode()}, which the name holds, so nothing is made for it; every
-     * name has that text, so it is refused only for a constraint.
+     * the write would have appended, {@link HostName#unicode()}, which the name holds, so nothing is made for it, and
+     * the reason and index the read of that text gives: under {@code refuseIdn},
+     * {@link Reason#INTERNATIONALIZED_LABEL} at its first internationalized label.
      */
+    @FunctionalInterface
     public interface WriteRefusal {
 
         /**
-         * The exception for {@code text}, a {@code String} written, which the format's read refuses for
-         * {@code reason} at {@code index}, an index into {@code text}.
+         * The exception for {@code text}, a {@code String} written or the text of a name written, which the format's
+         * read refuses for {@code reason} at {@code index}, an index into {@code text}.
          */
         RuntimeException syntax(CharSequence text, HostNameFormat format, Reason reason, int index);
 
         /**
-         * The exception for {@code text}, a {@code String} written or the text of a name written, which names a host
-         * name that breaks {@code constraint}.
-         */
-        RuntimeException constraint(CharSequence text, HostNameFormat format, Constraint constraint);
-
-        /**
-         * The refusal a format writes with where it is given none: a {@link HostSyntaxException} or a
-         * {@link HostNameConstraintException}, holding nothing of the value.
+         * The refusal a format writes with where it is given none: a {@link HostSyntaxException}, holding nothing of
+         * the value.
          */
         static WriteRefusal throwing() {
             return ThrowingFormatRefusals.HOST_NAME_WRITE;
@@ -341,7 +321,7 @@ public final class HostNameFormat {
      */
     public static final class Builder {
 
-        private boolean allowIdn = true;
+        private boolean refuseIdn;
         private ReadRefusal readRefusal = ReadRefusal.throwing();
         private WriteRefusal writeRefusal = WriteRefusal.throwing();
 
@@ -349,11 +329,11 @@ public final class HostNameFormat {
         }
 
         /**
-         * Whether a name may hold an internationalized label, written as a U-label or an A-label alike; true, the
-         * default, admits one.
+         * Whether a name holding an internationalized label, written as a U-label or an A-label alike, is refused, for
+         * {@link Reason#INTERNATIONALIZED_LABEL} at the first such label; false, the default, reads one.
          */
-        public Builder allowIdn(boolean allow) {
-            allowIdn = allow;
+        public Builder refuseIdn(boolean refuse) {
+            refuseIdn = refuse;
             return this;
         }
 
