@@ -3,6 +3,7 @@ package io.ltr8.internet;
 import io.ltr8.internet.HostPortConstraintException.Constraint;
 import io.ltr8.internet.HostPortSyntaxException.Reason;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Answers a read's refusal of a host and port, given as arguments and not as an exception: what a read calls in
@@ -28,9 +29,12 @@ interface HostPortRefusal<T> {
      * @param reason what was wrong, as {@link HostPortSyntaxException#reason()} says it
      * @param index where, as {@link HostPortSyntaxException#index()} says it: into {@code text}, or -1 where the
      *        reason names no index
+     * @param host the reason of the host's own refusal, where the reason is the host's ({@link Reason#HOST} and
+     *        {@link Reason#HOST_TOO_LONG}), and otherwise empty; one of {@link HostPortSyntaxException#host}'s
+     *        constants, so that handing it allocates nothing
      * @return the read's result
      */
-    T syntax(CharSequence text, int from, int to, Reason reason, int index);
+    T syntax(CharSequence text, int from, int to, Reason reason, int index, Optional<HostSyntaxException.Reason> host);
 
     /**
      * Answers a host and port the parser's options refuse: the text over {@code [from, to)} of {@code text} is one,
@@ -52,8 +56,9 @@ interface HostPortRefusal<T> {
         Objects.requireNonNull(constraint, "constraint");
         return new HostPortRefusal<>() {
             @Override
-            public T syntax(CharSequence text, int from, int to, Reason reason, int index) {
-                return syntax.syntax(text, from, to, reason, index);
+            public T syntax(CharSequence text, int from, int to, Reason reason, int index,
+                    Optional<HostSyntaxException.Reason> host) {
+                return syntax.syntax(text, from, to, reason, index, host);
             }
             @Override
             public T constraint(CharSequence text, int from, int to, Constraint broken, int port) {
@@ -70,7 +75,8 @@ interface HostPortRefusal<T> {
     @FunctionalInterface
     interface SyntaxFunction<T> {
         /** As {@link HostPortRefusal#syntax}. */
-        T syntax(CharSequence text, int from, int to, Reason reason, int index);
+        T syntax(CharSequence text, int from, int to, Reason reason, int index,
+                Optional<HostSyntaxException.Reason> host);
     }
 
     /**

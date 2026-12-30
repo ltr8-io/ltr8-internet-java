@@ -1,5 +1,7 @@
 package io.ltr8.internet;
 
+import java.util.Optional;
+
 /**
  * Each format's write refusal answering one exception it holds, so that a refused write allocates nothing of its own
  * but what the library makes to hand the refusal: the text a write of a value would have appended, where the value has
@@ -149,7 +151,7 @@ final class HeldWriteRefusals {
         return new HostPortFormat.WriteRefusal() {
             @Override
             public RuntimeException syntax(CharSequence text, HostPortFormat format,
-                    HostPortSyntaxException.Reason reason, int index) {
+                    HostPortSyntaxException.Reason reason, int index, Optional<HostSyntaxException.Reason> host) {
                 return held;
             }
 

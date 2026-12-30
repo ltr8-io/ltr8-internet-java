@@ -91,7 +91,8 @@ record Answer<T>(T answer) implements Inet4AddressRefusal<T>, Inet6AddressRefusa
     }
 
     @Override
-    public T syntax(CharSequence text, int from, int to, HostPortSyntaxException.Reason reason, int index) {
+    public T syntax(CharSequence text, int from, int to, HostPortSyntaxException.Reason reason, int index,
+            Optional<HostSyntaxException.Reason> host) {
         return answer;
     }
 

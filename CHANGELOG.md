@@ -32,8 +32,21 @@ What a caller of 1.0.1 gains, loses and must change.
   `HostNameFormat.ReadRefusal.constraint` and `WriteRefusal.constraint` are removed. `HostParserException` stays, and
   permits `HostSyntaxException` alone. `HostNameFormat`'s `ReadRefusal` and `WriteRefusal` have the one method
   `syntax`, so a lambda is one.
-- **`HostPortSyntaxException.detail` takes the option.** `detail(text, from, to, refuseIdn, reason, index)` words a
-  `HOST` refused under `refuseIdn`, whose cause the five-argument form, of no option, does not give.
+- **A host and port's syntax refusal is handed the host's reason.** `HostPortFormat.ReadRefusal.syntax` and
+  `WriteRefusal.syntax` take, last, an `Optional<HostSyntaxException.Reason>`: for `HOST` and `HOST_TOO_LONG` the
+  reason of the library's own refusal's cause, under the format's options, `refuseIdn` among them, and empty for
+  every other reason. A caller's refusal words it in one line,
+  `HostPortSyntaxException.detail(text, from, to, reason, index, host)`. `ReadRefusal.throwing()` and
+  `WriteRefusal.throwing()` must be handed the `host` the refusal was handed: a null one is a
+  `NullPointerException`, and an empty one with `HOST` or `HOST_TOO_LONG`, a present one with any other reason, or a
+  host's reason the text is not refused for an `IllegalArgumentException`.
+- **`HostPortSyntaxException.detail(text, from, to, reason, index)`, 1.0.1's, is removed.** It read with no option,
+  and so worded another cause for a `HOST` refused under `refuseIdn`. In its place a caller calls
+  `detail(text, from, to, reason, index, host)`: inside a refusal function with the `host` it is handed; outside one
+  with `Optional.empty()` for a reason that is not the host's, and for `HOST` or `HOST_TOO_LONG` the reason of the
+  exception's cause, `e.getCause() instanceof HostSyntaxException cause ? Optional.of(cause.reason())
+  : Optional.empty()`. A caller that holds only the text, the reason and the index of a `HOST` has no host's reason,
+  and reads the text again to get it.
 - **A host name `refuseIdn` refuses allocates less.** It is refused before IDNA2008 judges the label: a throwing read
   of `bücher.example` allocates 3,256 bytes, where it allocated 5,160, and its `tryRead`, its `isValid` and a refused
   write of its text allocate nothing, where they allocated 2,368.

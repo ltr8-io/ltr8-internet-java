@@ -13,6 +13,7 @@ import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
@@ -59,7 +60,7 @@ class WriteRefusalHandedTest {
             assertEquals(method, this.method);
             assertEquals(expected.length, handed.length, method);
             for (int i = 0; i < expected.length; i++) {
-                if (expected[i] instanceof Number || expected[i] instanceof Enum<?>) {
+                if (expected[i] instanceof Number || expected[i] instanceof Enum<?> || expected[i] instanceof Optional<?>) {
                     assertEquals(expected[i], handed[i], method + " argument " + i);
                 } else if (expected[i] instanceof Spelled(String text)) {
                     assertInstanceOf(String.class, handed[i], method + " argument " + i);
@@ -237,14 +238,15 @@ class WriteRefusalHandedTest {
         refusal.refuses(() -> format.write(sink, text), sink, "bound", text, format, max, 9001, 9000);
         HostPort idn = HostPortFormat.STANDARD.readHostPort("b\u00FCcher.example:80");
         refusal.refuses(() -> format.write(sink, idn), sink, "syntax", new Spelled("b\u00FCcher.example:80"),
-                format, HostPortSyntaxException.Reason.HOST, 0);
+                format, HostPortSyntaxException.Reason.HOST, 0,
+                Optional.of(HostSyntaxException.Reason.INTERNATIONALIZED_LABEL));
         HostPortFormat ported = HostPortFormat.builder().refuseNoPort(true)
                 .writeRefusal(refusal.as(HostPortFormat.WriteRefusal.class)).build();
         HostPort bare = HostPortFormat.STANDARD.readHostPort("example.com:");
         refusal.refuses(() -> ported.write(sink, bare), sink, "syntax", new Spelled("example.com"), ported,
-                HostPortSyntaxException.Reason.MISSING_PORT, 11);
+                HostPortSyntaxException.Reason.MISSING_PORT, 11, Optional.empty());
         refusal.refuses(() -> ported.write(sink, 1L, 2L, -1), sink, "syntax", new Spelled("[::1:0:0:0:2]"), ported,
-                HostPortSyntaxException.Reason.MISSING_PORT, 13);
+                HostPortSyntaxException.Reason.MISSING_PORT, 13, Optional.empty());
         refusal.refuses(() -> format.write(sink, 0x0A000001, 65536), sink, "unwritable", format,
                 InternetTextException.Reason.PORT);
         refusal.refuses(() -> format.write(sink, 1L, 2L, -2), sink, "unwritable", format,

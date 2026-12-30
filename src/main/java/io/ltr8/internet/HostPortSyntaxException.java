@@ -1,5 +1,10 @@
 package io.ltr8.internet;
 
+import java.util.Arrays;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
 /**
  * Thrown when text is not a {@link HostPort}. {@link #reason()} and {@link #index()} say what was wrong and where, and
  * are the same in every port of this library; {@link #detail()} and the message are for reading, and may change.
@@ -70,82 +75,92 @@ public final class HostPortSyntaxException extends HostPortParserException {
     private final int index;
     private final String detail;
 
-    /**
-     * What is wrong with {@code text} over {@code [from, to)}, which a read of a format without {@code refuseIdn}
-     * refused with {@code reason} at {@code index}, as {@link #detail()} words it: for a refusal function, which is
-     * handed the reason and the index alone. A sequence a read of octets handed it is read as those octets. Given a
-     * refusal of a format with {@code refuseIdn}, it throws an {@link IllegalArgumentException} where the read without
-     * the option admits the text or refuses it elsewhere, and words a cause that is not the format's where it refuses
-     * the text at the same index for another cause; such a refusal is worded by
-     * {@link #detail(CharSequence, int, int, boolean, Reason, int)}.
-     *
-     * @throws IllegalArgumentException if such a read does not refuse the text so
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if {@code text} or {@code reason} is null
-     */
-    public static String detail(CharSequence text, int from, int to, Reason reason, int index) {
-        return detail(text, from, to, false, reason, index);
+    /** Each reason of a host's own refusal, as the argument a syntax refusal is handed, made once. */
+    private static final List<Optional<HostSyntaxException.Reason>> HOSTS = Arrays.stream(
+            HostSyntaxException.Reason.values()).map(Optional::of).toList();
+
+    /** The host's reason handed with a reason that is not the host's. */
+    static final Optional<HostSyntaxException.Reason> NO_HOST = Optional.empty();
+
+    /** The host's reason handed with {@link Reason#HOST} and {@link Reason#HOST_TOO_LONG}: of the judged refusal. */
+    static Optional<HostSyntaxException.Reason> host(long judged) {
+        return HOSTS.get(HostName.reason(judged));
     }
 
     /**
-     * What is wrong with {@code text} over {@code [from, to)}, which a read of a format whose {@code refuseIdn} is
-     * {@code refuseIdn} refused with {@code reason} at {@code index}, as {@link #detail()} words it. The option is
-     * given since a host is refused for {@link Reason#HOST} with it and without it, at one index for two causes.
+     * What is wrong with {@code text} over {@code [from, to)}, which a read refused with {@code reason} at
+     * {@code index} and the host's reason {@code host}, as {@link #detail()} words it: for a refusal function, which
+     * is handed the three. A sequence a read of octets handed it is read as those octets. The host's reason tells the
+     * reading: a host refused for {@link HostSyntaxException.Reason#INTERNATIONALIZED_LABEL} was read under
+     * {@code refuseIdn}, and a text refused for {@link Reason#MISSING_PORT} under {@code refuseNoPort}; under neither
+     * option is any other refusal moved.
      *
-     * @throws IllegalArgumentException if such a read does not refuse the text so
+     * <p>Outside a refusal function the host's reason is the exception's cause's, {@code e.getCause() instanceof
+     * HostSyntaxException cause ? Optional.of(cause.reason()) : Optional.empty()}. A caller that holds only the text,
+     * the reason and the index of a {@link Reason#HOST} has no host's reason, and reads the text again to get it.
+     *
+     * @param host the host's reason, as a refusal is handed it: present for {@link Reason#HOST} and
+     *        {@link Reason#HOST_TOO_LONG}, empty for every other reason
+     * @throws IllegalArgumentException if no read refuses the text so
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if {@code text} or {@code reason} is null
+     * @throws NullPointerException if {@code text}, {@code reason} or {@code host} is null
      */
-    public static String detail(CharSequence text, int from, int to, boolean refuseIdn, Reason reason, int index) {
+    public static String detail(CharSequence text, int from, int to, Reason reason, int index,
+            Optional<HostSyntaxException.Reason> host) {
         Object source = Octets.source(text);
-        check(source, from, to, refuseIdn, reason, index);
-        return words(reason, index, hostCause(source, from, to, refuseIdn, reason, index));
+        check(source, from, to, reason, index, Objects.requireNonNull(host, "host"));
+        return words(reason, index, hostCause(source, from, to, index, host));
     }
 
     /**
-     * The exception a read throws for the refusal of {@code text} over {@code [from, to)}, by a format whose
-     * {@code refuseIdn} is {@code refuseIdn}.
+     * The exception a read throws for the refusal of {@code text} over {@code [from, to)}, of the host's reason. A
+     * caller's refusal that hands on what it was handed is refused where it hands something else: a null
+     * {@code host}, a host's reason with a reason that is not the host's or none with one that is, and a host's reason
+     * the text is not refused for.
      */
-    static HostPortSyntaxException of(CharSequence text, int from, int to, boolean refuseIdn, Reason reason,
-            int index) {
-        Object source = Octets.source(text);
-        HostSyntaxException cause = hostCause(source, from, to, refuseIdn, reason, index);
+    static HostPortSyntaxException of(CharSequence text, int from, int to, Reason reason, int index,
+            Optional<HostSyntaxException.Reason> host) {
+        if (Objects.requireNonNull(host, "host").isPresent() != (reason == Reason.HOST
+                || reason == Reason.HOST_TOO_LONG)) {
+            throw new IllegalArgumentException(host.isPresent() ? "a host's reason is handed with " + reason
+                    : "no host's reason is handed with " + reason);
+        }
+        HostSyntaxException cause = hostCause(Octets.source(text), from, to, index, host);
         return new HostPortSyntaxException(reason, index, words(reason, index, cause), cause);
     }
 
-    private static void check(Object source, int from, int to, boolean refuseIdn, Reason reason, int index) {
+    private static void check(Object source, int from, int to, Reason reason, int index,
+            Optional<HostSyntaxException.Reason> host) {
         Octets.checkRange(source, from, to);
-        Object[] refused = new Object[2];
-        // refuseNoPort gives its reason alone, and adds it to the reading without it, moving no other.
-        HostPortParser parser = refuseIdn ? reason == Reason.MISSING_PORT ? HostPortParser.REFUSE_BOTH
-                : HostPortParser.REFUSE_IDN : reason == Reason.MISSING_PORT ? HostPortParser.REFUSE_NO_PORT
-                : HostPortParser.ANY;
+        Object[] refused = new Object[3];
+        // Each option gives its reason alone, and adds it to the reading without it, moving no other.
+        boolean refuseIdn = host.orElse(null) == HostSyntaxException.Reason.INTERNATIONALIZED_LABEL;
+        boolean refuseNoPort = reason == Reason.MISSING_PORT;
+        HostPortParser parser = refuseIdn ? refuseNoPort ? HostPortParser.REFUSE_BOTH : HostPortParser.REFUSE_IDN
+                : refuseNoPort ? HostPortParser.REFUSE_NO_PORT : HostPortParser.ANY;
         parser.read(source, from, to, HostPortParser.ADMITTED, HostPortRefusal.<Boolean>of(
-                (text, f, t, r, i) -> {
+                (text, f, t, r, i, h) -> {
                     refused[0] = r;
                     refused[1] = i;
+                    refused[2] = h;
                     return Boolean.FALSE;
                 }, (text, f, t, constraint, port) -> {
                     throw new IllegalStateException("a parser with no option refused " + constraint);
                 }));
-        if (refused[0] != reason || !Integer.valueOf(index).equals(refused[1])) {
-            throw new IllegalArgumentException("the text is not refused as " + reason + " at index " + index);
+        if (refused[0] != reason || !Integer.valueOf(index).equals(refused[1]) || !host.equals(refused[2])) {
+            throw new IllegalArgumentException("the text is not refused as " + reason + " at index " + index
+                    + " with the host's reason " + host.map(String::valueOf).orElse("absent"));
         }
     }
 
-    /**
-     * The host's own refusal, for a reason of the host, judged with the format's {@code refuseIdn}: the host runs from
-     * the start to the delimiters' end.
-     */
-    private static HostSyntaxException hostCause(Object source, int from, int to, boolean refuseIdn, Reason reason,
-            int index) {
-        if (reason != Reason.HOST && reason != Reason.HOST_TOO_LONG) {
+    /** The host's own refusal, for the host's reason: the host runs from the start to the delimiters' end. */
+    private static HostSyntaxException hostCause(Object source, int from, int to, int index,
+            Optional<HostSyntaxException.Reason> host) {
+        if (host.isEmpty()) {
             return null;
         }
         int hostTo = HostPortParser.hostEnd(HostPortParser.delimiters(source, from, to));
-        long judged = HostGrammar.judge(source, from, hostTo, refuseIdn);
-        return HostSyntaxException.of(Octets.of(source), from, hostTo, HostName.REASONS[HostName.reason(judged)],
-                index);
+        return HostSyntaxException.of(Octets.of(source), from, hostTo, host.get(), index);
     }
 
     private static String words(Reason reason, int index, HostSyntaxException cause) {

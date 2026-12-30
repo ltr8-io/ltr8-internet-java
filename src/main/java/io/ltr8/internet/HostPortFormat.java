@@ -71,8 +71,9 @@ public final class HostPortFormat {
         ReadRefusal read = readRefusal;
         this.throwing = new HostPortRefusal<>() {
             @Override
-            public Object syntax(CharSequence text, int from, int to, Reason reason, int index) {
-                throw read.syntax(text, from, to, HostPortFormat.this, reason, index);
+            public Object syntax(CharSequence text, int from, int to, Reason reason, int index,
+                    Optional<HostSyntaxException.Reason> host) {
+                throw read.syntax(text, from, to, HostPortFormat.this, reason, index, host);
             }
 
             @Override
@@ -84,8 +85,9 @@ public final class HostPortFormat {
         WriteRefusal write = writeRefusal;
         this.writing = new HostPortRefusal<>() {
             @Override
-            public Object syntax(CharSequence text, int from, int to, Reason reason, int index) {
-                throw write.syntax(text, HostPortFormat.this, reason, index);
+            public Object syntax(CharSequence text, int from, int to, Reason reason, int index,
+                    Optional<HostSyntaxException.Reason> host) {
+                throw write.syntax(text, HostPortFormat.this, reason, index, host);
             }
 
             @Override
@@ -446,8 +448,13 @@ public final class HostPortFormat {
          *
          * @param reason what was wrong, as {@link HostPortSyntaxException#reason()} says it
          * @param index where, as {@link HostPortSyntaxException#index()} says it: into {@code text}
+         * @param host why the host was refused, where {@code reason} is the host's: for {@link Reason#HOST} and
+         *        {@link Reason#HOST_TOO_LONG}, the reason of the host's own refusal under the format's options,
+         *        {@link HostSyntaxException.Reason#INTERNATIONALIZED_LABEL} under {@code refuseIdn} among them, as
+         *        the library's own refusal's cause says it; empty for every other reason
          */
-        RuntimeException syntax(CharSequence text, int from, int to, HostPortFormat format, Reason reason, int index);
+        RuntimeException syntax(CharSequence text, int from, int to, HostPortFormat format, Reason reason, int index,
+                Optional<HostSyntaxException.Reason> host);
 
         /**
          * The exception for {@code [from, to)} of {@code text}, a host and port whose port, {@code port}, breaks
@@ -460,7 +467,11 @@ public final class HostPortFormat {
 
         /**
          * The refusal a format reads with where it is given none: a {@link HostPortSyntaxException} or a
-         * {@link HostPortConstraintException}, with what its method is given and nothing of the text.
+         * {@link HostPortConstraintException}, with what its method is given and nothing of the text. A refusal of the
+         * caller's that hands its {@code syntax} on must hand it the {@code host} it was handed: it throws a
+         * {@link NullPointerException} for a null {@code host}, an {@link IllegalArgumentException} for an empty one
+         * with {@link Reason#HOST} or {@link Reason#HOST_TOO_LONG} and for a present one with any other reason, and an
+         * {@link IllegalArgumentException} for a host's reason the text is not refused for.
          */
         static ReadRefusal throwing() {
             return ThrowingFormatRefusals.HOST_PORT_READ;
@@ -485,9 +496,12 @@ public final class HostPortFormat {
 
         /**
          * The exception for {@code text}, a {@code String} written or the text of a value written, which the format's
-         * read refuses for {@code reason} at {@code index}, an index into {@code text}.
+         * read refuses for {@code reason} at {@code index}, an index into {@code text}, and {@code host}, as
+         * {@link ReadRefusal#syntax} is handed it: the host's reason for {@link Reason#HOST} and
+         * {@link Reason#HOST_TOO_LONG}, and empty for every other reason.
          */
-        RuntimeException syntax(CharSequence text, HostPortFormat format, Reason reason, int index);
+        RuntimeException syntax(CharSequence text, HostPortFormat format, Reason reason, int index,
+                Optional<HostSyntaxException.Reason> host);
 
         /**
          * The exception for {@code text}, a host and port whose port breaks {@code bound}, as {@link ReadRefusal#bound}
@@ -505,7 +519,9 @@ public final class HostPortFormat {
 
         /**
          * The refusal a format writes with where it is given none: a {@link HostPortSyntaxException}, a
-         * {@link HostPortConstraintException} or an {@link InternetTextException}, holding nothing of the value.
+         * {@link HostPortConstraintException} or an {@link InternetTextException}, holding nothing of the value. A
+         * refusal of the caller's that hands its {@code syntax} on must hand it the {@code host} it was handed, and is
+         * refused as {@link ReadRefusal#throwing()} says where it does not.
          */
         static WriteRefusal throwing() {
             return ThrowingFormatRefusals.HOST_PORT_WRITE;

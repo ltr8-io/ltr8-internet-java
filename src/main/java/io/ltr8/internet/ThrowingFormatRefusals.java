@@ -1,5 +1,7 @@
 package io.ltr8.internet;
 
+import java.util.Optional;
+
 /**
  * Each format's {@code throwing()} refusals: the one place a format's default exceptions are built, so that their
  * constructors stay out of the public surface. Each answers the library's exception with the reason, index and
@@ -223,8 +225,8 @@ final class ThrowingFormatRefusals {
     static final HostPortFormat.ReadRefusal HOST_PORT_READ = new HostPortFormat.ReadRefusal() {
         @Override
         public RuntimeException syntax(CharSequence text, int from, int to, HostPortFormat format,
-                HostPortSyntaxException.Reason reason, int index) {
-            return HostPortSyntaxException.of(text, from, to, format.refuseIdn(), reason, index);
+                HostPortSyntaxException.Reason reason, int index, Optional<HostSyntaxException.Reason> host) {
+            return HostPortSyntaxException.of(text, from, to, reason, index, host);
         }
 
         @Override
@@ -237,8 +239,8 @@ final class ThrowingFormatRefusals {
     static final HostPortFormat.WriteRefusal HOST_PORT_WRITE = new HostPortFormat.WriteRefusal() {
         @Override
         public RuntimeException syntax(CharSequence text, HostPortFormat format, HostPortSyntaxException.Reason reason,
-                int index) {
-            return HostPortSyntaxException.of(text, 0, text.length(), format.refuseIdn(), reason, index);
+                int index, Optional<HostSyntaxException.Reason> host) {
+            return HostPortSyntaxException.of(text, 0, text.length(), reason, index, host);
         }
 
         @Override
