@@ -108,7 +108,8 @@ class PublicSurfaceTest {
                 "UriTemplateSyntaxException$Reason", "UriTemplateValue", "InternetAddressParserException",
                 "CidrNetworkParserException", "HostParserException", "HostPortParserException",
                 "IriReferenceParserException", "MailboxParserException", "UriTemplateParserException",
-                "EuiFormat$Width"));
+                "EuiFormat$Width", "PunycodeParserException", "PunycodeSyntaxException",
+                "PunycodeSyntaxException$Reason", "PunycodeLimitException", "PunycodeLimitException$Limit"));
         assertEquals(settled, exported);
     }
 
@@ -264,7 +265,8 @@ class PublicSurfaceTest {
                 IriReferenceParserException.class, Set.of(IriSyntaxException.class, IriConstraintException.class),
                 MailboxParserException.class, Set.of(MailboxSyntaxException.class, MailboxConstraintException.class),
                 UriTemplateParserException.class,
-                Set.of(UriTemplateSyntaxException.class, UriTemplateConstraintException.class));
+                Set.of(UriTemplateSyntaxException.class, UriTemplateConstraintException.class),
+                PunycodeParserException.class, Set.of(PunycodeSyntaxException.class, PunycodeLimitException.class));
         kinds.forEach((base, permitted) -> {
             assertTrue(base.isSealed(), base::toString);
             assertTrue(Modifier.isAbstract(base.getModifiers()), base::toString);
@@ -294,6 +296,18 @@ class PublicSurfaceTest {
         for (Class<?> type : List.of(InternetAddressConstraintException.class, CidrConstraintException.class,
                 HostPortConstraintException.class)) {
             assertEquals(Set.of("constraint()"), publicMembers(type), type::toString);
+        }
+    }
+
+    /** A limit carries its figure, as {@code bound()}, and its index, -1 where it names none; a syntax refusal its own. */
+    @Test
+    void thePunycodeRefusalsHaveExactlyTheSettledMembers() {
+        assertEquals(Set.of("limit()", "bound()", "index()"), publicMembers(PunycodeLimitException.class));
+        assertEquals(Set.of("reason()", "index()"), publicMembers(PunycodeSyntaxException.class));
+        for (Class<?> type : List.of(PunycodeLimitException.class, PunycodeSyntaxException.class)) {
+            for (Constructor<?> constructor : type.getDeclaredConstructors()) {
+                assertFalse(Modifier.isPublic(constructor.getModifiers()), constructor::toString);
+            }
         }
     }
 

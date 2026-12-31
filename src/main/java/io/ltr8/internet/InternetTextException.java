@@ -3,10 +3,11 @@ package io.ltr8.internet;
 /**
  * Thrown by a write of {@link EuiFormat}, {@link Ipv6AddressFormat}, {@link Ipv4NetworkFormat},
  * {@link Ipv6NetworkFormat}, {@link HostFormat} and {@link HostPortFormat}, through its write refusal's
- * {@code unwritable} by default, when the form has no text for the value: the value is a Java one, or parts a write
- * is handed, which hold what the form cannot spell, and it is refused rather than written as text a read would refuse
- * or read to another value. {@link #reason()} says what is wrong with the value, and is the same in every format that
- * can meet it. The message says it too, and holds nothing of the value; it is for reading, and may change.
+ * {@code unwritable} by default, and by {@link Idna#writePunycode}, when the form has no text for the value: the value
+ * is a Java one, parts a write is handed, or a text, which hold what the form cannot spell, and it is refused rather
+ * than written as text a read would refuse or read to another value. {@link #reason()} says what is wrong with the
+ * value, and is the same in every format that can meet it. The message says it too, and holds nothing of the value; it
+ * is for reading, and may change.
  *
  * <p>Refusals are not meant to be serialized; no serialized form is kept between versions.
  */
@@ -34,7 +35,13 @@ public final class InternetTextException extends IllegalArgumentException {
         PREFIX_LENGTH,
 
         /** A port outside 0 to 65535 that is not -1, which a write by parts is handed for no port. */
-        PORT
+        PORT,
+
+        /**
+         * A text holding a lone surrogate, refused by {@link Idna#writePunycode}: its Punycode decodes to the
+         * surrogate, which {@link Idna#readPunycode} refuses, and a write gives no text its own read refuses.
+         */
+        CODE_POINT
     }
 
     private final Reason reason;
@@ -45,6 +52,7 @@ public final class InternetTextException extends IllegalArgumentException {
             case EUI_WIDTH -> "it is an EUI of another width than the format's";
             case PREFIX_LENGTH -> "its prefix length is outside 0 to the width of its family's address";
             case PORT -> "its port is outside 0 to 65535, and not -1, which is no port";
+            case CODE_POINT -> "it holds a lone surrogate, which a read of Punycode refuses";
         });
         this.reason = reason;
     }

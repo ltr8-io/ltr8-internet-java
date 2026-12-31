@@ -7,6 +7,17 @@ is this port's own.
 
 What a caller of 1.0.1 gains, loses and must change.
 
+- **Punycode is read and written by forms that throw, which say why.** `Idna.readPunycode(String)` and
+  `Idna.writePunycode(String)` read and write as `decodePunycode` and `encodePunycode` do, which keep their answers,
+  and throw exactly where those answer empty. A read throws a `PunycodeLimitException` of a text of more than 256
+  code points, before any of it is read: `limit()` `TOO_LONG`, `bound()` 256, `index()` 0. It throws a
+  `PunycodeSyntaxException` of a text that is no Punycode: `reason()` `NOT_BASIC`, `DIGIT`, `TRUNCATED`, `OVERFLOW`
+  or `CODE_POINT`, and `index()` where. A write refuses in this order, naming no index: a text of more than 256 code
+  points, the `PunycodeLimitException` with `index()` -1; a text holding a lone surrogate, an
+  `InternetTextException` of the new reason `CODE_POINT`; a text whose Punycode would pass 256 code points, the
+  `PunycodeLimitException` again. `PunycodeParserException`, new, is sealed over the two Punycode kinds. A switch over
+  `InternetTextException.Reason` with no `default` meets `CODE_POINT`, which no format's write gives.
+
 - **Four options that narrow a read are renamed, reversed and refuse as syntax.** `allowIdn`, `allowNoPort`,
   `allowRelative` and `allowFragment`, each true until set and each refusing as a constraint with no index, are
   removed, with no alias. In their place `refuseIdn` (`HostNameFormat`, `HostPortFormat`), `refuseNoPort`
