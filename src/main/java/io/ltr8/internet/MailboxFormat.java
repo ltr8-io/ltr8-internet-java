@@ -125,6 +125,16 @@ public final class MailboxFormat {
         return maxLength;
     }
 
+    /**
+     * The greatest {@code maxLength} the builder takes with {@code allowDotAtomDomain}, in code points: 8,192, eight
+     * times the default, in every mode, as {@link #maxLength()} answers its bound in every mode; without the option the
+     * builder takes no {@code maxLength}, and no text is refused for its length. A {@code MAX_LENGTH} refusal whose
+     * {@code bound()} is the format's {@code maxLengthCeiling()} cannot be moved by raising the option.
+     */
+    public long maxLengthCeiling() {
+        return LengthBound.ceiling(LengthBound.MAILBOX);
+    }
+
     /** As {@link #readMailbox(CharSequence, int, int)}, of the whole of {@code text}. */
     public Mailbox readMailbox(CharSequence text) {
         return readMailbox(text, 0, Formats.length(text));
@@ -159,15 +169,16 @@ public final class MailboxFormat {
     /**
      * What {@code value} makes of the range and the {@code @} of the mailbox {@code [from, to)} of {@code text} holds,
      * if the options admit it. It is called once for a text admitted and never for one refused; what it returns or
-     * throws is the read's, but for null, which the read refuses with a {@link NullPointerException} naming the
-     * function.
+     * throws is the read's. A value function may not answer null: every read through it, {@code readValue} and
+     * {@code tryReadValue} alike, throws a {@link NullPointerException} whose message is
+     * {@code the value function answered null}.
      *
      * @throws RuntimeException what the format's {@link ReadRefusal} answers, where the text is refused
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if {@code text} or {@code value} is null
      */
     public <T> T readValue(CharSequence text, int from, int to, MailboxValue<T> value) {
-        return Formats.answered(parser.read(text, from, to, Formats.value(value), throwing), "MailboxValue");
+        return Formats.made(parser.read(text, from, to, Formats.value(value), throwing));
     }
 
     /**
@@ -175,7 +186,7 @@ public final class MailboxFormat {
      * the range and the {@code @} count octets.
      */
     public <T> T readValue(byte[] text, int from, int to, MailboxValue<T> value) {
-        return Formats.answered(parser.read(text, from, to, Formats.value(value), throwing), "MailboxValue");
+        return Formats.made(parser.read(text, from, to, Formats.value(value), throwing));
     }
 
     /** As {@link #readString(CharSequence, int, int)}, of the whole of {@code text}. */
@@ -222,16 +233,17 @@ public final class MailboxFormat {
 
     /**
      * What {@link #readValue(CharSequence, int, int, MailboxValue)} would answer, or empty where it would refuse the
-     * text; a value function's null is a {@link NullPointerException} naming the function, as there. The refusal is not
-     * called.
+     * text. A value function may not answer null: every read through it, {@code readValue} and {@code tryReadValue}
+     * alike, throws a {@link NullPointerException} whose message is {@code the value function answered null}. The
+     * refusal is not called.
      */
     public <T> Optional<T> tryReadValue(CharSequence text, int from, int to, MailboxValue<T> value) {
-        return Formats.optional(parser.read(text, from, to, Formats.value(value), Formats.QUIET), "MailboxValue");
+        return Formats.optionalMade(parser.read(text, from, to, Formats.value(value), Formats.QUIET));
     }
 
     /** As {@link #tryReadValue(CharSequence, int, int, MailboxValue)}, of the octets {@code [from, to)} of {@code text}. */
     public <T> Optional<T> tryReadValue(byte[] text, int from, int to, MailboxValue<T> value) {
-        return Formats.optional(parser.read(text, from, to, Formats.value(value), Formats.QUIET), "MailboxValue");
+        return Formats.optionalMade(parser.read(text, from, to, Formats.value(value), Formats.QUIET));
     }
 
     public Optional<String> tryReadString(CharSequence text) {

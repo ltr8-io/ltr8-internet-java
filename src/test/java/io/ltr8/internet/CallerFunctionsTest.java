@@ -228,11 +228,11 @@ class CallerFunctionsTest {
 
     /**
      * A value function that answers null is refused by {@code readValue} and {@code tryReadValue} alike, with a
-     * {@link NullPointerException} that names the function; a text the read refuses is still empty to
+     * {@link NullPointerException} whose message is the one of every format; a text the read refuses is still empty to
      * {@code tryReadValue}, which then calls no function.
      */
     @Test
-    void aValueFunctionThatAnswersNullIsANullPointerExceptionNamingIt() {
+    void aValueFunctionThatAnswersNullIsANullPointerExceptionOfTheOneMessage() {
         nullIsRefused("MacAddressValue", "00-00-5E-00-53-01", "00-00-5E-00-53-0G", EuiFormat.STANDARD::readValue,
                 EuiFormat.STANDARD::tryReadValue,
                 EuiFormat.STANDARD::readValue, EuiFormat.STANDARD::tryReadValue,
@@ -309,7 +309,7 @@ class CallerFunctionsTest {
     private static <F> void nullIsRefused(String function, String admitted, String refused,
             BiFunction<CharSequence, F, Object> read, BiFunction<CharSequence, F, Optional<?>> tryRead,
             ReadOfOctets<F> readOctets, TryReadOfOctets<F> tryReadOctets, F value) {
-        String message = function + " answered null, which no read answers";
+        String message = "the value function answered null";
         assertEquals(message, assertThrows(NullPointerException.class, () -> read.apply(admitted, value)).getMessage());
         assertEquals(message, assertThrows(NullPointerException.class, () -> tryRead.apply(admitted, value))
                 .getMessage());
@@ -703,7 +703,8 @@ class CallerFunctionsTest {
         UriTemplateConstraintException thrown = assertThrows(UriTemplateConstraintException.class,
                 () -> levelTwo().readRefusal(UriTemplateFormat.ReadRefusal.throwing()).build()
                         .readValue("{/a}", (text, from, to, level) -> level));
-        assertEquals("the template is a Level 3 template, above the maximum, 2", thrown.getMessage());
+        assertEquals("the template's level is above the maximum, 2", thrown.getMessage());
+        assertEquals(2, thrown.bound());
         assertEquals(thrown.getMessage(), assertThrows(UriTemplateConstraintException.class,
                 () -> levelTwo().build().readUriTemplate("{/a}")).getMessage());
     }

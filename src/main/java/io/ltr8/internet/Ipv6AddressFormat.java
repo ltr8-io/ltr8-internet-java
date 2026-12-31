@@ -142,20 +142,21 @@ public final class Ipv6AddressFormat {
     /**
      * What {@code value} makes of the halves of the address {@code [from, to)} of {@code text} names, if the options
      * admit it. The options are judged before {@code value} is called, so it is called once for a text admitted and
-     * never for one refused; what it returns or throws is the read's, but for null, which the read refuses with a
-     * {@link NullPointerException} naming the function.
+     * never for one refused; what it returns or throws is the read's. A value function may not answer null: every read
+     * through it, {@code readValue} and {@code tryReadValue} alike, throws a {@link NullPointerException} whose message
+     * is {@code the value function answered null}.
      *
      * @throws RuntimeException what the format's {@link ReadRefusal} answers, where the text is refused
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if {@code text} or {@code value} is null
      */
     public <T> T readValue(CharSequence text, int from, int to, Inet6AddressValue<T> value) {
-        return Formats.answered(parser.read(text, from, to, Formats.value(value), throwing), "Inet6AddressValue");
+        return Formats.made(parser.read(text, from, to, Formats.value(value), throwing));
     }
 
     /** As {@link #readValue(CharSequence, int, int, Inet6AddressValue)}, of the octets {@code [from, to)}. */
     public <T> T readValue(byte[] text, int from, int to, Inet6AddressValue<T> value) {
-        return Formats.answered(parser.read(text, from, to, Formats.value(value), throwing), "Inet6AddressValue");
+        return Formats.made(parser.read(text, from, to, Formats.value(value), throwing));
     }
 
     /** As {@link #readString(CharSequence, int, int)}, of the whole of {@code text}. */
@@ -202,16 +203,17 @@ public final class Ipv6AddressFormat {
 
     /**
      * What {@link #readValue(CharSequence, int, int, Inet6AddressValue)} would answer, or empty where it would refuse
-     * the text; a value function's null is a {@link NullPointerException} naming the function, as there. The refusal is
-     * not called.
+     * the text. A value function may not answer null: every read through it, {@code readValue} and {@code tryReadValue}
+     * alike, throws a {@link NullPointerException} whose message is {@code the value function answered null}. The
+     * refusal is not called.
      */
     public <T> Optional<T> tryReadValue(CharSequence text, int from, int to, Inet6AddressValue<T> value) {
-        return Formats.optional(parser.read(text, from, to, Formats.value(value), Formats.QUIET), "Inet6AddressValue");
+        return Formats.optionalMade(parser.read(text, from, to, Formats.value(value), Formats.QUIET));
     }
 
     /** As {@link #tryReadValue(CharSequence, int, int, Inet6AddressValue)}, of the octets {@code [from, to)}. */
     public <T> Optional<T> tryReadValue(byte[] text, int from, int to, Inet6AddressValue<T> value) {
-        return Formats.optional(parser.read(text, from, to, Formats.value(value), Formats.QUIET), "Inet6AddressValue");
+        return Formats.optionalMade(parser.read(text, from, to, Formats.value(value), Formats.QUIET));
     }
 
     public Optional<String> tryReadString(CharSequence text) {

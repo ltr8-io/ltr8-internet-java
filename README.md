@@ -348,9 +348,16 @@ refusal is an `IriConstraintException`, a `UriTemplateConstraintException` or a 
 `…SyntaxException`. It has no index. Its `constraint()` is `MAX_LENGTH`, or `MIN_LENGTH` where a caller has set a
 `minLength`; its `bound()` is the figure the length was held to, by default 8,192 for a reference or a template and
 1,024 for a mailbox; and its `count()` is the text's length the bound was held to, in code points, each ill-formed
-subpart of octets counting one. Only a length constraint carries its figures: `bound()` and `count()` are -1 for every
-other constraint, a template's `MAX_LEVEL` included, and no other constraint exception has them. The message states the
-bound, as `the text is longer than maxLength, 8192 code points`.
+subpart of octets counting one. The message states the bound, as `the text is longer than maxLength, 8192 code
+points`.
+
+A constraint exception's `bound()`, a `long`, answers the figure of the option that was broken wherever that figure is
+a whole number: a length's, a template's `maxLevel` (`UriTemplateConstraintException`), a port's `minPort` or
+`maxPort` (`HostPortConstraintException`) and a network's `minPrefix` or `maxPrefix` (`CidrConstraintException`),
+each the figure the format's refusal function is handed as `bound`. It answers -1 for a constraint with no such
+figure: a set (`schemes`, `within`, `excluding`) and a network's host bits. `count()` is a length's alone, and -1 for
+every other constraint. An `InternetAddressConstraintException`, whose two constraints are sets, has neither. No
+accessor and no message holds a figure read from the text: not the port, the prefix length or the template's level.
 
 **To tell a text too long from one that is malformed** where `tryRead` is empty or `isValid` false, read the text
 and catch the one exception or the other, or build the format with a `ReadRefusal` of the caller's own
@@ -371,6 +378,11 @@ refused by `build()` with an `IllegalArgumentException`; so is either length giv
 sides' bounds, 64 octets and a host name's 253, keep every mailbox it admits within 318 code points, so a longer text
 is refused for the side too long, as syntax, and never for its length. There is no way to say no bound: a longer text
 takes a reader of the caller's own.
+
+A format's `maxLengthCeiling()`, a `long`, answers the greatest `maxLength` its builder takes, the table's: 65,536 for
+a reference under either grammar and for a template, and 8,192 for a mailbox in every mode, as its `maxLength()` is
+1,024 in every mode. A `MAX_LENGTH` refusal whose `bound()` is the format's `maxLengthCeiling()` cannot be moved by
+raising the option.
 
 **What is made and not read is not bounded**: an expansion and a value built from its parts. `expand` into an `Iri`
 reads the expansion by the format it is given, and holds it to that format's bound, and `Iri.fromJavaUri` reads the
@@ -635,8 +647,9 @@ null. The options are judged on the numbers before the value function is called,
 never built.
 
 `tryReadValue` makes its value with the value function and answers a refusal empty itself, never calling the
-format's refusal; `isValid` calls neither. A value function must not return null: `readValue` and `tryReadValue` alike
-throw a `NullPointerException` that names it, as `Inet4AddressValue answered null`.
+format's refusal; `isValid` calls neither. A value function may not answer null: every read through it, `readValue`
+and `tryReadValue` alike, throws a `NullPointerException` whose message is `the value function answered null`. So a
+read never answers null, and an empty `tryReadValue` is always a refusal.
 
 ```java
 // The caller's own exception: one exception per refusal, not two.

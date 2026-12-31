@@ -67,7 +67,7 @@ class RefusalKindsTest {
     @Test
     void aTemplateRefusalIsOneOfTheTwoKindsOfItsBase() {
         assertEquals("syntax UNCLOSED_EXPRESSION 0", template(() -> UriTemplateFormat.STANDARD.readUriTemplate("{")));
-        assertEquals("constraint MAX_LEVEL -1", template(() -> UriTemplateFormat.builder().maxLevel(1).build()
+        assertEquals("constraint MAX_LEVEL 1", template(() -> UriTemplateFormat.builder().maxLevel(1).build()
                 .readUriTemplate("{+x}")));
     }
 

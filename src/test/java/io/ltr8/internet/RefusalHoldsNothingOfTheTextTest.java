@@ -350,6 +350,47 @@ class RefusalHoldsNothingOfTheTextTest {
         assertEquals(0, sink.length(), "a refused write appends nothing");
     }
 
+    /**
+     * A refusal for a bound on the value holds the option's figure and never the figure read from the text: a port, a
+     * prefix length or a template's level is in no message and is answered by no accessor, read or written. Each figure
+     * read is set apart from every figure of the format's options.
+     */
+    @Test
+    void noBoundsRefusalHoldsTheFigureReadFromTheText() {
+        StringBuilder sink = new StringBuilder();
+        HostPortFormat ports = HostPortFormat.builder().minPort(1000).maxPort(5000).build();
+        holdsNoFigure(7777, () -> ports.readHostPort("example.com:7777"));
+        holdsNoFigure(321, () -> ports.readHostPort("[::1]:321"));
+        holdsNoFigure(7777, () -> ports.write(sink, 0xC0000201, 7777));
+        Ipv4NetworkFormat prefixes = Ipv4NetworkFormat.builder().minPrefix(12).maxPrefix(17).build();
+        holdsNoFigure(29, () -> prefixes.readCidrInet4Network("10.0.0.0/29"));
+        holdsNoFigure(9, () -> prefixes.readCidrInet4Network("10.0.0.0/9"));
+        holdsNoFigure(29, () -> prefixes.write(sink, 0x0A000000, 29));
+        Ipv6NetworkFormat prefixes6 = Ipv6NetworkFormat.builder().minPrefix(40).maxPrefix(56).build();
+        holdsNoFigure(96, () -> prefixes6.readCidrInet6Network("2001:db8::/96"));
+        UriTemplateFormat levelOne = UriTemplateFormat.builder().maxLevel(1).build();
+        holdsNoFigure(3, () -> levelOne.readUriTemplate("{/q}"));
+        holdsNoFigure(4, () -> levelOne.readUriTemplate("{q*}"));
+        holdsNoFigure(4, () -> levelOne.write(sink, UriTemplateFormat.STANDARD.readUriTemplate("{q:5}")));
+        assertEquals(0, sink.length(), "a refused write appends nothing");
+    }
+
+    /** The refusal holds {@code figure} in no message along its chain and answers it from no accessor. */
+    private static void holdsNoFigure(long figure, Executable refusal) {
+        Throwable refused = assertThrows(IllegalArgumentException.class, refusal);
+        for (Throwable t = refused; t != null; t = t.getCause()) {
+            String message = t.getMessage();
+            assertFalse(java.util.regex.Pattern.compile("(?<![0-9])" + figure + "(?![0-9])").matcher(message).find(),
+                    message + " holds " + figure);
+            for (Method accessor : t.getClass().getDeclaredMethods()) {
+                if (Modifier.isPublic(accessor.getModifiers()) && !Modifier.isStatic(accessor.getModifiers())
+                        && accessor.getParameterCount() == 0 && invoke(accessor, t) instanceof Number n) {
+                    assertTrue(n.longValue() != figure, accessor.getName() + "() of " + message + " answers " + figure);
+                }
+            }
+        }
+    }
+
     /** A value already made is refused by its format's options with the constraint or the reason alone. */
     @Test
     void aViolationOfAValueMadeHoldsNothingOfIt() {

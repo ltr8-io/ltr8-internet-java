@@ -20,14 +20,23 @@ final class LengthBound {
     private LengthBound() {
     }
 
+    /**
+     * The greatest {@code maxLength} an option may set over {@code defaultMaximum}: the one figure a format's
+     * {@code maxLengthCeiling()} answers and {@link #check} holds a builder to, so that the two cannot part.
+     */
+    static long ceiling(int defaultMaximum) {
+        return (long) MOST * defaultMaximum;
+    }
+
     /** Refuses lengths that admit no text of the format, whose shortest is {@code least}, and one past the most. */
     static void check(long minLength, long maxLength, int least, int defaultMaximum) {
         if (minLength < 0) {
             throw new IllegalArgumentException("minLength is negative: " + minLength);
         }
-        if (maxLength < least || maxLength > MOST * defaultMaximum) {
+        long ceiling = ceiling(defaultMaximum);
+        if (maxLength < least || maxLength > ceiling) {
             throw new IllegalArgumentException("maxLength is " + maxLength + ", and is from " + least + " to "
-                    + MOST * defaultMaximum);
+                    + ceiling);
         }
         if (minLength > maxLength) {
             throw new IllegalArgumentException("minLength, " + minLength + ", is greater than maxLength, " + maxLength);

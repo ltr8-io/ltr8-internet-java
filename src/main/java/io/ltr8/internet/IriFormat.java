@@ -135,6 +135,15 @@ public final class IriFormat {
         return parser.maxLength();
     }
 
+    /**
+     * The greatest {@code maxLength} the builder takes, in code points: 65,536, eight times the default, under either
+     * grammar. A {@code MAX_LENGTH} refusal whose {@code bound()} is the format's {@code maxLengthCeiling()} cannot be
+     * moved by raising the option.
+     */
+    public long maxLengthCeiling() {
+        return LengthBound.ceiling(LengthBound.REFERENCE);
+    }
+
     /** The schemes admitted, as given; empty where it was not given, which admits every scheme. */
     public Optional<List<String>> schemes() {
         return schemes;
@@ -184,15 +193,16 @@ public final class IriFormat {
     /**
      * What {@code value} makes of the component boundaries of the reference {@code [from, to)} of {@code text} is, if
      * the grammar and the options admit it. It is called once for a text admitted and never for one refused; what it
-     * returns or throws is the read's, but for null, which the read refuses with a {@link NullPointerException} naming
-     * the function.
+     * returns or throws is the read's. A value function may not answer null: every read through it, {@code readValue}
+     * and {@code tryReadValue} alike, throws a {@link NullPointerException} whose message is
+     * {@code the value function answered null}.
      *
      * @throws RuntimeException what the format's {@link ReadRefusal} answers, where the text is refused
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if {@code text} or {@code value} is null
      */
     public <T> T readValue(CharSequence text, int from, int to, IriValue<T> value) {
-        return Formats.answered(parser.read(text, from, to, Formats.value(value), throwing), "IriValue");
+        return Formats.made(parser.read(text, from, to, Formats.value(value), throwing));
     }
 
     /**
@@ -200,7 +210,7 @@ public final class IriFormat {
      * boundaries count octets.
      */
     public <T> T readValue(byte[] text, int from, int to, IriValue<T> value) {
-        return Formats.answered(parser.read(text, from, to, Formats.value(value), throwing), "IriValue");
+        return Formats.made(parser.read(text, from, to, Formats.value(value), throwing));
     }
 
     /** As {@link #readString(CharSequence, int, int)}, of the whole of {@code text}. */
@@ -246,17 +256,18 @@ public final class IriFormat {
     }
 
     /**
-     * What {@link #readValue(CharSequence, int, int, IriValue)} would answer, or empty where it would refuse the text;
-     * a value function's null is a {@link NullPointerException} naming the function, as there. The refusal is not
-     * called.
+     * What {@link #readValue(CharSequence, int, int, IriValue)} would answer, or empty where it would refuse the text.
+     * A value function may not answer null: every read through it, {@code readValue} and {@code tryReadValue} alike,
+     * throws a {@link NullPointerException} whose message is {@code the value function answered null}. The refusal is
+     * not called.
      */
     public <T> Optional<T> tryReadValue(CharSequence text, int from, int to, IriValue<T> value) {
-        return Formats.optional(parser.read(text, from, to, Formats.value(value), Formats.QUIET), "IriValue");
+        return Formats.optionalMade(parser.read(text, from, to, Formats.value(value), Formats.QUIET));
     }
 
     /** As {@link #tryReadValue(CharSequence, int, int, IriValue)}, of the octets {@code [from, to)} of {@code text}. */
     public <T> Optional<T> tryReadValue(byte[] text, int from, int to, IriValue<T> value) {
-        return Formats.optional(parser.read(text, from, to, Formats.value(value), Formats.QUIET), "IriValue");
+        return Formats.optionalMade(parser.read(text, from, to, Formats.value(value), Formats.QUIET));
     }
 
     public Optional<String> tryReadString(CharSequence text) {

@@ -96,7 +96,10 @@ class HubVectorsTest {
     private static final Set<String> HOST_PORT_OPTIONS =
             Set.of("refuse_idn", "refuse_no_port", "min_port", "max_port");
     private static final Set<String> HOST_PORT_CONSTRAINTS = Set.of("min_port", "max_port");
-    /** The constraints that bound the value by an option, whose bound a caller's refusal is handed. */
+    /**
+     * The constraints that bound the value by an option, whose bound the library's exception carries and a caller's
+     * refusal is handed.
+     */
     private static final Set<String> VALUE_BOUNDS = Set.of("min_prefix", "max_prefix", "min_port", "max_port",
             "max_level");
 
@@ -115,7 +118,7 @@ class HubVectorsTest {
      * figure.
      */
     static final Map<String, Long> TALLIES = Map.of("cases", 9_493L, "answers", 2_133_355L, "counts", 14_960L,
-            "bounds", 20_202L, "checks", 26_713L, "writes", 13_719L, "texts", 16_152L, "again", 1_597L, "plain", 417L,
+            "bounds", 25_422L, "checks", 26_713L, "writes", 13_719L, "texts", 16_152L, "again", 1_597L, "plain", 417L,
             "back", 2_579L);
 
     /** The file of the names the suite asks, and how often each, at the pin, beside this class. */
@@ -642,7 +645,7 @@ class HubVectorsTest {
                 return;
             }
             Tally.add("again");
-            writes(kit, c, sites, value, expectedRefusal(kit, c, false).unindexed(), " again", differences);
+            writes(kit, c, sites, value, expectedRefusal(kit, c).unindexed(), " again", differences);
         }
     }
 
@@ -685,22 +688,21 @@ class HubVectorsTest {
         if (c.accepted() != null) {
             return check ? Answer.YES : stem.endsWith("String") ? Answer.text(c.input()) : Answer.value(c.accepted());
         }
-        return check ? Answer.NO : stem.startsWith("try") ? Answer.NOTHING : expectedRefusal(kit, c, caller);
+        return check ? Answer.NO : stem.startsWith("try") ? Answer.NOTHING : expectedRefusal(kit, c);
     }
 
     /**
      * The refusal the case states, as the library gives it: a reason and its index; or a constraint, as the library
      * names it, with a length's count, and the bound by rule: a length's, the option or its default; of a bound on the
-     * value, the option, which a caller's refusal is handed and the library's exception does not carry.
+     * value, the option, which a caller's refusal is handed and the library's exception carries.
      */
-    static Answer expectedRefusal(Kit kit, Case c, boolean caller) {
+    static Answer expectedRefusal(Kit kit, Case c) {
         HubSuite.Refusal refused = c.refused();
         if (refused.reason() != null) {
             return Answer.syntax(refused.reason(), refused.index());
         }
         String constraint = refused.constraint();
-        Long bound = LENGTHS.contains(constraint) ? kit.bound(c, constraint)
-                : caller && VALUE_BOUNDS.contains(constraint) ? kit.bound(c, constraint) : null;
+        Long bound = LENGTHS.contains(constraint) || VALUE_BOUNDS.contains(constraint) ? kit.bound(c, constraint) : null;
         return Answer.constraint(constraint.toUpperCase(Locale.ROOT), refused.count(), bound);
     }
 
@@ -745,7 +747,7 @@ class HubVectorsTest {
     private static void writeText(Kit kit, Case c, List<Site> sites, List<String> differences) {
         IntUnaryOperator units = i -> Case.codePoints(c.input(), i);
         for (Site site : sites) {
-            Answer expected = c.accepted() != null ? Answer.text(c.input()) : expectedRefusal(kit, c, site.caller());
+            Answer expected = c.accepted() != null ? Answer.text(c.input()) : expectedRefusal(kit, c);
             ask(new Form(site.format(), "write(StringBuilder, String)", HubKits.Way.SINK, null, c.input()), site.name(),
                     site.caller(), expected, units, "texts", differences);
             ask(new Form(site.format(), "isWritable(CharSequence)", HubKits.Way.CHECK, c.input()), site.name(),
@@ -756,7 +758,7 @@ class HubVectorsTest {
     /** A case of a value: made into the library's value, and written by every write. */
     private static void value(Kit kit, Case c, List<Site> sites, List<String> differences) {
         Object value = kit.make(c.value());
-        Answer expected = c.written() != null ? Answer.text(c.written()) : expectedRefusal(kit, c, false).unindexed();
+        Answer expected = c.written() != null ? Answer.text(c.written()) : expectedRefusal(kit, c).unindexed();
         writes(kit, c, sites, value, expected, "", differences);
     }
 
@@ -768,15 +770,9 @@ class HubVectorsTest {
             List<String> differences) {
         IntUnaryOperator none = i -> i;
         for (Site site : sites) {
-            Answer own = expected.kind() == Kind.CONSTRAINT && !site.caller() && expected.bound() != null
-                    && VALUE_BOUNDS.contains(expected.name().toLowerCase(Locale.ROOT))
-                    ? Answer.constraint(expected.name(), expected.count(), null) : expected;
-            if (site.caller() && expected.kind() == Kind.CONSTRAINT && c.refused() != null) {
-                own = expectedRefusal(kit, c, true).unindexed();
-            }
             for (Form form : kit.writes(site.format(), value)) {
                 ask(form, site.name() + again, site.caller(), form.way() == HubKits.Way.CHECK
-                        ? Answer.check(expected.kind() == Kind.TEXT) : own, none, again.isEmpty() ? "writes"
+                        ? Answer.check(expected.kind() == Kind.TEXT) : expected, none, again.isEmpty() ? "writes"
                         : "again", differences);
             }
         }

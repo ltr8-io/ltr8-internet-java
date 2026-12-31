@@ -28,14 +28,15 @@ public final class MailboxConstraintException extends MailboxParserException {
     }
 
     private final Constraint constraint;
+    /** Held as an {@code int}, which every option's figure fits. */
     private final int bound;
     private final long count;
 
     /** {@code count} is the text's code points. */
-    MailboxConstraintException(Constraint constraint, int bound, long count) {
-        super(LengthBound.refusal(constraint == Constraint.MIN_LENGTH, bound));
+    MailboxConstraintException(Constraint constraint, long bound, long count) {
+        super(LengthBound.refusal(constraint == Constraint.MIN_LENGTH, LengthBound.narrow(bound)));
         this.constraint = constraint;
-        this.bound = bound;
+        this.bound = LengthBound.narrow(bound);
         this.count = count;
     }
 
@@ -45,7 +46,7 @@ public final class MailboxConstraintException extends MailboxParserException {
     }
 
     /** The format's {@code minLength} or {@code maxLength} in code points, the one {@link #constraint()} names. */
-    public int bound() {
+    public long bound() {
         return bound;
     }
 

@@ -106,7 +106,7 @@ class UriTemplateFormatTest {
         UriTemplateConstraintException refused = assertThrows(UriTemplateConstraintException.class,
                 () -> LEVEL2.write(sink, level4));
         assertEquals(Constraint.MAX_LEVEL, refused.constraint());
-        assertEquals("the template is a Level 3 template, above the maximum, 2", refused.getMessage(),
+        assertEquals("the template's level is above the maximum, 2", refused.getMessage(),
                 "the message names the format's maximum");
         assertEquals(outcome(() -> LEVEL2.readUriTemplate("{?q}")), outcome(() -> {
             throw refused;

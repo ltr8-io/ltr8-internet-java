@@ -19,8 +19,9 @@ public interface HostNameValue<T> {
      * The value of the host name {@code text} spells over {@code [from, to)}. Where {@code idn} is false every label is
      * letters, digits and hyphens, and the name's {@link HostName#ascii()} and {@link HostName#unicode()} are the text
      * with ASCII's letters lowercase; where it is true a label is a U-label or an A-label, and the two forms are
-     * IDNA2008's. What it returns is the read's result, and must not be null: a read throws a
-     * {@link NullPointerException} naming the function where it is.
+     * IDNA2008's. What it returns is the read's result. A value function may not answer null: every read through it,
+     * {@code readValue} and {@code tryReadValue} alike, throws a {@link NullPointerException} whose message is
+     * {@code the value function answered null}.
      */
     T of(CharSequence text, int from, int to, boolean idn);
 }

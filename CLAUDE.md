@@ -254,8 +254,15 @@ Each is easy to break silently; the test that holds it is named, or it says that
   the format's (`CallerFunctionsTest`, the `…ParseAllocationTest` classes). A constant, a format's `STANDARD` or an
   engine's, is declared after every static its construction reads: a static is null until its own declaration has
   run, and a constant built before it holds null. `UriTemplateFormat.ReadRefusal.throwing()` words its exception from
-  the format it is handed, since its arguments do not hold the maximum
-  (`CallerFunctionsTest.theThrowingTemplateRefusalNamesItsFormatsMaximum`).
+  the `bound` it is handed, the format's `maxLevel`, and never from the template's level, which is read from the text
+  (`CallerFunctionsTest.theThrowingTemplateRefusalNamesItsFormatsMaximum`). A constraint exception's `bound()` is the
+  figure the format's refusal function is handed as `bound`, or -1 where it is handed none, and no figure read from
+  the text (`ConstraintBoundTest`, `RefusalHoldsNothingOfTheTextTest.noBoundsRefusalHoldsTheFigureReadFromTheText`); a
+  format's `maxLengthCeiling()` and its builder's check are one figure, `LengthBound.ceiling` (`MaxLengthCeilingTest`).
+- A value function may not answer null: every read through it, `readValue` and `tryReadValue` alike, throws a
+  `NullPointerException` whose message is `the value function answered null`. The format checks the answer the engine
+  hands back, which is the function's own, unread, so a read never answers null and an empty `tryReadValue` is always
+  a refusal (`CallerFunctionsTest.aValueFunctionThatAnswersNullIsANullPointerExceptionOfTheOneMessage`).
 - Every format refuses one way, a `…SyntaxException` with a `reason()` code and an `index()` that every port of the
   library agrees on, and a value outside a format's options that judge a value is a `…ConstraintException`, another
   type. An option that narrows what the grammar reads, `refuseIdn`, `refuseNoPort`, `refuseRelative` and

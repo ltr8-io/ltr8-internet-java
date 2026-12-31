@@ -13,8 +13,9 @@ public interface MacAddressValue<T> {
 
     /**
      * The value of the address whose six or eight octets are {@code address}, the first the most significant, as
-     * {@code 00-00-5E-00-53-01} is {@code 0x00005E005301}. What it returns is the read's result, and must not be null:
-     * a read throws a {@link NullPointerException} naming the function where it is.
+     * {@code 00-00-5E-00-53-01} is {@code 0x00005E005301}. What it returns is the read's result. A value function may
+     * not answer null: every read through it, {@code readValue} and {@code tryReadValue} alike, throws a
+     * {@link NullPointerException} whose message is {@code the value function answered null}.
      */
     T of(long address);
 }

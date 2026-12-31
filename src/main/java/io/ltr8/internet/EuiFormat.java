@@ -137,20 +137,21 @@ public final class EuiFormat {
 
     /**
      * What {@code value} makes of the address {@code [from, to)} of {@code text} names, as a number. It is called once,
-     * for a text admitted, and never for one refused; what it returns or throws is the read's, but for null, which the
-     * read refuses with a {@link NullPointerException} naming the function.
+     * for a text admitted, and never for one refused; what it returns or throws is the read's. A value function may not
+     * answer null: every read through it, {@code readValue} and {@code tryReadValue} alike, throws a
+     * {@link NullPointerException} whose message is {@code the value function answered null}.
      *
      * @throws RuntimeException what the format's {@link ReadRefusal} answers, where the text is refused
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if {@code text} or {@code value} is null
      */
     public <T> T readValue(CharSequence text, int from, int to, MacAddressValue<T> value) {
-        return Formats.answered(read(text, from, to, Formats.value(value)), "MacAddressValue");
+        return Formats.made(read(text, from, to, Formats.value(value)));
     }
 
     /** As {@link #readValue(CharSequence, int, int, MacAddressValue)}, of the octets {@code [from, to)}. */
     public <T> T readValue(byte[] text, int from, int to, MacAddressValue<T> value) {
-        return Formats.answered(read(text, from, to, Formats.value(value)), "MacAddressValue");
+        return Formats.made(read(text, from, to, Formats.value(value)));
     }
 
     /** As {@link #readString(CharSequence, int, int)}, of the whole of {@code text}. */
@@ -211,16 +212,17 @@ public final class EuiFormat {
 
     /**
      * What {@link #readValue(CharSequence, int, int, MacAddressValue)} would answer, or empty where it would refuse the
-     * text; a value function's null is a {@link NullPointerException} naming the function, as there. The refusal is not
-     * called.
+     * text. A value function may not answer null: every read through it, {@code readValue} and {@code tryReadValue}
+     * alike, throws a {@link NullPointerException} whose message is {@code the value function answered null}. The
+     * refusal is not called.
      */
     public <T> Optional<T> tryReadValue(CharSequence text, int from, int to, MacAddressValue<T> value) {
-        return Formats.optional(quiet(text, from, to, Formats.value(value)), "MacAddressValue");
+        return Formats.optionalMade(quiet(text, from, to, Formats.value(value)));
     }
 
     /** As {@link #tryReadValue(CharSequence, int, int, MacAddressValue)}, of the octets {@code [from, to)}. */
     public <T> Optional<T> tryReadValue(byte[] text, int from, int to, MacAddressValue<T> value) {
-        return Formats.optional(quiet(text, from, to, Formats.value(value)), "MacAddressValue");
+        return Formats.optionalMade(quiet(text, from, to, Formats.value(value)));
     }
 
     public Optional<String> tryReadString(CharSequence text) {

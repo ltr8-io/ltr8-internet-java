@@ -284,19 +284,19 @@ class PublicSurfaceTest {
     }
 
     /**
-     * Only a length constraint carries its figure, as {@code bound()}, and the text's length, as {@code count()}, which
-     * each answer -1 for every other constraint of a reference or a template; the exceptions with no length constraint,
-     * a port's and a prefix's among them, have neither.
+     * A constraint with a figure carries it, as {@code bound()}, and a length the text's length, as {@code count()},
+     * which answers -1 for every other constraint; a port's and a prefix's exceptions have a bound and no count, and an
+     * address's, whose constraints are sets, neither.
      */
     @Test
     void theConstraintExceptionsHaveExactlyTheSettledMembers() {
         assertEquals(Set.of("constraint()", "bound()", "count()"), publicMembers(IriConstraintException.class));
         assertEquals(Set.of("constraint()", "bound()", "count()"), publicMembers(MailboxConstraintException.class));
         assertEquals(Set.of("constraint()", "bound()", "count()"), publicMembers(UriTemplateConstraintException.class));
-        for (Class<?> type : List.of(InternetAddressConstraintException.class, CidrConstraintException.class,
-                HostPortConstraintException.class)) {
-            assertEquals(Set.of("constraint()"), publicMembers(type), type::toString);
+        for (Class<?> type : List.of(CidrConstraintException.class, HostPortConstraintException.class)) {
+            assertEquals(Set.of("constraint()", "bound()"), publicMembers(type), type::toString);
         }
+        assertEquals(Set.of("constraint()"), publicMembers(InternetAddressConstraintException.class));
     }
 
     /** A limit carries its figure, as {@code bound()}, and its index, -1 where it names none; a syntax refusal its own. */

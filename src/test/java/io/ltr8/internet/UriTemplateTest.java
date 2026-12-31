@@ -527,7 +527,7 @@ class UriTemplateTest {
         UriTemplateConstraintException e = assertThrows(UriTemplateConstraintException.class,
                 () -> two.readUriTemplate("{x,y}"));
         assertEquals(UriTemplateConstraintException.Constraint.MAX_LEVEL, e.constraint());
-        assertEquals("the template is a Level 3 template, above the maximum, 2", e.getMessage());
+        assertEquals("the template's level is above the maximum, 2", e.getMessage());
         assertFalse(two.isValid("{x,y}"));
         assertEquals(Optional.empty(), two.tryReadUriTemplate("{x,y}"));
         assertFalse(two.isWritable(FORMAT.readUriTemplate("{x*}")));
