@@ -114,7 +114,7 @@ class HubVectorsTest {
      * plain writes, and the reads back of {@code written}. A comparison dropped, or one made of nothing, moves a
      * figure.
      */
-    static final Map<String, Long> TALLIES = Map.of("cases", 9_493L, "answers", 2_133_517L, "counts", 14_960L,
+    static final Map<String, Long> TALLIES = Map.of("cases", 9_493L, "answers", 2_133_355L, "counts", 14_960L,
             "bounds", 20_202L, "checks", 26_713L, "writes", 13_719L, "texts", 16_152L, "again", 1_597L, "plain", 417L,
             "back", 2_579L);
 
@@ -872,7 +872,6 @@ class HubVectorsTest {
             compare("Idna.decodePunycode(String)[]", expected, actual, differences);
             Answer read = punycodeThrown(() -> Answer.value(Entries.ask("", Idna.class, "readPunycode(String)",
                     c.input())));
-            Tally.add("answers");
             compare("Idna.readPunycode(String)[]", c.accepted() != null ? expected
                     : punycodeRefusal(c.refused().reason(), c.refused().index(), false), read, differences);
             if (c.accepted() == null || actual.kind() != Kind.VALUE) {

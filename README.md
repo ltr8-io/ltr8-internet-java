@@ -153,7 +153,7 @@ text written, whose Punycode the index could not point into. `PunycodeParserExce
 
 ```java
 try {
-    String label = Idna.readPunycode(rest);
+    return Idna.readPunycode(rest);
 } catch (PunycodeParserException e) {
     throw switch (e) {
         case PunycodeSyntaxException s -> new BadRequest("not Punycode: " + s.reason() + " at " + s.index());
