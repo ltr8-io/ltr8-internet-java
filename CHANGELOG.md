@@ -3,7 +3,7 @@
 What each version of `ltr8-internet` changed. Its `MAJOR.MINOR` is the project's, the same in every port; its patch
 is this port's own.
 
-## Unreleased
+## 1.1.0 - YYYY-MM-DD
 
 What a caller of 1.0.1 gains, loses and must change.
 
@@ -78,16 +78,6 @@ What a caller of 1.0.1 gains, loses and must change.
   of `bücher.example` allocates 3,256 bytes, where it allocated 5,160, and its `tryRead`, its `isValid` and a refused
   write of its text allocate nothing, where they allocated 2,368.
 
-- **A format of each type reads it and writes it, under one set of options.** `EuiFormat`, `Ipv4AddressFormat`,
-  `Ipv6AddressFormat`, `Ipv4NetworkFormat`, `Ipv6NetworkFormat`, `HostNameFormat`, `HostFormat`, `HostPortFormat`,
-  `MailboxFormat`, `IriFormat` and `UriTemplateFormat` are each made by a builder of the options the parser had, under
-  their names but for the four renamed above, with a `readRefusal` and a `writeRefusal`, and each has a `STANDARD` of
-  no option set. Each reads its type, a caller's value through a value function given at the read (`readValue`), and
-  the text as given (`readString`), each with a `tryRead` beside it and `isValid`, of a whole `CharSequence`, of a
-  range of one and of a range of a `byte[]`, but a template, which reads no octets. Each writes the value, its parts
-  and a `String` into a `StringBuilder`, and an address, a network and an EUI into a `byte[]` too, refusing what its
-  read would refuse, and `isWritable` answers whether a write would succeed. `EuiFormat.Width` chooses EUI-48 or
-  EUI-64.
 - **The parsers and the statics that read are removed.** `InternetAddressParser`, `CidrNetworkParser`,
   `HostNameParser`, `HostParser`, `HostPortParser`, `IriReferenceParser`, `MailboxParser`, `MacAddressParser` and
   `UriTemplateParser`, with their builders, `reading`, `violation` and constants (`IPV4`, `IPV6`, `ANY`, `SMTP`,
@@ -115,12 +105,6 @@ What a caller of 1.0.1 gains, loses and must change.
   address's `constraint` is handed none. A `length` refusal is handed the text's length in code points and the bound,
   both `long`, where 1.0.1's was handed the bound alone, an `int`. `EuiFormat`'s `syntax` is handed no width,
   which is the format's `width()`. The default refusals throw 1.0.1's exceptions, of the same reasons and constraints.
-- **A write refuses through the format's `WriteRefusal`, which is new.** It is handed the caller's own `String`, or
-  the text the write of a value would have appended, spelled only once the write is refused; a write's `length` is
-  handed no text. A value with no text, an IPv6 address with a scope, a prefix length outside 0 to the width, a port
-  outside -1 to 65535 and an EUI of another width, is refused at `unwritable(format, InternetTextException.Reason)`,
-  handed nothing of the value. The library's own refusal throws the new `InternetTextException` of that reason,
-  `SCOPED_ADDRESS`, `EUI_WIDTH`, `PREFIX_LENGTH` or `PORT`, with no index and no cause.
 - **An EUI-48 past 48 bits is refused.** `MacAddress.writeEui48(address, destination, offset)` of an address with a
   bit set above the 48th wrote its low 48 bits and returned `offset + 17`: `1L << 48` wrote `00-00-00-00-00-00`, and
   `-1L` `FF-FF-FF-FF-FF-FF`. `EuiFormat.STANDARD.write(destination, offset, address)` refuses it at
@@ -166,17 +150,33 @@ What a caller of 1.0.1 gains, loses and must change.
   writes parts, answers whether that write would succeed, where `violation(value)` answered the constraint broken; it
   never throws, answers false for null and calls no refusal. `EuiFormat`, `MailboxFormat` and `HostFormat`,
   whose parsers had no `violation`, have it too, and every format has `isWritable(CharSequence)`.
+- **A builder's message names the format.** `schemes is empty, so the parser would admit nothing` is
+  `schemes is empty, so the format would admit nothing`, and the same of `within`.
+- **A null scheme is named.** `IriFormat.Builder.schemes` of a list that holds null throws a `NullPointerException`
+  whose message is `schemes holds null, at index ` and the index, where 1.0.1's `List.copyOf` threw one with no
+  message; of a null list, its message is `schemes`.
+- **A format of each type reads it and writes it, under one set of options.** `EuiFormat`, `Ipv4AddressFormat`,
+  `Ipv6AddressFormat`, `Ipv4NetworkFormat`, `Ipv6NetworkFormat`, `HostNameFormat`, `HostFormat`, `HostPortFormat`,
+  `MailboxFormat`, `IriFormat` and `UriTemplateFormat` are each made by a builder of the options the parser had, under
+  their names but for the four renamed above, with a `readRefusal` and a `writeRefusal`, and each has a `STANDARD` of
+  no option set. Each reads its type, a caller's value through a value function given at the read (`readValue`), and
+  the text as given (`readString`), each with a `tryRead` beside it and `isValid`, of a whole `CharSequence`, of a
+  range of one and of a range of a `byte[]`, but a template, which reads no octets. Each writes the value, its parts
+  and a `String` into a `StringBuilder`, and an address, a network and an EUI into a `byte[]` too, refusing what its
+  read would refuse, and `isWritable` answers whether a write would succeed. `EuiFormat.Width` chooses EUI-48 or
+  EUI-64.
+- **A write refuses through the format's `WriteRefusal`, which is new.** It is handed the caller's own `String`, or
+  the text the write of a value would have appended, spelled only once the write is refused; a write's `length` is
+  handed no text. A value with no text, an IPv6 address with a scope, a prefix length outside 0 to the width, a port
+  outside -1 to 65535 and an EUI of another width, is refused at `unwritable(format, InternetTextException.Reason)`,
+  handed nothing of the value. The library's own refusal throws the new `InternetTextException` of that reason,
+  `SCOPED_ADDRESS`, `EUI_WIDTH`, `PREFIX_LENGTH` or `PORT`, with no index and no cause.
 - **A refusal for a text's length carries the length.** `IriConstraintException.count()`,
   `MailboxConstraintException.count()` and `UriTemplateConstraintException.count()`, a `long`, answer the code points
   of the text a `MIN_LENGTH` or `MAX_LENGTH` was held to: of the text or the range read, the octets' code points of a
   read of a `byte[]`, or of the text a write would have written. Every other constraint, `SCHEMES` or `MAX_LEVEL`
   among them, answers -1. The message is as it was, and states the bound alone. A throwing read refused for its length
   allocates 2,904 bytes, where it allocated 2,896, for the field.
-- **A builder's message names the format.** `schemes is empty, so the parser would admit nothing` is
-  `schemes is empty, so the format would admit nothing`, and the same of `within`.
-- **A null scheme is named.** `IriFormat.Builder.schemes` of a list that holds null throws a `NullPointerException`
-  whose message is `schemes holds null, at index ` and the index, where 1.0.1's `List.copyOf` threw one with no
-  message; of a null list, its message is `schemes`.
 
 ### What the formats replace
 
