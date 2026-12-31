@@ -83,7 +83,10 @@ What each refuses, and the JDK's answer it does not use:
   read 256 code points of it at most, the library's own limit, and answer empty past it. `encodePunycode` answers
   empty too for a text holding a lone surrogate, which no Punycode holds: a text of more than 256 code points is
   refused for its length first, then one holding a lone surrogate, before any of it is encoded, and then one whose
-  Punycode passes 256 code points.
+  Punycode passes 256 code points. `Idna.readPunycode` and `writePunycode` read and write the same, and throw where
+  those answer empty: a `PunycodeSyntaxException` with a reason and an index of a text that is no Punycode
+  (`NOT_BASIC`, `DIGIT`, `TRUNCATED`, `OVERFLOW`, `CODE_POINT`), a `PunycodeLimitException` past the limit, and an
+  `InternetTextException` of `CODE_POINT` of a text written that holds a lone surrogate.
 - **Hosts with a port.** The host is `Host`'s, a DNS name or an address, never RFC 3986's wider `reg-name` (any
   `unreserved`, `sub-delims` or percent-encoding, and empty) or an IPvFuture literal (`[v1.x]`). An IPv6 address is
   bracketed: bare, its `:` and the port's are one character, so `::1` and `2001:db8::1:443` are refused, the message
@@ -107,13 +110,16 @@ format share a sealed base, which permits them and no other, and which extends `
 | `IriReferenceParserException` | `IriSyntaxException`, `IriConstraintException` |
 | `MailboxParserException` | `MailboxSyntaxException`, `MailboxConstraintException` |
 | `UriTemplateParserException` | `UriTemplateSyntaxException`, `UriTemplateConstraintException` |
+| `PunycodeParserException`, of `Idna.readPunycode` and `writePunycode` | `PunycodeSyntaxException`, `PunycodeLimitException` |
 
-A host and a host name have no option that judges a value, so their base permits the one kind, their syntax.
+A host and a host name have no option that judges a value, so their base permits the one kind, their syntax. Punycode
+has no option, and its second kind is the limit (The limit).
 
 A value written that no form has text for is no text refused, and is an `InternetTextException`, with a `reason()` and
 no index, the same in every format that can meet it: `SCOPED_ADDRESS`, an IPv6 address with a scope, in
 `Ipv6AddressFormat`, `HostFormat` and `HostPortFormat`; `EUI_WIDTH`, an EUI of another width than the format's;
-`PREFIX_LENGTH`, a prefix length outside 0 to the family's width; and `PORT`, a port outside 0 to 65535 that is not -1.
+`PREFIX_LENGTH`, a prefix length outside 0 to the family's width; `PORT`, a port outside 0 to 65535 that is not -1;
+and `CODE_POINT`, a text holding a lone surrogate, which `Idna.writePunycode` refuses.
 It extends `IllegalArgumentException`, and no base of a read's refusals permits it.
 
 A caller catches the one base and switches over it with no `default`, or catches `IllegalArgumentException`:
@@ -140,7 +146,23 @@ breaks a switch with no `default`.
 **The limit.** One bound of the library's own is a limit, which no option moves: a caller whose text meets it stores
 the value another way, or uses another reader. Punycode read or written by `Idna.decodePunycode` and `encodePunycode`
 is 256 code points at most, counted in the Punycode, and either answers empty past it, as it answers any other text
-that is not Punycode. No format's read meets it: a host name's label is at most 63 octets as an A-label, the
+that is not Punycode. `Idna.readPunycode` and `writePunycode` throw a `PunycodeLimitException` past it: its `limit()`
+is `TOO_LONG`, its `bound()` 256, and its `index()` 0 of a text read, refused before any of it is read, and -1 of a
+text written, whose Punycode the index could not point into. `PunycodeParserException` is sealed over it and
+`PunycodeSyntaxException`, so a switch over the two needs no `default`.
+
+```java
+try {
+    String label = Idna.readPunycode(rest);
+} catch (PunycodeParserException e) {
+    throw switch (e) {
+        case PunycodeSyntaxException s -> new BadRequest("not Punycode: " + s.reason() + " at " + s.index());
+        case PunycodeLimitException l -> new BadRequest("Punycode past " + l.bound() + " code points");
+    };
+}
+```
+
+No format's read meets it: a host name's label is at most 63 octets as an A-label, the
 standard's bound, so one whose Punycode would pass 256 code points is refused as `LABEL_TOO_LONG`. Punycode's
 overflow (RFC 3492 §6.4) and the standards' own bounds, a label's 63 octets, a name's 253 and a local part's 64, are
 syntax.

@@ -204,10 +204,12 @@ Each is easy to break silently; the test that holds it is named, or it says that
   asks, and is not asked. The suite asks each name as
   often as `hub-asked.txt` holds, makes as many comparisons of each kind as `HubVectorsTest.TALLIES` holds, and asks
   every public form of the formats but those `NOT_ASKED` names with its reason. `HubRunnerTest` plants a wrong answer
-  of every kind on every name the suite asks, and each fails a case that asked it. The Punycode write is held to its
-  reason through `Punycode.refusal`, which no caller reaches; `Idna.encodePunycode` and `decodePunycode` answer only
-  whether. When the pin moves, `build/hub-asked.txt` is what the run asked: its differences from the resource are read
-  and agreed before it is copied over. A new entry point joins the reader with its change.
+  of every kind on every name the suite asks, and each fails a case that asked it. Punycode is asked of the quiet
+  `Idna.decodePunycode` and `encodePunycode`, held to the verdict, and of `Idna.readPunycode` and `writePunycode`,
+  held to the reason, or the limit with its figure, and the index: a read's `TOO_LONG` at 0 and a write's at none,
+  which `HubAnswers` gives as a refusal of its own kind, `LIMIT`. When the pin moves, `build/hub-asked.txt` is what
+  the run asked: its differences from the resource are read and agreed before it is copied over. A new entry point
+  joins the reader with its change.
 - `Iri` rewrites nothing: no resolution, normalisation, case folding or percent-decoding; callers compare as written.
   A value type is equal by its value instead -- `HostName` by name in either label form and `Host.Address` by octets
   (`IriTest.equalityIsTheText`, `HostTest.anIpv6AddressComparesByItsOctets`).
@@ -296,6 +298,10 @@ Each is easy to break silently; the test that holds it is named, or it says that
   value made, an expansion and a `java.net.URI` converted are no text read (`LengthBoundTest.whatIsNoTextReadHasNoBound`).
 - What takes time that grows with the square of a text is bounded before it runs: a label is refused by its size before
   its other checks (`LabelLengthTest`), and Punycode by itself at 256 code points, read and written (`PunycodeTest`).
+- Punycode has one decoder and one encoder, `Punycode.decoded` and `Punycode.encoded`, which the quiet forms, the host
+  name's reads and the forms that throw share. The decoder builds its exception only where it is asked why
+  (`readPunycode`), so the quiet forms and the host name's reads allocate nothing more for a refusal; each form that
+  throws throws exactly where its quiet form is empty (`PunycodeRefusalTest`).
 - An address, a network and an EUI are read twice over: an admit-only reader (`AddressGrammar.admitIpv4`,
   `admitIpv6`, `MacAddress.read`) that takes a `CharSequence` or a `byte[]` and yields numbers, and the scanner, the
   one judge of a refusal's reason and index, run only on what the reader did not admit. Change the language of either
