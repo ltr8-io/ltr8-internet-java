@@ -81,7 +81,7 @@ class HubRunnerTest {
         triggers.put(Plant.INDEX, Set.of(Outcome.INDEX));
         triggers.put(Plant.CONSTRAINT, Set.of(Outcome.CONSTRAINT));
         triggers.put(Plant.COUNT, Set.of(Outcome.CONSTRAINT));
-        triggers.put(Plant.BOUND, Set.of(Outcome.CONSTRAINT));
+        triggers.put(Plant.BOUND, Set.of(Outcome.CONSTRAINT, Outcome.LIMIT));
         triggers.put(Plant.KIND, Set.of(Outcome.REFUSED));
         triggers.put(Plant.SINK, Set.of(Outcome.SINK));
         triggers.put(Plant.OUTSIDE, Set.of(Outcome.WRITTEN));
@@ -274,7 +274,7 @@ class HubRunnerTest {
         assertTrue(dropped.contains("every public form of the formats is asked, or named as no form the suite asks"),
                 dropped.toString());
         Map<String, Integer> asked = new TreeMap<>(HubVectorsTest.asked());
-        asked.remove("Punycode.refusal(String)[]");
+        asked.remove("Idna.writePunycode(String)[]");
         assertEquals(List.of("the names the suite asks, each as often as " + HubVectorsTest.ASKED + " holds"),
                 failing(HubVectorsTest.suite(HubSuite.casesDirectory(HubVectorsTest.HUB), HubVectorsTest.TALLIES,
                         asked)));
@@ -387,7 +387,7 @@ class HubRunnerTest {
         assertEquals(true, Entries.ask("u", format, "isWritable(int)", 1), "another site");
         assertThrows(IllegalStateException.class, () -> Entries.ask("t", format, "isWritable(long)", 1L));
         assertThrows(IllegalStateException.class, () -> Entries.ask("t", Punycode.class, "encode(String)", "a"),
-                "a package-private method other than the refusal");
+                "a package-private method");
         Entries.begin("t");
         Entries.ask("t", format, "isWritable(int)", 1);
         assertEquals(Set.of("Ipv4AddressFormat.isWritable(int)[t]"), Entries.end());
@@ -511,11 +511,10 @@ class HubRunnerTest {
         plants.put("verdict", c -> c.accepted() != null && c.written() != null && c.value() == null
                 ? new Case(c.id(), c.format(), c.options(), c.input(), c.octets(), null,
                         new Refusal("DIGIT", 0, null, false), null, null) : null);
-        // A Punycode read is held to its verdict alone, as the case format holds a format with no raising read.
-        plants.put("reason", c -> c.format().equals("punycode") && c.input() != null ? null : refused(c,
+        plants.put("reason", c -> refused(c,
                 r -> r.reason() == null ? null
                 : new Refusal(r.reason().equals("DIGIT") ? "SLASH" : "DIGIT", r.index(), null, false)));
-        plants.put("index", c -> c.input() == null || c.format().equals("punycode") ? null : refused(c,
+        plants.put("index", c -> c.input() == null ? null : refused(c,
                 r -> r.reason() == null ? null
                 : new Refusal(r.reason(), r.index() == null ? 0 : r.index() + 1, null, false)));
         plants.put("constraint", c -> refused(c, r -> r.constraint() == null ? null
@@ -583,7 +582,7 @@ class HubRunnerTest {
             Map.entry("cidr4 octets, reason", 3 * 7 * 2),
             Map.entry("eui48 input, accepted", 3 * (9 * 5 + 2 + 9 * 2 + 5 + 1)),
             Map.entry("uri-template input, accepted", 3 * (7 * 5 + 2 + 2)),
-            Map.entry("punycode input, accepted", 4),
+            Map.entry("punycode input, accepted", 5),
             Map.entry("uri-template-expansion value, accepted", 3));
 
     /** The suite's README written to another version of the case format is refused. */

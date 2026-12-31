@@ -35,6 +35,8 @@ final class HubAnswers {
         CONSTRAINT,
         /** A refusal of a value the format cannot write, of a writer's reason and no index. */
         UNWRITABLE,
+        /** A refusal for a limit no option moves, of its index or none and its figure. */
+        LIMIT,
         /** Anything else: an exception of no kind the reader knows, or a fault of the call itself. */
         RAISED
     }
@@ -66,6 +68,10 @@ final class HubAnswers {
             return new Answer(Kind.CONSTRAINT, null, constraint, null, count, bound);
         }
 
+        static Answer limit(String limit, Integer index, Long bound) {
+            return new Answer(Kind.LIMIT, null, limit, index, null, bound);
+        }
+
         static Answer unwritable(String reason) {
             return new Answer(Kind.UNWRITABLE, null, reason, null, null, null);
         }
@@ -75,7 +81,7 @@ final class HubAnswers {
         }
 
         boolean refusal() {
-            return kind == Kind.SYNTAX || kind == Kind.CONSTRAINT || kind == Kind.UNWRITABLE;
+            return kind == Kind.SYNTAX || kind == Kind.CONSTRAINT || kind == Kind.UNWRITABLE || kind == Kind.LIMIT;
         }
 
         /** This answer with its index, a refusal's, converted by {@code units}, which raises where it cannot. */
@@ -108,6 +114,8 @@ final class HubAnswers {
                 case CONSTRAINT -> "the constraint " + name + (count == null ? "" : " of the count " + count)
                         + (bound == null ? "" : " and the bound " + bound);
                 case UNWRITABLE -> "the writer's reason " + name;
+                case LIMIT -> "the limit " + name + (index == null ? "" : " at " + index)
+                        + (bound == null ? "" : " of the bound " + bound);
                 case RAISED -> "a raised " + value;
             };
         }
@@ -229,6 +237,8 @@ final class HubAnswers {
             case IriSyntaxException x -> Answer.syntax(x.reason().name(), index(x.index()));
             case UriTemplateSyntaxException x -> Answer.syntax(x.reason().name(), index(x.index()));
             case HostPortSyntaxException x -> Answer.syntax(x.reason().name(), index(x.index()));
+            case PunycodeSyntaxException x -> Answer.syntax(x.reason().name(), index(x.index()));
+            case PunycodeLimitException x -> Answer.limit(x.limit().name(), index(x.index()), figure(x.bound()));
             case InternetAddressConstraintException x -> Answer.constraint(x.constraint().name(), null, null);
             case CidrConstraintException x -> Answer.constraint(x.constraint().name(), null, null);
             case HostPortConstraintException x -> Answer.constraint(x.constraint().name(), null, null);
@@ -262,17 +272,17 @@ final class HubAnswers {
         return switch (plant) {
             case REASON -> answer.kind() == Kind.CONSTRAINT ? answer
                     : new Answer(answer.kind(), null, answer.name() + "_PLANTED", answer.index(), null, null);
-            case INDEX -> answer.kind() != Kind.SYNTAX ? answer
-                    : new Answer(Kind.SYNTAX, null, answer.name(), answer.index() == null ? 0 : answer.index() + 1,
-                            null, null);
+            case INDEX -> answer.kind() != Kind.SYNTAX && answer.kind() != Kind.LIMIT ? answer
+                    : new Answer(answer.kind(), null, answer.name(), answer.index() == null ? 0 : answer.index() + 1,
+                            null, answer.bound());
             case CONSTRAINT -> answer.kind() != Kind.CONSTRAINT ? answer
                     : new Answer(Kind.CONSTRAINT, null, answer.name() + "_PLANTED", null, answer.count(),
                             answer.bound());
             case COUNT -> answer.kind() != Kind.CONSTRAINT ? answer
                     : new Answer(Kind.CONSTRAINT, null, answer.name(), null,
                             answer.count() == null ? 0L : answer.count() + 1, answer.bound());
-            case BOUND -> answer.kind() != Kind.CONSTRAINT ? answer
-                    : new Answer(Kind.CONSTRAINT, null, answer.name(), null, answer.count(),
+            case BOUND -> answer.kind() != Kind.CONSTRAINT && answer.kind() != Kind.LIMIT ? answer
+                    : new Answer(answer.kind(), null, answer.name(), answer.index(), answer.count(),
                             answer.bound() == null ? 0L : answer.bound() + 1);
             case KIND -> new Answer(answer.kind() == Kind.SYNTAX ? Kind.UNWRITABLE : Kind.SYNTAX, null, answer.name(),
                     answer.kind() == Kind.SYNTAX ? null : answer.index(), null, null);

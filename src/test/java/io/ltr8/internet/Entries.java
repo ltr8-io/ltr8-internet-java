@@ -26,8 +26,7 @@ import java.util.stream.Collectors;
  * types, and the site, what it is asked of. {@link #ask} finds the method by that name and calls it, so the name told
  * is always the method called: a call cannot be swapped for a sibling without its name changing, and the case's names
  * then fall short of what its shape requires ({@link HubVectorsTest#required}). The methods a name may give are each
- * class's public ones, found by reflection, and the package-private {@code Punycode.refusal}, so no public form is
- * asked under another's name.
+ * class's public ones, found by reflection, so no public form is asked under another's name.
  *
  * <p>A test may plant one entry point wrong, by its full name with its site ({@link #plant}): its value, its quiet
  * answer, a part of its refusal, the range it is handed, the sink a refused write leaves, or the telling of its name.
@@ -102,6 +101,8 @@ final class Entries {
         INDEX,
         /** A refusal for a constraint. */
         CONSTRAINT,
+        /** A refusal for a limit, of its figure. */
+        LIMIT,
         /** Any refusal. */
         REFUSED,
         /** A refusal of a write into a sink or octets. */
@@ -191,13 +192,12 @@ final class Entries {
                 + ")";
     }
 
-    /** The methods of {@code owner} a name may give: its public ones, and of {@link Punycode} its {@code refusal}. */
+    /** The methods of {@code owner} a name may give: its public ones. */
     static Map<String, Method> methods(Class<?> owner) {
         return METHODS.computeIfAbsent(owner, o -> {
             Map<String, Method> methods = new TreeMap<>();
             for (Method m : o.getDeclaredMethods()) {
-                if (!m.isSynthetic() && (Modifier.isPublic(m.getModifiers()) || o == Punycode.class
-                        && m.getName().equals("refusal"))) {
+                if (!m.isSynthetic() && Modifier.isPublic(m.getModifiers())) {
                     methods.put(name(m), m);
                 }
             }
@@ -297,8 +297,12 @@ final class Entries {
     private static void record(String name, RuntimeException refusal, Method method) {
         HubAnswers.Answer answer = HubAnswers.outcome(refusal);
         record(name, Outcome.REFUSED);
-        if (answer.kind() == HubAnswers.Kind.SYNTAX || answer.kind() == HubAnswers.Kind.UNWRITABLE) {
+        if (answer.kind() == HubAnswers.Kind.SYNTAX || answer.kind() == HubAnswers.Kind.UNWRITABLE
+                || answer.kind() == HubAnswers.Kind.LIMIT) {
             record(name, Outcome.REASON);
+        }
+        if (answer.kind() == HubAnswers.Kind.LIMIT) {
+            record(name, Outcome.LIMIT);
         }
         if (answer.kind() == HubAnswers.Kind.CONSTRAINT) {
             record(name, Outcome.CONSTRAINT);

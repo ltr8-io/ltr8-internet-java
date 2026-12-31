@@ -114,8 +114,8 @@ class HubVectorsTest {
      * plain writes, and the reads back of {@code written}. A comparison dropped, or one made of nothing, moves a
      * figure.
      */
-    static final Map<String, Long> TALLIES = Map.of("cases", 9_493L, "answers", 2_133_193L, "counts", 14_960L,
-            "bounds", 20_180L, "checks", 26_713L, "writes", 13_719L, "texts", 16_152L, "again", 1_597L, "plain", 417L,
+    static final Map<String, Long> TALLIES = Map.of("cases", 9_493L, "answers", 2_133_517L, "counts", 14_960L,
+            "bounds", 20_202L, "checks", 26_713L, "writes", 13_719L, "texts", 16_152L, "again", 1_597L, "plain", 417L,
             "back", 2_579L);
 
     /** The file of the names the suite asks, and how often each, at the pin, beside this class. */
@@ -853,11 +853,14 @@ class HubVectorsTest {
 
     // Punycode and expansions
 
+    /** The figure of the {@code punycode} limit, 256 code points, which the README's The limits gives. */
+    private static final long PUNYCODE_BOUND = 256;
+
     /**
-     * A {@code punycode} case, asked of {@link Idna#decodePunycode} and {@link Idna#encodePunycode}, which answer only
-     * whether, as an {@code Optional}: a refusal is held to its verdict, as the case format holds a format with no
-     * raising read. A write is also asked of {@code Punycode.refusal}, the reason the encoder those two call refuses
-     * for, which no caller reaches: the writer's reasons and their order are held there.
+     * A {@code punycode} case, asked of the quiet {@link Idna#decodePunycode} and {@link Idna#encodePunycode}, held to
+     * the verdict, and of {@link Idna#readPunycode} and {@link Idna#writePunycode}, which throw, held to the reason or
+     * the limit and its figure, and the index: a read's {@code TOO_LONG} at 0, a write's with none. A write's
+     * {@code CODE_POINT} is the library's refusal of a text it cannot write.
      */
     private static void punycode(Case c, List<String> differences) {
         String written;
@@ -867,6 +870,11 @@ class HubVectorsTest {
             Answer expected = c.accepted() != null ? Answer.value(c.accepted()) : Answer.NOTHING;
             Answer actual = optional(Entries.ask("", Idna.class, "decodePunycode(String)", c.input()));
             compare("Idna.decodePunycode(String)[]", expected, actual, differences);
+            Answer read = punycodeThrown(() -> Answer.value(Entries.ask("", Idna.class, "readPunycode(String)",
+                    c.input())));
+            Tally.add("answers");
+            compare("Idna.readPunycode(String)[]", c.accepted() != null ? expected
+                    : punycodeRefusal(c.refused().reason(), c.refused().index(), false), read, differences);
             if (c.accepted() == null || actual.kind() != Kind.VALUE) {
                 return;
             }
@@ -877,15 +885,35 @@ class HubVectorsTest {
         Tally.add("writes");
         compare("Idna.encodePunycode(String)[]", writes ? Answer.value(c.written()) : Answer.NOTHING, encoded,
                 differences);
-        Object refusal = Entries.ask("", Punycode.class, "refusal(String)", written);
+        Answer write = punycodeThrown(() -> Answer.text((String) Entries.ask("", Idna.class, "writePunycode(String)",
+                written)));
         Tally.add("writes");
-        compare("Punycode.refusal(String)[]", writes ? Answer.YES : Answer.unwritable(c.refused().reason()),
-                refusal == null ? Answer.YES : Answer.unwritable(((Enum<?>) refusal).name()), differences);
+        compare("Idna.writePunycode(String)[]", writes ? Answer.text(c.written())
+                : punycodeRefusal(c.refused().reason(), null, true), write, differences);
         if (writes && c.accepted() != null) {
             Answer back = optional(Entries.ask(back(""), Idna.class, "decodePunycode(String)", c.written()));
             Tally.add("back");
             compare("Idna.decodePunycode(String)[" + back("") + "]", Answer.value(written), back, differences);
         }
+    }
+
+    /** The answer of a Punycode read or write that throws, or its refusal, held whole with its index. */
+    private static Answer punycodeThrown(java.util.function.Supplier<Answer> call) {
+        try {
+            return call.get();
+        } catch (RuntimeException e) {
+            return HubAnswers.refused(e, false, i -> i, null);
+        }
+    }
+
+    /**
+     * The refusal a case states, as the port gives it: {@code TOO_LONG} its limit with the figure, read at the index
+     * the case states and written at none; a write's {@code CODE_POINT} its refusal of a text it cannot write; and a
+     * read's other reasons its syntax refusal.
+     */
+    private static Answer punycodeRefusal(String reason, Integer index, boolean write) {
+        return reason.equals("TOO_LONG") ? Answer.limit(reason, write ? null : index, PUNYCODE_BOUND)
+                : write ? Answer.unwritable(reason) : Answer.syntax(reason, index);
     }
 
     private static Answer optional(Object answer) {
@@ -952,10 +980,11 @@ class HubVectorsTest {
         if (c.format().equals("punycode")) {
             if (c.input() != null) {
                 names.add("Idna.decodePunycode(String)[]");
+                names.add("Idna.readPunycode(String)[]");
             }
             if (c.value() != null || c.accepted() != null) {
                 names.add("Idna.encodePunycode(String)[]");
-                names.add("Punycode.refusal(String)[]");
+                names.add("Idna.writePunycode(String)[]");
             }
             if (c.accepted() != null && c.written() != null) {
                 names.add("Idna.decodePunycode(String)[" + back("") + "]");

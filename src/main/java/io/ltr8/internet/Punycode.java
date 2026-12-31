@@ -16,9 +16,10 @@
 package io.ltr8.internet;
 
 /**
- * RFC 3492's Punycode with IDNA's parameters (§5) ({@link Idna#encodePunycode}, {@link Idna#decodePunycode}): pure
- * arithmetic over code points, with no table. {@code null} is the refusal here, which {@link Idna} turns into an
- * empty {@link java.util.Optional}.
+ * RFC 3492's Punycode with IDNA's parameters (§5) ({@link Idna#encodePunycode}, {@link Idna#decodePunycode},
+ * {@link Idna#writePunycode}, {@link Idna#readPunycode}): pure arithmetic over code points, with no table. {@code null}
+ * is the quiet refusal here, which {@link Idna} turns into an empty {@link java.util.Optional}; the forms that throw
+ * build their exception only where they refuse, so the quiet forms allocate nothing for a refusal.
  */
 final class Punycode {
 
@@ -50,7 +51,7 @@ final class Punycode {
     }
 
     /**
-     * {@code text}'s Punycode, or {@code null} where it has none written ({@link #refusal}). Every code point takes one
+     * {@code text}'s Punycode, or {@code null} where it has none written ({@link #write} throws). Every code point takes one
      * or more, so a text of more than {@link #LONGEST} is refused before any is encoded, and within them the delta never
      * reaches RFC 3492 §6.4's overflow.
      */
@@ -59,13 +60,19 @@ final class Punycode {
     }
 
     /**
-     * Why {@code text} has no Punycode written, in this order, or {@code null} where it has: more than {@link #LONGEST}
-     * code points; then a lone surrogate, before any of it is encoded, since every read refuses the surrogate its
-     * Punycode would decode to (§6.2 and this class's {@link #decode}), and a write gives no text its own read refuses;
-     * then Punycode of more than {@link #LONGEST}.
+     * {@code text}'s Punycode, or the refusal of it thrown, in this order: more than {@link #LONGEST} code points, a
+     * {@link PunycodeLimitException} of no index; then a lone surrogate, before any of it is encoded, an
+     * {@link InternetTextException} of {@link InternetTextException.Reason#CODE_POINT}, since every read refuses the
+     * surrogate its Punycode would decode to (§6.2 and this class's {@link #decode}), and a write gives no text its own
+     * read refuses; then Punycode of more than {@link #LONGEST}, the limit again.
      */
-    static Refusal refusal(String text) {
-        return encoded(text) instanceof Refusal refused ? refused : null;
+    static String write(String text) {
+        Object encoded = encoded(text);
+        if (encoded instanceof String punycode) {
+            return punycode;
+        }
+        throw encoded == Refusal.CODE_POINT ? new InternetTextException(InternetTextException.Reason.CODE_POINT)
+                : new PunycodeLimitException(PunycodeLimitException.Limit.TOO_LONG, LONGEST, -1);
     }
 
     /** {@code text}'s Punycode, a {@code String}, or the {@link Refusal} of it. */
@@ -132,8 +139,35 @@ final class Punycode {
 
     /** {@code null} where {@code encoded} is not Punycode, or is more than {@link #LONGEST} code points. */
     static String decode(String encoded) {
+        return decoded(encoded, false) instanceof String text ? text : null;
+    }
+
+    /**
+     * The text {@code encoded} decodes to, or the refusal of it thrown: a {@link PunycodeLimitException} at 0 of more
+     * than {@link #LONGEST} code points, before any of it is read, and otherwise a {@link PunycodeSyntaxException} at
+     * the place the hub's reasons name.
+     */
+    static String read(String encoded) {
+        Object decoded = decoded(encoded, true);
+        if (decoded instanceof String text) {
+            return text;
+        }
+        throw (PunycodeParserException) decoded;
+    }
+
+    /** The refusal of a read: {@code null}, or where {@code why}, the exception that says why and where. */
+    private static PunycodeParserException refused(boolean why, PunycodeSyntaxException.Reason reason, int index) {
+        return why ? new PunycodeSyntaxException(reason, index) : null;
+    }
+
+    /**
+     * The text {@code encoded} decodes to, a {@code String}, or its refusal: {@code null}, or where {@code why} the
+     * exception. Every character before a refusal's place is ASCII, so its index in UTF-16 units is its index in code
+     * points.
+     */
+    private static Object decoded(String encoded, boolean why) {
         if (encoded.length() > 2 * LONGEST || encoded.codePointCount(0, encoded.length()) > LONGEST) {
-            return null;
+            return why ? new PunycodeLimitException(PunycodeLimitException.Limit.TOO_LONG, LONGEST, 0) : null;
         }
         int delimiter = encoded.lastIndexOf('-');
         int length = Math.max(delimiter, 0);
@@ -141,7 +175,7 @@ final class Punycode {
         for (int i = 0; i < length; i++) {
             char c = encoded.charAt(i);
             if (c >= 0x80) {
-                return null;
+                return refused(why, PunycodeSyntaxException.Reason.NOT_BASIC, i);
             }
             result[i] = c;
         }
@@ -149,15 +183,20 @@ final class Punycode {
         int i = 0;
         int bias = INITIAL_BIAS;
         for (int in = delimiter > 0 ? delimiter + 1 : 0; in < encoded.length(); ) {
+            int start = in;
             int oldi = i;
             int w = 1;
             for (int k = BASE; ; k += BASE) {
                 if (in >= encoded.length()) {
-                    return null;
+                    return refused(why, PunycodeSyntaxException.Reason.TRUNCATED, in);
                 }
-                int digit = digitValue(encoded.charAt(in++));
-                if (digit < 0 || digit > (Integer.MAX_VALUE - i) / w) {
-                    return null;
+                int digit = digitValue(encoded.charAt(in));
+                if (digit < 0) {
+                    return refused(why, PunycodeSyntaxException.Reason.DIGIT, in);
+                }
+                in++;
+                if (digit > (Integer.MAX_VALUE - i) / w) {
+                    return refused(why, PunycodeSyntaxException.Reason.OVERFLOW, start);
                 }
                 i += digit * w;
                 int t = k <= bias ? TMIN : Math.min(k - bias, TMAX);
@@ -165,18 +204,18 @@ final class Punycode {
                     break;
                 }
                 if (w > Integer.MAX_VALUE / (BASE - t)) {
-                    return null;
+                    return refused(why, PunycodeSyntaxException.Reason.OVERFLOW, start);
                 }
                 w *= BASE - t;
             }
             bias = adapt(i - oldi, length + 1, oldi == 0);
             if (i / (length + 1) > Integer.MAX_VALUE - n) {
-                return null;
+                return refused(why, PunycodeSyntaxException.Reason.OVERFLOW, start);
             }
             n += i / (length + 1);
             i %= length + 1;
             if (n > Character.MAX_CODE_POINT || (n >= Character.MIN_SURROGATE && n <= Character.MAX_SURROGATE)) {
-                return null;
+                return refused(why, PunycodeSyntaxException.Reason.CODE_POINT, start);
             }
             if (length == result.length) {
                 result = java.util.Arrays.copyOf(result, length * 2);

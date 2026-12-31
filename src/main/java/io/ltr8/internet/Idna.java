@@ -181,6 +181,23 @@ public final class Idna {
     }
 
     /**
+     * {@code text}'s Punycode, as {@link #encodePunycode} writes it, or the refusal of it thrown, in this order: a text
+     * of more than 256 code points, a {@link PunycodeLimitException} of {@link PunycodeLimitException.Limit#TOO_LONG},
+     * the bound 256 and no index, -1, before anything else of it is judged; then a text holding a lone surrogate, an
+     * {@link InternetTextException} of {@link InternetTextException.Reason#CODE_POINT}, before any of it is encoded,
+     * since {@link #readPunycode} refuses the code point its Punycode would decode to; then a text whose Punycode would
+     * be more than 256 code points, the {@link PunycodeLimitException} again. It throws exactly where
+     * {@link #encodePunycode} answers empty. No refusal holds anything of the text.
+     *
+     * @throws PunycodeLimitException where the text or its Punycode passes 256 code points
+     * @throws InternetTextException where the text holds a lone surrogate
+     * @throws NullPointerException if {@code text} is null
+     */
+    public static String writePunycode(String text) {
+        return Punycode.write(text);
+    }
+
+    /**
      * The text {@code encoded} decodes to, or empty where it is not Punycode: a non-basic code point before the last
      * delimiter, a character that is not a digit after it, a truncated integer, or overflow. It is empty too where
      * {@code encoded} is more than 256 code points, the library's own limit, judged before any of it is read.
@@ -191,5 +208,20 @@ public final class Idna {
      */
     public static Optional<String> decodePunycode(String encoded) {
         return Optional.ofNullable(Punycode.decode(encoded));
+    }
+
+    /**
+     * The text {@code encoded} decodes to, as {@link #decodePunycode} reads it, or the refusal of it thrown: a text of
+     * more than 256 code points, a lone surrogate counting one, a {@link PunycodeLimitException} of
+     * {@link PunycodeLimitException.Limit#TOO_LONG}, the bound 256 and the index 0, before any of it is read; and a
+     * text that is no Punycode, a {@link PunycodeSyntaxException} whose {@link PunycodeSyntaxException.Reason} and index
+     * say why and where. It throws exactly where {@link #decodePunycode} answers empty. No refusal holds anything of the
+     * text.
+     *
+     * @throws PunycodeParserException where {@code encoded} is no Punycode or passes 256 code points
+     * @throws NullPointerException if {@code encoded} is null
+     */
+    public static String readPunycode(String encoded) {
+        return Punycode.read(encoded);
     }
 }
