@@ -3,7 +3,7 @@
 What each version of `ltr8-internet` changed. Its `MAJOR.MINOR` is the project's, the same in every port; its patch
 is this port's own.
 
-## Unreleased
+## 1.1.0 - YYYY-MM-DD
 
 What a caller of 1.0.1 gains, loses and must change.
 
