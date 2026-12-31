@@ -183,6 +183,7 @@ public final class Ipv6AddressFormat {
         return Formats.string(text, from, to);
     }
 
+    /** As {@link #tryReadInet6Address(CharSequence, int, int)}, of the whole of {@code text}. */
     public Optional<Inet6Address> tryReadInet6Address(CharSequence text) {
         return tryReadInet6Address(text, 0, Formats.length(text));
     }
@@ -197,6 +198,7 @@ public final class Ipv6AddressFormat {
         return Formats.optional(parser.read(text, from, to, InternetAddressParser.NEW_INET6, Formats.QUIET));
     }
 
+    /** As {@link #tryReadValue(CharSequence, int, int, Inet6AddressValue)}, of the whole of {@code text}. */
     public <T> Optional<T> tryReadValue(CharSequence text, Inet6AddressValue<T> value) {
         return tryReadValue(text, 0, Formats.length(text), value);
     }
@@ -216,6 +218,7 @@ public final class Ipv6AddressFormat {
         return Formats.optionalMade(parser.read(text, from, to, Formats.value(value), Formats.QUIET));
     }
 
+    /** As {@link #tryReadString(CharSequence, int, int)}, of the whole of {@code text}. */
     public Optional<String> tryReadString(CharSequence text) {
         return tryReadString(text, 0, Formats.length(text));
     }
@@ -230,6 +233,7 @@ public final class Ipv6AddressFormat {
         return isValid(text, from, to) ? Optional.of(Formats.string(text, from, to)) : Optional.empty();
     }
 
+    /** As {@link #isValid(CharSequence, int, int)}, of the whole of {@code text}. */
     public boolean isValid(CharSequence text) {
         return isValid(text, 0, Formats.length(text));
     }

@@ -101,10 +101,12 @@ public final class MailboxFormat {
         return new Builder();
     }
 
+    /** Whether the domain may be a dot-atom as well as a host name: what was given, else false. */
     public boolean allowDotAtomDomain() {
         return parser.allowDotAtomDomain();
     }
 
+    /** Whether the text may hold UTF-8 beyond ASCII, RFC 6531's: what was given, else false. */
     public boolean allowInternationalized() {
         return parser.allowInternationalized();
     }
@@ -213,6 +215,7 @@ public final class MailboxFormat {
         return Formats.string(text, from, to);
     }
 
+    /** As {@link #tryReadMailbox(CharSequence, int, int)}, of the whole of {@code text}. */
     public Optional<Mailbox> tryReadMailbox(CharSequence text) {
         return tryReadMailbox(text, 0, Formats.length(text));
     }
@@ -227,6 +230,7 @@ public final class MailboxFormat {
         return Formats.optional(parser.read(text, from, to, Mailbox.NEW, Formats.QUIET));
     }
 
+    /** As {@link #tryReadValue(CharSequence, int, int, MailboxValue)}, of the whole of {@code text}. */
     public <T> Optional<T> tryReadValue(CharSequence text, MailboxValue<T> value) {
         return tryReadValue(text, 0, Formats.length(text), value);
     }
@@ -246,6 +250,7 @@ public final class MailboxFormat {
         return Formats.optionalMade(parser.read(text, from, to, Formats.value(value), Formats.QUIET));
     }
 
+    /** As {@link #tryReadString(CharSequence, int, int)}, of the whole of {@code text}. */
     public Optional<String> tryReadString(CharSequence text) {
         return tryReadString(text, 0, Formats.length(text));
     }
@@ -260,6 +265,7 @@ public final class MailboxFormat {
         return isValid(text, from, to) ? Optional.of(Formats.string(text, from, to)) : Optional.empty();
     }
 
+    /** As {@link #isValid(CharSequence, int, int)}, of the whole of {@code text}. */
     public boolean isValid(CharSequence text) {
         return isValid(text, 0, Formats.length(text));
     }

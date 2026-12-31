@@ -216,6 +216,7 @@ public final class Ipv4NetworkFormat {
         return Formats.string(text, from, to);
     }
 
+    /** As {@link #tryReadCidrInet4Network(CharSequence, int, int)}, of the whole of {@code text}. */
     public Optional<CidrInet4Network> tryReadCidrInet4Network(CharSequence text) {
         return tryReadCidrInet4Network(text, 0, Formats.length(text));
     }
@@ -230,6 +231,7 @@ public final class Ipv4NetworkFormat {
         return Formats.optional(parser.read(text, from, to, CidrNetworkParser.NEW_CIDR4, Formats.QUIET));
     }
 
+    /** As {@link #tryReadValue(CharSequence, int, int, CidrInet4NetworkValue)}, of the whole of {@code text}. */
     public <T> Optional<T> tryReadValue(CharSequence text, CidrInet4NetworkValue<T> value) {
         return tryReadValue(text, 0, Formats.length(text), value);
     }
@@ -249,6 +251,7 @@ public final class Ipv4NetworkFormat {
         return Formats.optionalMade(parser.read(text, from, to, Formats.value(value), Formats.QUIET));
     }
 
+    /** As {@link #tryReadString(CharSequence, int, int)}, of the whole of {@code text}. */
     public Optional<String> tryReadString(CharSequence text) {
         return tryReadString(text, 0, Formats.length(text));
     }
@@ -263,6 +266,7 @@ public final class Ipv4NetworkFormat {
         return isValid(text, from, to) ? Optional.of(Formats.string(text, from, to)) : Optional.empty();
     }
 
+    /** As {@link #isValid(CharSequence, int, int)}, of the whole of {@code text}. */
     public boolean isValid(CharSequence text) {
         return isValid(text, 0, Formats.length(text));
     }
@@ -423,7 +427,10 @@ public final class Ipv4NetworkFormat {
     public interface ReadRefusal {
 
         /**
-         * The exception for {@code [from, to)} of {@code text}, which is not an IPv4 network.
+         * The exception for {@code [from, to)} of {@code text}, which is not an IPv4 network. For
+         * {@link Reason#ADDRESS} it is handed no reason of the address's own: the library's exception carries that
+         * as its cause, an {@link InternetAddressSyntaxException}, and a caller's refusal that would know it reads the
+         * text before the {@code /} again.
          *
          * @param reason what was wrong, as {@link CidrSyntaxException#reason()} says it
          * @param index where, as {@link CidrSyntaxException#index()} says it: into {@code text}
@@ -434,7 +441,7 @@ public final class Ipv4NetworkFormat {
         /**
          * The exception for {@code [from, to)} of {@code text}, a network, which breaks {@code constraint}, the first
          * in judging order it breaks: {@link Constraint#WITHIN} or {@link Constraint#EXCLUDING}, which have no figure.
-         * {@link Constraint#ZERO_HOST_BITS} no longer arrives here but by {@link #hostBits}, with the prefix length;
+         * {@link Constraint#ZERO_HOST_BITS} arrives by {@link #hostBits}, with the prefix length, and never here;
          * {@link Constraint#MIN_PREFIX} and {@link Constraint#MAX_PREFIX}, which have a figure and a bound, arrive by
          * {@link #bound}.
          */
@@ -488,8 +495,8 @@ public final class Ipv4NetworkFormat {
 
         /**
          * The exception for {@code text}, a {@code String} written or the text of a network written, which breaks
-         * {@code constraint}, as {@link ReadRefusal#constraint} is handed it: {@link Constraint#ZERO_HOST_BITS} no
-         * longer arrives here but by {@link #hostBits}.
+         * {@code constraint}, as {@link ReadRefusal#constraint} is handed it: {@link Constraint#ZERO_HOST_BITS} arrives
+         * by {@link #hostBits}, and never here.
          */
         RuntimeException constraint(CharSequence text, Ipv4NetworkFormat format, Constraint constraint);
 

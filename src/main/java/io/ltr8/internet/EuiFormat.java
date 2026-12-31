@@ -178,6 +178,7 @@ public final class EuiFormat {
         return Formats.string(text, from, to);
     }
 
+    /** As {@link #tryReadBytes(CharSequence, int, int)}, of the whole of {@code text}. */
     public Optional<byte[]> tryReadBytes(CharSequence text) {
         return tryReadBytes(text, 0, Formats.length(text));
     }
@@ -192,6 +193,7 @@ public final class EuiFormat {
         return Formats.optional(quiet(text, from, to, bytes));
     }
 
+    /** As {@link #tryReadLong(CharSequence, int, int)}, of the whole of {@code text}. */
     public OptionalLong tryReadLong(CharSequence text) {
         return tryReadLong(text, 0, Formats.length(text));
     }
@@ -206,6 +208,7 @@ public final class EuiFormat {
         return isValid(text, from, to) ? OptionalLong.of(number(text, from, to)) : OptionalLong.empty();
     }
 
+    /** As {@link #tryReadValue(CharSequence, int, int, MacAddressValue)}, of the whole of {@code text}. */
     public <T> Optional<T> tryReadValue(CharSequence text, MacAddressValue<T> value) {
         return tryReadValue(text, 0, Formats.length(text), value);
     }
@@ -225,6 +228,7 @@ public final class EuiFormat {
         return Formats.optionalMade(quiet(text, from, to, Formats.value(value)));
     }
 
+    /** As {@link #tryReadString(CharSequence, int, int)}, of the whole of {@code text}. */
     public Optional<String> tryReadString(CharSequence text) {
         return tryReadString(text, 0, Formats.length(text));
     }
@@ -241,6 +245,7 @@ public final class EuiFormat {
                 : Optional.of(Formats.string(text, from, to));
     }
 
+    /** As {@link #isValid(CharSequence, int, int)}, of the whole of {@code text}. */
     public boolean isValid(CharSequence text) {
         return isValid(text, 0, Formats.length(text));
     }

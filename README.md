@@ -193,12 +193,13 @@ refuses one. A `MailboxFormat` widens the language by two options, each off by d
 Under every option a quoted local part, an address literal, a comment or folding white space and RFC 5322 §4.4's
 obsolete forms are refused: they are outside this library's scope.
 
-A mailbox is its text as written: `localPart()` and `domain()` are the text either side of the `@`, nothing is
-folded, and two mailboxes are equal when their texts are. A refusal's `reason()` is judged in this order: the local
-part from the left up to the first `@` (`EMPTY_LOCAL_PART`, `EMPTY_ATOM`, `CHARACTER`); then `MISSING_AT`,
-`LOCAL_PART_TOO_LONG` and `EMPTY_DOMAIN`; then a second `@` (`SECOND_AT`); then, without `allowInternationalized`, a
-character beyond US-ASCII in the domain (`CHARACTER`); then the domain as a host name, `DOMAIN` at the index where
-`HostName` refuses it, or `DOMAIN_TOO_LONG`. `LOCAL_PART_TOO_LONG` and `DOMAIN_TOO_LONG` name no index, and answer -1.
+A mailbox is its text as written: `localPart()` and `domain()` are the text either side of the `@`, nothing is folded,
+and two mailboxes are equal when their texts are. A refusal's `reason()` is judged in this order: the local part from
+the left up to the first `@` (`EMPTY_LOCAL_PART`, `EMPTY_ATOM`, `CHARACTER`); then `MISSING_AT`, `LOCAL_PART_TOO_LONG`
+and `EMPTY_DOMAIN`; then a second `@` (`SECOND_AT`); then, without `allowInternationalized`, a character beyond
+US-ASCII in the domain (`CHARACTER`); then the domain as a host name, `DOMAIN` at the index where `HostName` refuses
+it, with no cause and no host name's reason, or `DOMAIN_TOO_LONG`. `LOCAL_PART_TOO_LONG` and `DOMAIN_TOO_LONG` name no
+index, and answer -1.
 Under `allowDotAtomDomain` the whole text is read from the left, the domain as the local part is.
 
 What it reads differs from each standard that defines a mailbox, as follows. A row holds under every option unless
@@ -357,7 +358,8 @@ a whole number: a length's, a template's `maxLevel` (`UriTemplateConstraintExcep
 each the figure the format's refusal function is handed as `bound`. It answers -1 for a constraint with no such
 figure: a set (`schemes`, `within`, `excluding`) and a network's host bits. `count()` is a length's alone, and -1 for
 every other constraint. An `InternetAddressConstraintException`, whose two constraints are sets, has neither. No
-accessor and no message holds a figure read from the text: not the port, the prefix length or the template's level.
+constraint exception's accessor or message holds a figure read from the text: not the port, the prefix length or the
+template's level.
 
 **To tell a text too long from one that is malformed** where `tryRead` is empty or `isValid` false, read the text
 and catch the one exception or the other, or build the format with a `ReadRefusal` of the caller's own
@@ -392,11 +394,15 @@ judge its length by the format's bound, as a read does.
 ## Formats
 
 Each type has a format, which reads it and writes it under one set of options. A format is made by its builder, and
-`STANDARD` is the format of no option set. It is immutable and not generic, and its options are readable from it.
-An accessor answers what holds in the format: the value in force of an option with a default, a boolean, `width`,
-`grammar`, `maxLevel`, `minLength` and `maxLength` among them, and an empty `Optional`, `OptionalInt` or
+`STANDARD` is the format of no option set, under the library's default bounds: a reference's and a template's 8,192
+code points ([above](#the-bound-on-a-texts-length)). It is immutable and not generic, and its options are readable
+from it. An accessor answers what holds in the format: the value in force of an option with a default, a boolean,
+`width`, `grammar`, `maxLevel`, `minLength` and `maxLength` among them, and an empty `Optional`, `OptionalInt` or
 `OptionalLong` for an option whose absence restricts nothing, `within`, `excluding`, `schemes`, the prefix bounds and
-the port bounds. A length or a prefix length is a `long`; a port and a level are `int`s.
+the port bounds. A length or a prefix length is a `long`, in a builder, an accessor and a refusal function alike. A
+port is an `int` in all three. A level is an `int` in `maxLevel(int)`, `maxLevel()` and `UriTemplate.level()`, and a
+`long` where a template's `bound` refusal is handed the level and `maxLevel`. A network's `prefixLength()`, its value
+function and its writes and checks by parts take the prefix length as an `int`.
 
 | Format | Reads and writes | Options | Writes a value as |
 |---|---|---|---|
@@ -419,7 +425,8 @@ Every format reads in the same five ways, each of a whole `CharSequence`, a rang
   EUI's;
 - `readValue` answers what the caller's value function, given at the read, makes of what the read found;
 - `readString` answers the text as given, where the read would admit it;
-- `tryRead` and the same names answer an `Optional` in place of refusing;
+- `tryRead` and the same names, `tryReadInet4Address`, `tryReadValue` and `tryReadString` among them, answer an
+  `Optional` in place of refusing, and an EUI's `tryReadLong` an `OptionalLong`;
 - `isValid` answers a `boolean`, and makes no exception; `isWritable` of a text answers whether `write` of it as a
   `String` would succeed, which is the same for every format.
 
@@ -457,7 +464,11 @@ not a value, and the figures a bound needs, so that a caller's refusal can word 
   outside -1 to 65535, or an EUI of another width, is handed nothing of it: `unwritable(format, reason)` is handed
   the format and an `InternetTextException.Reason`, the library's one enum for what the value holds that no form
   spells, so that one fault has one reason in every format; the library's own exception for it is an
-  `InternetTextException` of that reason. `isWritable` is false for such a value.
+  `InternetTextException` of that reason. `isWritable` is false for such a value. A format meets one or two of the
+  enum's five reasons: `EuiFormat` `EUI_WIDTH`, `Ipv6AddressFormat` and `HostFormat` `SCOPED_ADDRESS`,
+  `HostPortFormat` `SCOPED_ADDRESS` and `PORT`, and the two network formats `PREFIX_LENGTH`. `CODE_POINT` is
+  `Idna.writePunycode`'s alone. `Ipv4AddressFormat`, `HostNameFormat`, `MailboxFormat`, `IriFormat` and
+  `UriTemplateFormat` have no value without a text, and their `WriteRefusal` has no `unwritable`.
 
 An index a refusal is handed is into the text it is handed, counted from its start and not from `from`. A bound's
 refusal, `bound`, is handed the figure the text has and the bound it broke: a network's prefix length and its
@@ -485,54 +496,12 @@ What a value is, and so which spellings are one value:
 A conversion is no write of a value's text, and stays where it is: `Iri.toJavaUri()` and `Iri.fromJavaUri`, and a
 template's `expand`. `Iri.fromJavaUri(uri, format)` reads the `URI`'s text through the format it is given.
 
-## What the formats replace
-
-The parsers, their builders, `reading`, the refusal interfaces and the statics that read, wrote or built a parser are
-removed, and each type is read and written by its format alone. Each removed name has its equal on a format:
-
-| Removed | Its replacement |
-|---|---|
-| `MacAddress.parseEui48`, `tryParseEui48`, `isEui48` | `EuiFormat.STANDARD`'s `readBytes`, `tryReadBytes`, `isValid` |
-| `MacAddress.parseEui64`, `tryParseEui64`, `isEui64` | the same of `EuiFormat.builder().width(Width.EUI_64).build()` |
-| `MacAddress.writeEui48(address, destination, offset)` | `EuiFormat.STANDARD.write(destination, offset, address)`, which refuses an address with a bit set above the 48th, as `writeEui48` did not: it wrote the low 48 bits |
-| `MacAddress.writeEui64(address, destination, offset)` | the EUI-64 format's `write(destination, offset, address)` |
-| `MacAddress.eui48Parser()`, `eui64Parser()`, `MacAddressParser` | `EuiFormat.builder()` |
-| `InternetAddress.parseIpv4`, `tryParseIpv4`, `isIpv4` | `Ipv4AddressFormat.STANDARD`'s `readInet4Address`, `tryReadInet4Address`, `isValid` |
-| `InternetAddress.parseIpv6`, `tryParseIpv6`, `isIpv6` | `Ipv6AddressFormat.STANDARD`'s `readInet6Address`, `tryReadInet6Address`, `isValid` |
-| `InternetAddress.writeIpv4(address, destination, offset)` | `Ipv4AddressFormat.STANDARD.write(destination, offset, address)` |
-| `InternetAddress.writeIpv4(address, sink)` | `Ipv4AddressFormat.STANDARD.write(sink, address)` |
-| `InternetAddress.writeIpv6(high, low, destination, offset)` | `Ipv6AddressFormat.STANDARD.write(destination, offset, high, low)` |
-| `InternetAddress.ipv4Parser()`, `ipv6Parser()`, `InternetAddressParser` | `Ipv4AddressFormat.builder()`, `Ipv6AddressFormat.builder()` |
-| `CidrInet4Network.parser()`, `CidrInet6Network.parser()`, `CidrNetworkParser`, its `IPV4` and `IPV6` | `Ipv4NetworkFormat`, `Ipv6NetworkFormat`: `builder()`, `STANDARD` |
-| `HostName.parse`, `tryParse`, `isValid`, `parser()`, `HostNameParser`, its `ANY` | `HostNameFormat`: `readHostName`, `tryReadHostName`, `isValid`, `builder()`, `STANDARD` |
-| `Host.parse`, `tryParse`, `isValid`, `parser()`, `HostParser` | `HostFormat`: `readHost`, `tryReadHost`, `isValid`, `builder()`, `STANDARD` |
-| `HostPort.parse`, `tryParse`, `isValid`, `parser()`, `HostPortParser`, its `ANY` | `HostPortFormat`: `readHostPort`, `tryReadHostPort`, `isValid`, `builder()`, `STANDARD` |
-| `Mailbox.parse`, `tryParse`, `isValid`, `parser()`, `MailboxParser`, its `SMTP` | `MailboxFormat`: `readMailbox`, `tryReadMailbox`, `isValid`, `builder()`, `STANDARD` |
-| `Iri.parse(text, grammar)`, `tryParse`, `isValid` | `IriFormat.STANDARD` for `IRI`, and `IriFormat.builder().grammar(Iri.Grammar.URI).build()` for `URI`: `readIri`, `tryReadIri`, `isValid` |
-| `Iri.uriParser()`, `iriParser()`, `IriReferenceParser`, its `URI_REFERENCE` and `IRI_REFERENCE` | `IriFormat.builder().grammar(...)`, `IriFormat.STANDARD` |
-| `UriTemplate.parse`, `tryParse`, `isValid`, `parser()`, `UriTemplateParser`, its `ANY` | `UriTemplateFormat`: `readUriTemplate`, `tryReadUriTemplate`, `isValid`, `builder()`, `STANDARD` |
-| `UriTemplate.expand(variables, IriReferenceParser<T>)` | `UriTemplate.expand(variables, IriFormat)`, which answers an `Iri` |
-| a builder's `reading(value, refusal)` | the value function given at the read, `readValue(text, value)`, and the refusal on the format's builder, `readRefusal(...)` |
-| a refusal that answered a value, the parse answering it | a `tryRead`, which answers empty, or `isValid`: a format's refusal answers the exception to throw, a `RuntimeException`, and the read throws it |
-| the eleven `*Refusal<T>` interfaces, their `of(...)` and `*Function` interfaces | each format's `ReadRefusal`, every method of which is handed the format after the text and its range |
-| their `throwing()`, and `IriRefusal.throwing(grammar)` | `ReadRefusal.throwing()`, which words its exception from the format it is handed |
-| `Inet4AddressRefusal.constraint(text, from, to, constraint, address)`, and the IPv6 address's of `high, low` | `constraint(text, from, to, format, constraint)`, handed no address |
-| `CidrInet4NetworkRefusal.constraint(text, from, to, constraint, address, prefixLength)`, and the IPv6 network's of `high, low, prefixLength` | `constraint(text, from, to, format, constraint)` for `WITHIN` and `EXCLUDING`, `bound(text, from, to, format, constraint, prefixLength, bound)` for `MIN_PREFIX` and `MAX_PREFIX`, and `hostBits(text, from, to, format, prefixLength)` for `ZERO_HOST_BITS` |
-| `HostPortRefusal.constraint(text, from, to, constraint)` of `MIN_PORT` or `MAX_PORT` | `bound(text, from, to, format, constraint, port, bound)` |
-| `MailboxRefusal.length(text, from, to, constraint, bound)`, and the same of `IriRefusal` and `UriTemplateRefusal` | `length(text, from, to, format, constraint, count, bound)`, handed the text's length in code points |
-| `UriTemplateRefusal.constraint(text, from, to, constraint, level)` | `bound(text, from, to, format, constraint, level, bound)` |
-| `MacAddressRefusal.syntax(text, from, to, bits, reason, index)` | `syntax(text, from, to, format, reason, index)`, the width being the format's `width()` |
-| each parser's `violation(value)` | `isWritable(value)`, and `isWritable(parts...)`, true where the format's write would succeed |
-| `Iri.fromJavaUri(uri, grammar)`, `Iri.tryFromJavaUri(uri, grammar)` | `Iri.fromJavaUri(uri, format)`, `Iri.tryFromJavaUri(uri, format)`, which read the `URI`'s text through the format |
-| `IriConversionException` | the format's refusal of the `URI`'s text, by default an `IriSyntaxException` or an `IriConstraintException` |
-
-Each range form of a removed read, `parse(text, from, to)` and its siblings, is the same of the format's read. The
-`Width` of the EUI-64 row is `EuiFormat.Width`. Kept, since no format's call equals them:
+**Beside the formats.** A few calls read or write without a format, since no format's call equals them:
 `CidrInet4Network.parse`, `tryParse`, `isWellFormed` and `writeText`, and the IPv6 network's, which admit and write a
-network's host bits where a format refuses them; `InternetAddress.text`, `inet4Address` and `inet6Address`;
-`HostName.value()`, `HostPort.value()`, `Mailbox.value()` and `Iri.of`; `Iri.toJavaUri()`, and `fromJavaUri` and
-`tryFromJavaUri`, which take a format; and `UriTemplate.expand` of a function or a map, and into a `StringBuilder`. The
-sealed bases of the refusals keep their names, `HostParserException` among them.
+network's host bits where a format refuses them; `InternetAddress.text`, `inet4Address` and `inet6Address`; the
+library's value functions, `HostName.value()`, `HostPort.value()`, `Mailbox.value()` and `Iri.of`; `Iri.toJavaUri()`,
+and `fromJavaUri` and `tryFromJavaUri`, which take a format; and `UriTemplate.expand` of a function or a map, and into
+a `StringBuilder`.
 
 ## Use
 
@@ -621,7 +590,8 @@ UriTemplateFormat simple = UriTemplateFormat.builder().maxLevel(2).build();
 ```
 
 Each format's `STANDARD` is the format with no option set, a reference's and a template's holding its text to 8,192 code
-points; `IriFormat.STANDARD` reads an IRI-reference, and `EuiFormat.STANDARD` an EUI-48 address. A list is the
+points; `IriFormat.STANDARD` reads an IRI-reference, and `EuiFormat.STANDARD` an EUI-48 address. `within` and
+`excluding` take a `List`, and `schemes` any `Collection`; each is copied, and none has a varargs form. A list is the
 set it holds: an unset `within` or `schemes` admits every value, and an empty one admits none, so `build()` refuses it;
 an empty `excluding` excludes nothing, and `excluding()` answers it as unset, empty. A format is immutable, and safe to
 share between threads where its refusals are, as the library's own are.
@@ -692,7 +662,10 @@ a reference, where its scheme ends. A host and port's syntax refusal is also han
 `Optional<HostSyntaxException.Reason>`: for `HOST` and `HOST_TOO_LONG` the reason of the exception's cause, the host's
 own refusal under the format's options (`xn--zz:80` is `NOT_AN_A_LABEL`, and under `refuseIdn`
 `INTERNATIONALIZED_LABEL`, at the one index), and empty for every other reason, so that a caller learns why the host
-was refused without reading the text again. A bound broken is refused at `bound`, with the figure and the bound: a template's
+was refused without reading the text again. No other refusal is handed an inner reason: a network's `ADDRESS` is
+handed none of the address's, which the library's `CidrSyntaxException` carries as its cause, an
+`InternetAddressSyntaxException`, and a mailbox's `DOMAIN` none of the host name's, which no exception carries. A
+bound broken is refused at `bound`, with the figure and the bound: a template's
 level and `maxLevel`, a host and port's port and `minPort` or `maxPort`. A network of host bits set is refused at
 `hostBits`, with its prefix length. `HostSyntaxException.detail(...)`, `IriSyntaxException.detail(...)` and
 `HostPortSyntaxException.detail(...)` word a refusal as the exception's `detail()` does, reading the text again; a host
@@ -723,8 +696,13 @@ for a refusal and only for the caller's own function.
 
 No form here admits an IPv6 address's zone (`fe80::1%eth0`), so the functions carry none, and a write of an address
 with a scope is refused at `unwritable`, as `InternetTextException.Reason.SCOPED_ADDRESS` in each format that writes
-one. A read's refusal is handed a syntax reason alone, and an `unwritable` an `InternetTextException.Reason` alone, so
-a switch over either has no arm that never arrives.
+one. A read's `syntax` is handed a syntax reason and never a constraint, and an `unwritable` an
+`InternetTextException.Reason` and never a syntax reason. An enum of reasons can be shared, so a switch over one with
+no `default` can hold an arm a format never meets: `InternetAddressSyntaxException.Reason` is of IPv4 and IPv6 alike,
+and an IPv4 address never meets `GROUP_TOO_LONG`, `GROUP_COUNT` or `SECOND_COMPRESSION`; `HostSyntaxException.Reason`
+is of a host and a host name alike, and a host name never meets `ZONE_IDENTIFIER`, `NOT_IPV6` or `NOT_IPV4`; and an
+`unwritable` meets only its format's one or two of `InternetTextException.Reason`'s five
+([above](#formats)).
 
 ## Speed
 
@@ -738,9 +716,10 @@ their verdicts are not the RFCs': `Inet4Address.ofLiteral` takes `0177.0.0.1` (a
 `::ffff:192.0.2.1` with an `Inet4Address`; `HexFormat` reads one separator it is told and no other.
 
 Nanoseconds a call, median of 7 timed runs in each of two JVMs, cycling through 1,024 distinct texts, JDK 25.0.2,
-Apple M3 Max, JIT warmed, with the JDK's own call beside each where it has one. They were measured through the
-statics and parsers the formats replace, which ran the engine each format's read runs now; the formats were not timed
-apart.
+Apple M3 Max, JIT warmed, with the JDK's own call beside each where it has one. Every figure came with the library
+from the TSON implementation's module, imported at `litterat/ltr8-io-tson-java@68b7c19`, and was timed there through
+its parsers and statics. This repository holds no benchmark and no format has been timed: a row names the format's
+call that took the timed call's place.
 
 | | IPv4 | IPv6 | The JDK's |
 |---|---|---|---|
@@ -807,12 +786,13 @@ same strings. A `tryRead`'s `Optional` (16 bytes) is counted beyond the value. F
 the figure is everything it allocates. A thrown refusal is the exception, its message and its stack trace, most of
 it the stack trace, which grows with the caller's stack: these were measured with the read called from a frame 103 deep.
 
-Measured on JDK 21.0.12 and 25.0.2 (Oracle HotSpot, 64-bit, arm64), with compressed oops and class pointers and without
-compact object headers, which `parseAllocation` sets since JDK 27's default differs, **in the interpreter** (`-Xint`), and
-alike on both but in the three rows of `bücher.example`, whose four figures 25.0.2 measures 24 bytes lower: the table gives
-21's. The interpreter allocates exactly what the bytecode does, the same on every run; compiled code only allocates less,
-because C2 removes some objects at some call sites and not at others. So each figure is the most a call allocates. Another
-object layout moves the figures; compact object headers make every object smaller.
+Measured by `./gradlew parseAllocation` on JDK 21.0.12 and 27.0.1.1 (Oracle HotSpot, 64-bit, arm64), with compressed oops
+and class pointers and without compact object headers, which the task sets since JDK 27's default differs, **in the
+interpreter** (`-Xint`). The two measure alike but where IDNA2008 judges a label beyond ASCII or an A-label, which JDK
+27 measures 24 bytes lower: every figure here is JDK 21's, but two that Addresses names, and the paragraph below on
+octets gives both. The interpreter allocates exactly what the bytecode does, the same on every run; compiled code only
+allocates less, because C2 removes some objects at some call sites and not at others. So each figure is the most a call
+allocates. Another object layout moves the figures; compact object headers make every object smaller.
 
 `AddressParseAllocationTest` holds the addresses, networks and EUIs, and `NameParseAllocationTest` the host names,
 hosts and references, each asserting every figure as a ceiling and a figure of zero as zero: a call fails them only
@@ -862,7 +842,9 @@ mailbox's domain; and of a `Mailbox`, whose text it reads again, as much for suc
 
 ### Addresses
 
-IPv4 `192.0.2.1`, refused `192.0.2.256`; IPv6 `2001:db8::1`, refused `2001:db8::g`. Figures are IPv4 / IPv6.
+IPv4 `192.0.2.1`, refused `192.0.2.256`; IPv6 `2001:db8::1`, refused `2001:db8::g`. Figures are IPv4 / IPv6. The
+IPv6 address's two throwing refusals, 3,056 and 2,824, are the ceilings `AddressParseAllocationTest` holds: JDK 21 and
+27 measure 3,024 and 2,792.
 
 | Entry point | Returns | Beyond the value, on success | Refusal, throwing | Refusal, not throwing |
 |---|---|---|---|---|

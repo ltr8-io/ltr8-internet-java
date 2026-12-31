@@ -143,6 +143,7 @@ public final class UriTemplateFormat {
         return Formats.string(text, from, to);
     }
 
+    /** As {@link #tryReadUriTemplate(CharSequence, int, int)}, of the whole of {@code text}. */
     public Optional<UriTemplate> tryReadUriTemplate(CharSequence text) {
         return tryReadUriTemplate(text, 0, Formats.length(text));
     }
@@ -152,6 +153,7 @@ public final class UriTemplateFormat {
         return Formats.optional(read(text, from, to, UriTemplate.NEW, false));
     }
 
+    /** As {@link #tryReadValue(CharSequence, int, int, UriTemplateValue)}, of the whole of {@code text}. */
     public <T> Optional<T> tryReadValue(CharSequence text, UriTemplateValue<T> value) {
         return tryReadValue(text, 0, Formats.length(text), value);
     }
@@ -166,6 +168,7 @@ public final class UriTemplateFormat {
         return Formats.optionalMade(read(text, from, to, Formats.value(value), false));
     }
 
+    /** As {@link #tryReadString(CharSequence, int, int)}, of the whole of {@code text}. */
     public Optional<String> tryReadString(CharSequence text) {
         return tryReadString(text, 0, Formats.length(text));
     }
@@ -175,6 +178,7 @@ public final class UriTemplateFormat {
         return isValid(text, from, to) ? Optional.of(Formats.string(text, from, to)) : Optional.empty();
     }
 
+    /** As {@link #isValid(CharSequence, int, int)}, of the whole of {@code text}. */
     public boolean isValid(CharSequence text) {
         return isValid(text, 0, Formats.length(text));
     }

@@ -78,15 +78,15 @@ What a caller of 1.0.1 gains, loses and must change.
   of `bücher.example` allocates 3,256 bytes, where it allocated 5,160, and its `tryRead`, its `isValid` and a refused
   write of its text allocate nothing, where they allocated 2,368.
 
-- **A format of each type reads it and writes it, under one set of options.** `EuiFormat`,
-  `Ipv4AddressFormat`, `Ipv6AddressFormat`, `Ipv4NetworkFormat`, `Ipv6NetworkFormat`, `HostNameFormat`,
-  `HostFormat`, `HostPortFormat`, `MailboxFormat`, `IriFormat` and `UriTemplateFormat` are each made by a builder of
-  the options the parser had, under their names, with a `readRefusal` and a `writeRefusal`, and each has a `STANDARD`
-  of no option set. Each reads its type, a caller's value through a value function given at the read (`readValue`),
-  and the text as given (`readString`), each with a `tryRead` beside it and `isValid`, of a whole `CharSequence`, of a
-  range of one and of a range of a `byte[]`, but a template, which reads no octets. Each writes the value, its parts and
-  a `String` into a `StringBuilder`, and an address, a network and an EUI into a `byte[]` too, refusing what its read
-  would refuse, and `isWritable` answers whether a write would succeed. `EuiFormat.Width` chooses EUI-48 or
+- **A format of each type reads it and writes it, under one set of options.** `EuiFormat`, `Ipv4AddressFormat`,
+  `Ipv6AddressFormat`, `Ipv4NetworkFormat`, `Ipv6NetworkFormat`, `HostNameFormat`, `HostFormat`, `HostPortFormat`,
+  `MailboxFormat`, `IriFormat` and `UriTemplateFormat` are each made by a builder of the options the parser had, under
+  their names but for the four renamed above, with a `readRefusal` and a `writeRefusal`, and each has a `STANDARD` of
+  no option set. Each reads its type, a caller's value through a value function given at the read (`readValue`), and
+  the text as given (`readString`), each with a `tryRead` beside it and `isValid`, of a whole `CharSequence`, of a
+  range of one and of a range of a `byte[]`, but a template, which reads no octets. Each writes the value, its parts
+  and a `String` into a `StringBuilder`, and an address, a network and an EUI into a `byte[]` too, refusing what its
+  read would refuse, and `isWritable` answers whether a write would succeed. `EuiFormat.Width` chooses EUI-48 or
   EUI-64.
 - **The parsers and the statics that read are removed.** `InternetAddressParser`, `CidrNetworkParser`,
   `HostNameParser`, `HostParser`, `HostPortParser`, `IriReferenceParser`, `MailboxParser`, `MacAddressParser` and
@@ -97,10 +97,11 @@ What a caller of 1.0.1 gains, loses and must change.
   `parseIpv4`, `tryParseIpv4`, `isIpv4`, `writeIpv4`, `ipv4Parser()` and the IPv6 forms of `InternetAddress`;
   `parseEui48`, `tryParseEui48`, `isEui48`, `writeEui48`, `eui48Parser()` and the EUI-64 forms of `MacAddress`;
   `Iri.parse`, `tryParse` and `isValid` of a grammar, `Iri.uriParser()` and `iriParser()`; and
-  `CidrInet4Network.parser()` and `CidrInet6Network.parser()`. Each has its equal on a format: the README's "What the
-  formats replace" lists them. Kept are the networks' `parse`, `tryParse`, `isWellFormed` and `writeText`, which admit
+  `CidrInet4Network.parser()` and `CidrInet6Network.parser()`. Each has its equal on a format, which What the formats
+  replace, below, lists. Kept are the networks' `parse`, `tryParse`, `isWellFormed` and `writeText`, which admit
   host bits, `InternetAddress.text`, `inet4Address` and `inet6Address`, the value functions `HostName.value()`,
-  `HostPort.value()` and `Mailbox.value()`, the `…Value` interfaces, and every exception but `IriConversionException`.
+  `HostPort.value()` and `Mailbox.value()`, the `…Value` interfaces, and every exception but `IriConversionException`
+  and `HostNameConstraintException`, which the entry above removes.
 - **A refusal answers the exception to throw.** Each method of a format's `ReadRefusal` and `WriteRefusal` returns a
   `RuntimeException`, which the read or the write throws: a refusal of 1.0.1 that answered a value for the parse to
   return has no equal, and such a caller uses a `tryRead`, which answers empty, or `isValid`. Each method is handed the
@@ -176,6 +177,55 @@ What a caller of 1.0.1 gains, loses and must change.
 - **A null scheme is named.** `IriFormat.Builder.schemes` of a list that holds null throws a `NullPointerException`
   whose message is `schemes holds null, at index ` and the index, where 1.0.1's `List.copyOf` threw one with no
   message; of a null list, its message is `schemes`.
+
+### What the formats replace
+
+The parsers, their builders, `reading`, the refusal interfaces and the statics that read, wrote or built a parser of
+1.0.1 are removed, and each type is read and written by its format alone. Each removed name has its equal on a format:
+
+| Removed | Its replacement |
+|---|---|
+| `MacAddress.parseEui48`, `tryParseEui48`, `isEui48` | `EuiFormat.STANDARD`'s `readBytes`, `tryReadBytes`, `isValid` |
+| `MacAddress.parseEui64`, `tryParseEui64`, `isEui64` | the same of `EuiFormat.builder().width(Width.EUI_64).build()` |
+| `MacAddress.writeEui48(address, destination, offset)` | `EuiFormat.STANDARD.write(destination, offset, address)`, which refuses an address with a bit set above the 48th, as `writeEui48` did not: it wrote the low 48 bits |
+| `MacAddress.writeEui64(address, destination, offset)` | the EUI-64 format's `write(destination, offset, address)` |
+| `MacAddress.eui48Parser()`, `eui64Parser()`, `MacAddressParser` | `EuiFormat.builder()` |
+| `InternetAddress.parseIpv4`, `tryParseIpv4`, `isIpv4` | `Ipv4AddressFormat.STANDARD`'s `readInet4Address`, `tryReadInet4Address`, `isValid` |
+| `InternetAddress.parseIpv6`, `tryParseIpv6`, `isIpv6` | `Ipv6AddressFormat.STANDARD`'s `readInet6Address`, `tryReadInet6Address`, `isValid` |
+| `InternetAddress.writeIpv4(address, destination, offset)` | `Ipv4AddressFormat.STANDARD.write(destination, offset, address)` |
+| `InternetAddress.writeIpv4(address, sink)` | `Ipv4AddressFormat.STANDARD.write(sink, address)` |
+| `InternetAddress.writeIpv6(high, low, destination, offset)` | `Ipv6AddressFormat.STANDARD.write(destination, offset, high, low)` |
+| `InternetAddress.ipv4Parser()`, `ipv6Parser()`, `InternetAddressParser` | `Ipv4AddressFormat.builder()`, `Ipv6AddressFormat.builder()` |
+| `CidrInet4Network.parser()`, `CidrInet6Network.parser()`, `CidrNetworkParser`, its `IPV4` and `IPV6` | `Ipv4NetworkFormat`, `Ipv6NetworkFormat`: `builder()`, `STANDARD` |
+| `HostName.parse`, `tryParse`, `isValid`, `parser()`, `HostNameParser`, its `ANY` | `HostNameFormat`: `readHostName`, `tryReadHostName`, `isValid`, `builder()`, `STANDARD` |
+| `Host.parse`, `tryParse`, `isValid`, `parser()`, `HostParser` | `HostFormat`: `readHost`, `tryReadHost`, `isValid`, `builder()`, `STANDARD` |
+| `HostPort.parse`, `tryParse`, `isValid`, `parser()`, `HostPortParser`, its `ANY` | `HostPortFormat`: `readHostPort`, `tryReadHostPort`, `isValid`, `builder()`, `STANDARD` |
+| `Mailbox.parse`, `tryParse`, `isValid`, `parser()`, `MailboxParser`, its `SMTP` | `MailboxFormat`: `readMailbox`, `tryReadMailbox`, `isValid`, `builder()`, `STANDARD` |
+| `Iri.parse(text, grammar)`, `tryParse`, `isValid` | `IriFormat.STANDARD` for `IRI`, and `IriFormat.builder().grammar(Iri.Grammar.URI).build()` for `URI`: `readIri`, `tryReadIri`, `isValid` |
+| `Iri.uriParser()`, `iriParser()`, `IriReferenceParser`, its `URI_REFERENCE` and `IRI_REFERENCE` | `IriFormat.builder().grammar(...)`, `IriFormat.STANDARD` |
+| `UriTemplate.parse`, `tryParse`, `isValid`, `parser()`, `UriTemplateParser`, its `ANY` | `UriTemplateFormat`: `readUriTemplate`, `tryReadUriTemplate`, `isValid`, `builder()`, `STANDARD` |
+| `UriTemplate.expand(variables, IriReferenceParser<T>)` | `UriTemplate.expand(variables, IriFormat)`, which answers an `Iri` |
+| a builder's `reading(value, refusal)` | the value function given at the read, `readValue(text, value)`, and the refusal on the format's builder, `readRefusal(...)` |
+| a refusal that answered a value, the parse answering it | a `tryRead`, which answers empty, or `isValid`: a format's refusal answers the exception to throw, a `RuntimeException`, and the read throws it |
+| the eleven `*Refusal<T>` interfaces, their `of(...)` and `*Function` interfaces | each format's `ReadRefusal`, every method of which is handed the format after the text and its range |
+| their `throwing()`, and `IriRefusal.throwing(grammar)` | `ReadRefusal.throwing()`, which words its exception from the format it is handed |
+| `Inet4AddressRefusal.constraint(text, from, to, constraint, address)`, and the IPv6 address's of `high, low` | `constraint(text, from, to, format, constraint)`, handed no address |
+| `CidrInet4NetworkRefusal.constraint(text, from, to, constraint, address, prefixLength)`, and the IPv6 network's of `high, low, prefixLength` | `constraint(text, from, to, format, constraint)` for `WITHIN` and `EXCLUDING`, `bound(text, from, to, format, constraint, prefixLength, bound)` for `MIN_PREFIX` and `MAX_PREFIX`, and `hostBits(text, from, to, format, prefixLength)` for `ZERO_HOST_BITS` |
+| `HostPortRefusal.constraint(text, from, to, constraint)` of `MIN_PORT` or `MAX_PORT` | `bound(text, from, to, format, constraint, port, bound)` |
+| `MailboxRefusal.length(text, from, to, constraint, bound)`, and the same of `IriRefusal` and `UriTemplateRefusal` | `length(text, from, to, format, constraint, count, bound)`, handed the text's length in code points |
+| `UriTemplateRefusal.constraint(text, from, to, constraint, level)` | `bound(text, from, to, format, constraint, level, bound)` |
+| `MacAddressRefusal.syntax(text, from, to, bits, reason, index)` | `syntax(text, from, to, format, reason, index)`, the width being the format's `width()` |
+| each parser's `violation(value)` | `isWritable(value)`, and `isWritable(parts...)`, true where the format's write would succeed |
+| `Iri.fromJavaUri(uri, grammar)`, `Iri.tryFromJavaUri(uri, grammar)` | `Iri.fromJavaUri(uri, format)`, `Iri.tryFromJavaUri(uri, format)`, which read the `URI`'s text through the format |
+| `IriConversionException` | the format's refusal of the `URI`'s text, by default an `IriSyntaxException` or an `IriConstraintException` |
+
+Each range form of a removed read, `parse(text, from, to)` and its siblings, is the same of the format's read. The
+`Width` of the EUI-64 row is `EuiFormat.Width`. Kept, since no format's call equals them:
+`CidrInet4Network.parse`, `tryParse`, `isWellFormed` and `writeText`, and the IPv6 network's, which admit and write a
+network's host bits where a format refuses them; `InternetAddress.text`, `inet4Address` and `inet6Address`;
+`HostName.value()`, `HostPort.value()`, `Mailbox.value()` and `Iri.of`; `Iri.toJavaUri()`, and `fromJavaUri` and
+`tryFromJavaUri`, which take a format; and `UriTemplate.expand` of a function or a map, and into a `StringBuilder`. The
+sealed bases of the refusals keep their names, `HostParserException` among them.
 
 ## 1.0.1 - 2026-12-17
 
