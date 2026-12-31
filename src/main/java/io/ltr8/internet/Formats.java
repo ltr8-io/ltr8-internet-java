@@ -29,26 +29,19 @@ final class Formats {
         return answer == REFUSED ? Optional.empty() : Optional.of((T) answer);
     }
 
-    /**
-     * What a quiet read of a caller's value answered, empty where it is {@link #REFUSED}.
-     *
-     * @throws NullPointerException naming {@code function}, where the caller's value function answered null
-     */
+    /** What a quiet read of a caller's value answered, empty where it is {@link #REFUSED}. */
     @SuppressWarnings("unchecked")
-    static <T> Optional<T> optional(Object answer, String function) {
-        return answer == REFUSED ? Optional.empty() : Optional.of((T) answered(answer, function));
+    static <T> Optional<T> optionalMade(Object answer) {
+        return answer == REFUSED ? Optional.empty() : Optional.of((T) made(answer));
     }
 
     /**
-     * What a caller's value function answered, which must not be null.
-     *
-     * @throws NullPointerException naming {@code function}, where it answered null
+     * What a caller's value function answered, which must not be null: checked where the read answers it, since the
+     * engine hands the function's answer back unread, so that a read never answers null and an empty
+     * {@code tryReadValue} is always a refusal.
      */
-    static <T> T answered(T answer, String function) {
-        if (answer == null) {
-            throw new NullPointerException(function + " answered null, which no read answers");
-        }
-        return answer;
+    static <T> T made(T answer) {
+        return Objects.requireNonNull(answer, "the value function answered null");
     }
 
     /** The range as a {@code String}: a whole {@code String} is itself, and octets are read as UTF-8. */

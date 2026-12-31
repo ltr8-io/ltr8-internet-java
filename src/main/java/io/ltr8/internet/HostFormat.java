@@ -95,15 +95,16 @@ public final class HostFormat {
 
     /**
      * What {@code value} makes of the host {@code [from, to)} of {@code text} names: one of its methods is called once
-     * for a text admitted, and none for one refused; what it returns or throws is the read's, but for null, which the
-     * read refuses with a {@link NullPointerException} naming the function.
+     * for a text admitted, and none for one refused; what it returns or throws is the read's. A value function may not
+     * answer null: every read through it, {@code readValue} and {@code tryReadValue} alike, throws a
+     * {@link NullPointerException} whose message is {@code the value function answered null}.
      *
      * @throws RuntimeException what the format's {@link ReadRefusal} answers, where the text is refused
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if {@code text} or {@code value} is null
      */
     public <T> T readValue(CharSequence text, int from, int to, HostValue<T> value) {
-        return Formats.answered(HostGrammar.read(text, from, to, Formats.value(value), throwing), "HostValue");
+        return Formats.made(HostGrammar.read(text, from, to, Formats.value(value), throwing));
     }
 
     /**
@@ -111,7 +112,7 @@ public final class HostFormat {
      * name's range counts octets.
      */
     public <T> T readValue(byte[] text, int from, int to, HostValue<T> value) {
-        return Formats.answered(HostGrammar.read(text, from, to, Formats.value(value), throwing), "HostValue");
+        return Formats.made(HostGrammar.read(text, from, to, Formats.value(value), throwing));
     }
 
     /** As {@link #readString(CharSequence, int, int)}, of the whole of {@code text}. */
@@ -157,17 +158,18 @@ public final class HostFormat {
     }
 
     /**
-     * What {@link #readValue(CharSequence, int, int, HostValue)} would answer, or empty where it would refuse the text;
-     * a value function's null is a {@link NullPointerException} naming the function, as there. The refusal is not
-     * called.
+     * What {@link #readValue(CharSequence, int, int, HostValue)} would answer, or empty where it would refuse the text.
+     * A value function may not answer null: every read through it, {@code readValue} and {@code tryReadValue} alike,
+     * throws a {@link NullPointerException} whose message is {@code the value function answered null}. The refusal is
+     * not called.
      */
     public <T> Optional<T> tryReadValue(CharSequence text, int from, int to, HostValue<T> value) {
-        return Formats.optional(HostGrammar.read(text, from, to, Formats.value(value), Formats.QUIET), "HostValue");
+        return Formats.optionalMade(HostGrammar.read(text, from, to, Formats.value(value), Formats.QUIET));
     }
 
     /** As {@link #tryReadValue(CharSequence, int, int, HostValue)}, of the octets {@code [from, to)} of {@code text}. */
     public <T> Optional<T> tryReadValue(byte[] text, int from, int to, HostValue<T> value) {
-        return Formats.optional(HostGrammar.read(text, from, to, Formats.value(value), Formats.QUIET), "HostValue");
+        return Formats.optionalMade(HostGrammar.read(text, from, to, Formats.value(value), Formats.QUIET));
     }
 
     public Optional<String> tryReadString(CharSequence text) {

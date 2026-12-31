@@ -206,10 +206,10 @@ class EuiFormatTest {
         assertEquals(0, calls[0]);
         assertEquals(0x00005E005301L, format.readValue("00-00-5e-00-53-01", counted));
         assertEquals(1, calls[0]);
-        assertEquals("MacAddressValue answered null, which no read answers", assertThrows(NullPointerException.class,
+        assertEquals("the value function answered null", assertThrows(NullPointerException.class,
                 () -> format.tryReadValue("00-00-5E-00-53-01", address -> null)).getMessage(),
                 "a value function's null is refused, as a read refuses it");
-        assertEquals("MacAddressValue answered null, which no read answers", assertThrows(NullPointerException.class,
+        assertEquals("the value function answered null", assertThrows(NullPointerException.class,
                 () -> format.readValue("00-00-5E-00-53-01", address -> null)).getMessage());
         assertTrue(format.isValid("00-00-5E-00-53-01"));
     }

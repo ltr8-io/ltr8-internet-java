@@ -397,9 +397,9 @@ class InternetAddressFormatTest {
         assertEquals("made", never.readValue("2001:db8::1", counted));
         assertEquals(1, calls[0]);
         assertTrue(never.isValid("::ffff:10.0.0.1"));
-        assertEquals("Inet6AddressValue answered null, which no read answers", assertThrows(
+        assertEquals("the value function answered null", assertThrows(
                 NullPointerException.class, () -> never.tryReadValue("2001:db8::1", (high, low) -> null)).getMessage());
-        assertEquals("Inet6AddressValue answered null, which no read answers", assertThrows(
+        assertEquals("the value function answered null", assertThrows(
                 NullPointerException.class, () -> never.readValue("2001:db8::1", (high, low) -> null)).getMessage());
     }
 

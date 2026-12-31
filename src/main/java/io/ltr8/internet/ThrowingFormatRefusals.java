@@ -5,9 +5,10 @@ import java.util.Optional;
 /**
  * Each format's {@code throwing()} refusals: the one place a format's default exceptions are built, so that their
  * constructors stay out of the public surface. Each answers the library's exception with the reason, index and
- * constraint it is handed, worded from the format where the wording names an option, and holds nothing of the text or
- * the value; what a method is handed beside those, the text, a count or a figure, it ignores, but where the wording is
- * read again from the text, which it does not keep.
+ * constraint it is handed, the option's figure, {@code bound}, and a length's count, worded from the format where the
+ * wording names an option, and holds nothing of the text or the value; what a method is handed beside those, the text
+ * and a figure read from it (a port, a prefix length, a template's level), it ignores, but where the wording is read
+ * again from the text, which it does not keep.
  */
 final class ThrowingFormatRefusals {
 
@@ -110,7 +111,7 @@ final class ThrowingFormatRefusals {
         @Override
         public RuntimeException bound(CharSequence text, int from, int to, Ipv4NetworkFormat format,
                 CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
-            return new CidrConstraintException(constraint);
+            return new CidrConstraintException(constraint, bound);
         }
     };
 
@@ -135,7 +136,7 @@ final class ThrowingFormatRefusals {
         @Override
         public RuntimeException bound(CharSequence text, Ipv4NetworkFormat format,
                 CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
-            return new CidrConstraintException(constraint);
+            return new CidrConstraintException(constraint, bound);
         }
 
         @Override
@@ -166,7 +167,7 @@ final class ThrowingFormatRefusals {
         @Override
         public RuntimeException bound(CharSequence text, int from, int to, Ipv6NetworkFormat format,
                 CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
-            return new CidrConstraintException(constraint);
+            return new CidrConstraintException(constraint, bound);
         }
     };
 
@@ -191,7 +192,7 @@ final class ThrowingFormatRefusals {
         @Override
         public RuntimeException bound(CharSequence text, Ipv6NetworkFormat format,
                 CidrConstraintException.Constraint constraint, long prefixLength, long bound) {
-            return new CidrConstraintException(constraint);
+            return new CidrConstraintException(constraint, bound);
         }
 
         @Override
@@ -232,7 +233,7 @@ final class ThrowingFormatRefusals {
         @Override
         public RuntimeException bound(CharSequence text, int from, int to, HostPortFormat format,
                 HostPortConstraintException.Constraint constraint, int port, int bound) {
-            return new HostPortConstraintException(constraint);
+            return new HostPortConstraintException(constraint, bound);
         }
     };
 
@@ -246,7 +247,7 @@ final class ThrowingFormatRefusals {
         @Override
         public RuntimeException bound(CharSequence text, HostPortFormat format,
                 HostPortConstraintException.Constraint constraint, int port, int bound) {
-            return new HostPortConstraintException(constraint);
+            return new HostPortConstraintException(constraint, bound);
         }
 
         @Override
@@ -265,7 +266,7 @@ final class ThrowingFormatRefusals {
         @Override
         public RuntimeException length(CharSequence text, int from, int to, MailboxFormat format,
                 MailboxConstraintException.Constraint constraint, long count, long bound) {
-            return new MailboxConstraintException(constraint, LengthBound.narrow(bound), count);
+            return new MailboxConstraintException(constraint, bound, count);
         }
     };
 
@@ -279,7 +280,7 @@ final class ThrowingFormatRefusals {
         @Override
         public RuntimeException length(MailboxFormat format, MailboxConstraintException.Constraint constraint,
                 long count, long bound) {
-            return new MailboxConstraintException(constraint, LengthBound.narrow(bound), count);
+            return new MailboxConstraintException(constraint, bound, count);
         }
     };
 
@@ -293,7 +294,7 @@ final class ThrowingFormatRefusals {
         @Override
         public RuntimeException length(CharSequence text, int from, int to, IriFormat format,
                 IriConstraintException.Constraint constraint, long count, long bound) {
-            return new IriConstraintException(constraint, LengthBound.narrow(bound), count);
+            return new IriConstraintException(constraint, bound, count);
         }
 
         @Override
@@ -313,7 +314,7 @@ final class ThrowingFormatRefusals {
         @Override
         public RuntimeException length(IriFormat format, IriConstraintException.Constraint constraint, long count,
                 long bound) {
-            return new IriConstraintException(constraint, LengthBound.narrow(bound), count);
+            return new IriConstraintException(constraint, bound, count);
         }
 
         @Override
@@ -333,13 +334,13 @@ final class ThrowingFormatRefusals {
         @Override
         public RuntimeException length(CharSequence text, int from, int to, UriTemplateFormat format,
                 UriTemplateConstraintException.Constraint constraint, long count, long bound) {
-            return new UriTemplateConstraintException(constraint, LengthBound.narrow(bound), count);
+            return new UriTemplateConstraintException(constraint, bound, count);
         }
 
         @Override
         public RuntimeException bound(CharSequence text, int from, int to, UriTemplateFormat format,
                 UriTemplateConstraintException.Constraint constraint, long level, long bound) {
-            return new UriTemplateConstraintException(LengthBound.narrow(bound), LengthBound.narrow(level));
+            return new UriTemplateConstraintException(bound);
         }
     };
 
@@ -353,13 +354,13 @@ final class ThrowingFormatRefusals {
         @Override
         public RuntimeException length(UriTemplateFormat format, UriTemplateConstraintException.Constraint constraint,
                 long count, long bound) {
-            return new UriTemplateConstraintException(constraint, LengthBound.narrow(bound), count);
+            return new UriTemplateConstraintException(constraint, bound, count);
         }
 
         @Override
         public RuntimeException bound(CharSequence text, UriTemplateFormat format,
                 UriTemplateConstraintException.Constraint constraint, long level, long bound) {
-            return new UriTemplateConstraintException(LengthBound.narrow(bound), LengthBound.narrow(level));
+            return new UriTemplateConstraintException(bound);
         }
     };
 

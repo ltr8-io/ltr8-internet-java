@@ -28,6 +28,7 @@ public final class IriConstraintException extends IriReferenceParserException {
     }
 
     private final Constraint constraint;
+    /** Held as an {@code int}, which every option's figure fits. */
     private final int bound;
     /** The code points of the text a length was held to, or -1. */
     private final long count;
@@ -48,10 +49,10 @@ public final class IriConstraintException extends IriReferenceParserException {
      * {@code constraint} is {@code MIN_LENGTH} or {@code MAX_LENGTH}, which refuses the text and knows no reference, and
      * {@code count} the text's code points.
      */
-    IriConstraintException(Constraint constraint, int bound, long count) {
-        super(LengthBound.refusal(constraint == Constraint.MIN_LENGTH, bound));
+    IriConstraintException(Constraint constraint, long bound, long count) {
+        super(LengthBound.refusal(constraint == Constraint.MIN_LENGTH, LengthBound.narrow(bound)));
         this.constraint = constraint;
-        this.bound = bound;
+        this.bound = LengthBound.narrow(bound);
         this.count = count;
     }
 
@@ -65,7 +66,7 @@ public final class IriConstraintException extends IriReferenceParserException {
      * is {@code MIN_LENGTH} or {@code MAX_LENGTH}; -1 for every other constraint. It is the option's figure and nothing
      * of the text.
      */
-    public int bound() {
+    public long bound() {
         return bound;
     }
 

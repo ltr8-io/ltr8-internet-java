@@ -240,8 +240,8 @@ final class HubAnswers {
             case PunycodeSyntaxException x -> Answer.syntax(x.reason().name(), index(x.index()));
             case PunycodeLimitException x -> Answer.limit(x.limit().name(), index(x.index()), figure(x.bound()));
             case InternetAddressConstraintException x -> Answer.constraint(x.constraint().name(), null, null);
-            case CidrConstraintException x -> Answer.constraint(x.constraint().name(), null, null);
-            case HostPortConstraintException x -> Answer.constraint(x.constraint().name(), null, null);
+            case CidrConstraintException x -> Answer.constraint(x.constraint().name(), null, figure(x.bound()));
+            case HostPortConstraintException x -> Answer.constraint(x.constraint().name(), null, figure(x.bound()));
             case IriConstraintException x -> Answer.constraint(x.constraint().name(), figure(x.count()),
                     figure(x.bound()));
             case MailboxConstraintException x -> Answer.constraint(x.constraint().name(), figure(x.count()),

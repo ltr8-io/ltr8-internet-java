@@ -74,6 +74,15 @@ public final class UriTemplateFormat {
         return maxLength;
     }
 
+    /**
+     * The greatest {@code maxLength} the builder takes, in code points: 65,536, eight times the default. A
+     * {@code MAX_LENGTH} refusal whose {@code bound()} is the format's {@code maxLengthCeiling()} cannot be moved by
+     * raising the option.
+     */
+    public long maxLengthCeiling() {
+        return LengthBound.ceiling(LengthBound.TEMPLATE);
+    }
+
     /** The highest of RFC 6570's levels admitted: what was given, else 4. */
     public int maxLevel() {
         return maxLevel;
@@ -104,14 +113,16 @@ public final class UriTemplateFormat {
     /**
      * What {@code value} makes of the range and level of the template {@code [from, to)} of {@code text} holds, if the
      * options admit it. It is called once for a text admitted and never for one refused; what it returns or throws is
-     * the read's, but for null, which the read refuses with a {@link NullPointerException} naming the function.
+     * the read's. A value function may not answer null: every read through it, {@code readValue} and
+     * {@code tryReadValue} alike, throws a {@link NullPointerException} whose message is
+     * {@code the value function answered null}.
      *
      * @throws RuntimeException what the format's {@link ReadRefusal} answers, where the text is refused
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if {@code text} or {@code value} is null
      */
     public <T> T readValue(CharSequence text, int from, int to, UriTemplateValue<T> value) {
-        return Formats.answered(read(text, from, to, Formats.value(value), true), "UriTemplateValue");
+        return Formats.made(read(text, from, to, Formats.value(value), true));
     }
 
     /** As {@link #readString(CharSequence, int, int)}, of the whole of {@code text}. */
@@ -147,11 +158,12 @@ public final class UriTemplateFormat {
 
     /**
      * What {@link #readValue(CharSequence, int, int, UriTemplateValue)} would answer, or empty where it would refuse
-     * the text; a value function's null is a {@link NullPointerException} naming the function, as there. The refusal is
-     * not called.
+     * the text. A value function may not answer null: every read through it, {@code readValue} and {@code tryReadValue}
+     * alike, throws a {@link NullPointerException} whose message is {@code the value function answered null}. The
+     * refusal is not called.
      */
     public <T> Optional<T> tryReadValue(CharSequence text, int from, int to, UriTemplateValue<T> value) {
-        return Formats.optional(read(text, from, to, Formats.value(value), false), "UriTemplateValue");
+        return Formats.optionalMade(read(text, from, to, Formats.value(value), false));
     }
 
     public Optional<String> tryReadString(CharSequence text) {

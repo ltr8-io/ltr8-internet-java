@@ -14,8 +14,9 @@ public interface CidrInet6NetworkValue<T> {
     /**
      * The value of the network whose address's halves are {@code high} and {@code low}, as {@link Inet6AddressValue#of}
      * receives them, its bits past the prefix as written, and whose prefix length is {@code prefixLength}, 0 to 128.
-     * What it returns is the read's result, and must not be null: a read throws a {@link NullPointerException} naming
-     * the function where it is.
+     * What it returns is the read's result. A value function may not answer null: every read through it,
+     * {@code readValue} and {@code tryReadValue} alike, throws a {@link NullPointerException} whose message is
+     * {@code the value function answered null}.
      */
     T of(long high, long low, int prefixLength);
 }

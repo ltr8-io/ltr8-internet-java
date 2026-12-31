@@ -6,8 +6,10 @@ package io.ltr8.internet;
  * {@link Inet6AddressValue} does. Given to {@link HostFormat#readValue(CharSequence, HostValue)} at the read, so that
  * the caller decides what is built; {@link #of} makes one of the three functions.
  *
- * <p>A read calls one of its methods once for a text it admits, and none for a text it refuses. Methods that
- * capture nothing and build nothing make a read that allocates nothing.
+ * <p>A read calls one of its methods once for a text it admits, and none for a text it refuses. Methods that capture
+ * nothing and build nothing make a read that allocates nothing. A value function may not answer null: every read
+ * through it, {@code readValue} and {@code tryReadValue} alike, throws a {@link NullPointerException} whose message is
+ * {@code the value function answered null}.
  *
  * @param <T> the value the read returns
  */

@@ -7,6 +7,22 @@ is this port's own.
 
 What a caller of 1.0.1 gains, loses and must change.
 
+- **A constraint refusal's `bound()` answers the option's figure, as a `long`.** `HostPortConstraintException.bound()`
+  and `CidrConstraintException.bound()` are new: a host and port's `minPort` or `maxPort`; a network's `minPrefix` or
+  `maxPrefix` for `MIN_PREFIX` and `MAX_PREFIX`, and -1 for `ZERO_HOST_BITS`, `WITHIN` and `EXCLUDING`, which have no
+  figure. Each is the figure the format's refusal function is handed as `bound`. `UriTemplateConstraintException.bound()`
+  answers the format's `maxLevel` for `MAX_LEVEL`, where it answered -1, and the message states that bound and not the
+  template's level, which is read from the text: `the template's level is above the maximum, 2`, where it was
+  `the template is a Level 3 template, above the maximum, 2`. `bound()` of `IriConstraintException`,
+  `MailboxConstraintException` and `UriTemplateConstraintException` is a `long`, where it was an `int`, as `count()`
+  is: a caller that kept it in an `int` casts it. A caller that told a length from another constraint by
+  `bound() == -1` matches `constraint()`. No exception carries a figure read from the text: a port, a prefix length or
+  a template's level.
+- **A format with a `maxLength` answers its ceiling.** `IriFormat.maxLengthCeiling()`,
+  `UriTemplateFormat.maxLengthCeiling()` and `MailboxFormat.maxLengthCeiling()`, a `long`, answer the greatest
+  `maxLength` the builder takes: 65,536, 65,536 and 8,192. A `MAX_LENGTH` refusal whose `bound()` is the format's
+  `maxLengthCeiling()` cannot be moved by raising the option.
+
 - **Punycode is read and written by forms that throw, which say why.** `Idna.readPunycode(String)` and
   `Idna.writePunycode(String)` read and write as `decodePunycode` and `encodePunycode` do, which keep their answers,
   and throw exactly where those answer empty. A read throws a `PunycodeLimitException` of a text of more than 256
@@ -133,9 +149,9 @@ What a caller of 1.0.1 gains, loses and must change.
   handed are of `./a:b`, not of the `URI`'s own text (`é:x` under the URI grammar is refused as `NON_ASCII` at 2).
 - **`UriTemplate.expand` of an `IriFormat` answers an `Iri`**, in place of `expand` of an `IriReferenceParser<T>`,
   which answered what its parser built.
-- **A value function that answers null is refused.** `readValue` and `tryReadValue` throw a `NullPointerException`
-  that names the function, where a parser bound to it by `reading` returned null from `parse` and answered empty from
-  `tryParse`.
+- **A value function that answers null is refused.** Every read through one, `readValue` and `tryReadValue` alike,
+  throws a `NullPointerException` whose message is `the value function answered null`, the same in every format, where
+  a parser bound to it by `reading` returned null from `parse` and answered empty from `tryParse`.
 - **An accessor answers what holds in the format.** `maxLength()` answers the bound in force as a `long`, and
   `minLength()` the least in force, 0 until one is given: a mailbox's `maxLength()` is 1,024 in every mode, where 1.0.1's
   `MailboxParser.maxLength()` was empty without `allowDotAtomDomain` and its `minLength()` empty until given, and a

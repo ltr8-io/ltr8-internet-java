@@ -66,13 +66,14 @@ class FormatSurfaceTest {
                     "isWritable(long,long,int)", "write(StringBuilder,HostPort)", "write(StringBuilder,int,int)",
                     "write(StringBuilder,long,long,int)", "write(StringBuilder,String)"))),
             Map.entry(MailboxFormat.class, union(reads("Mailbox", "MailboxValue"), Set.of("allowDotAtomDomain()",
-                    "allowInternationalized()", "minLength()", "maxLength()", "isWritable(Mailbox)",
+                    "allowInternationalized()", "minLength()", "maxLength()", "maxLengthCeiling()", "isWritable(Mailbox)",
                     "write(StringBuilder,Mailbox)", "write(StringBuilder,String)"))),
             Map.entry(IriFormat.class, union(reads("Iri", "IriValue"), Set.of("grammar()", "minLength()",
-                    "maxLength()", "schemes()", "refuseRelative()", "refuseFragment()", "isWritable(Iri)",
+                    "maxLength()", "maxLengthCeiling()", "schemes()", "refuseRelative()", "refuseFragment()",
+                    "isWritable(Iri)",
                     "write(StringBuilder,Iri)", "write(StringBuilder,String)"))),
             Map.entry(UriTemplateFormat.class, union(characters(reads("UriTemplate", "UriTemplateValue")), Set.of(
-                    "minLength()", "maxLength()", "maxLevel()", "isWritable(UriTemplate)",
+                    "minLength()", "maxLength()", "maxLengthCeiling()", "maxLevel()", "isWritable(UriTemplate)",
                     "write(StringBuilder,UriTemplate)", "write(StringBuilder,String)"))));
 
     private static final Set<String> REFUSALS = Set.of("readRefusal(ReadRefusal)", "writeRefusal(WriteRefusal)",

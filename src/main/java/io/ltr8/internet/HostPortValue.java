@@ -6,10 +6,12 @@ package io.ltr8.internet;
  * that the caller decides what is built, from a host judged once; {@link HostPort#value()} builds the library's
  * {@link HostPort}.
  *
- * <p>A read calls one of its methods once for a text it admits, after the format's options are judged, and none for
- * a text it refuses. Methods that capture nothing and build nothing make a read that allocates nothing. The sequence
- * must not be retained past the call; read from octets, it is the octets, each the character of its value, and the
- * range counts octets of UTF-8.
+ * <p>A read calls one of its methods once for a text it admits, after the format's options are judged, and none for a
+ * text it refuses. Methods that capture nothing and build nothing make a read that allocates nothing. A value function
+ * may not answer null: every read through it, {@code readValue} and {@code tryReadValue} alike, throws a
+ * {@link NullPointerException} whose message is {@code the value function answered null}. The sequence must not be
+ * retained past the call; read from octets, it is the octets, each the character of its value, and the range counts
+ * octets of UTF-8.
  *
  * @param <T> the value the read returns
  */
