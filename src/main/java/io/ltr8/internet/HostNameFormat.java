@@ -148,6 +148,7 @@ public final class HostNameFormat {
         return Formats.string(text, from, to);
     }
 
+    /** As {@link #tryReadHostName(CharSequence, int, int)}, of the whole of {@code text}. */
     public Optional<HostName> tryReadHostName(CharSequence text) {
         return tryReadHostName(text, 0, Formats.length(text));
     }
@@ -162,6 +163,7 @@ public final class HostNameFormat {
         return Formats.optional(parser.read(text, from, to, HostName.NEW, Formats.QUIET));
     }
 
+    /** As {@link #tryReadValue(CharSequence, int, int, HostNameValue)}, of the whole of {@code text}. */
     public <T> Optional<T> tryReadValue(CharSequence text, HostNameValue<T> value) {
         return tryReadValue(text, 0, Formats.length(text), value);
     }
@@ -181,6 +183,7 @@ public final class HostNameFormat {
         return Formats.optionalMade(parser.read(text, from, to, Formats.value(value), Formats.QUIET));
     }
 
+    /** As {@link #tryReadString(CharSequence, int, int)}, of the whole of {@code text}. */
     public Optional<String> tryReadString(CharSequence text) {
         return tryReadString(text, 0, Formats.length(text));
     }
@@ -195,6 +198,7 @@ public final class HostNameFormat {
         return isValid(text, from, to) ? Optional.of(Formats.string(text, from, to)) : Optional.empty();
     }
 
+    /** As {@link #isValid(CharSequence, int, int)}, of the whole of {@code text}. */
     public boolean isValid(CharSequence text) {
         return isValid(text, 0, Formats.length(text));
     }

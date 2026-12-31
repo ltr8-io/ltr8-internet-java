@@ -66,10 +66,12 @@ public record CidrInet6Network(byte[] prefix, int prefixLength) implements CidrN
         return CidrNetworkParser.WELL_FORMED_IPV6.parse(text, from, to);
     }
 
+    /** As {@link #tryParse(CharSequence, int, int)}, of the whole of {@code text}. */
     public static Optional<CidrInet6Network> tryParse(CharSequence text) {
         return tryParse(text, 0, AddressGrammar.length(text));
     }
 
+    /** What {@link #parse(CharSequence, int, int)} would return, or empty; no exception is made. */
     public static Optional<CidrInet6Network> tryParse(CharSequence text, int from, int to) {
         return CidrNetworkParser.WELL_FORMED_IPV6.tryParse(text, from, to);
     }

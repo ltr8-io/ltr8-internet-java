@@ -6,11 +6,11 @@ import java.util.Arrays;
 import java.util.Objects;
 
 /**
- * The EUI-48 and EUI-64 text forms, as pure text-to-octets functions: six or eight pairs of hex digits, the first
- * the first octet. RFC 9542 §1.1 writes each octet as two hexadecimal digits and separates successive octets by a
- * hyphen, for both widths; {@code :} is read in its place, though the RFC does not write it. The text keeps one
- * separator throughout, the two being alternatives rather than a character class, so a mixed spelling
- * ({@code AA-BB:CC-DD:EE-FF}) is not an address. A text of one width is not an address of the other.
+ * The EUI-48 and EUI-64 text forms: six or eight pairs of hex digits, the first the first octet. The class has no
+ * public member: it holds the forms' account. RFC 9542 §1.1 writes each octet as two hexadecimal digits and separates
+ * successive octets by a hyphen, for both widths; {@code :} is read in its place, though the RFC does not write it.
+ * The text keeps one separator throughout, the two being alternatives rather than a character class, so a mixed
+ * spelling ({@code AA-BB:CC-DD:EE-FF}) is not an address. A text of one width is not an address of the other.
  *
  * <p>{@link EuiFormat} reads and writes them, one width a format: {@link EuiFormat#STANDARD} is
  * EUI-48's, and {@link EuiFormat#builder()} makes EUI-64's. A read answers the octets, the octets as a number,

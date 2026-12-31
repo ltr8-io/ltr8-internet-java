@@ -237,6 +237,7 @@ public final class IriFormat {
         return Formats.string(text, from, to);
     }
 
+    /** As {@link #tryReadIri(CharSequence, int, int)}, of the whole of {@code text}. */
     public Optional<Iri> tryReadIri(CharSequence text) {
         return tryReadIri(text, 0, Formats.length(text));
     }
@@ -251,6 +252,7 @@ public final class IriFormat {
         return Formats.optional(parser.read(text, from, to, Iri.NEW, Formats.QUIET));
     }
 
+    /** As {@link #tryReadValue(CharSequence, int, int, IriValue)}, of the whole of {@code text}. */
     public <T> Optional<T> tryReadValue(CharSequence text, IriValue<T> value) {
         return tryReadValue(text, 0, Formats.length(text), value);
     }
@@ -270,6 +272,7 @@ public final class IriFormat {
         return Formats.optionalMade(parser.read(text, from, to, Formats.value(value), Formats.QUIET));
     }
 
+    /** As {@link #tryReadString(CharSequence, int, int)}, of the whole of {@code text}. */
     public Optional<String> tryReadString(CharSequence text) {
         return tryReadString(text, 0, Formats.length(text));
     }
@@ -284,6 +287,7 @@ public final class IriFormat {
         return isValid(text, from, to) ? Optional.of(Formats.string(text, from, to)) : Optional.empty();
     }
 
+    /** As {@link #isValid(CharSequence, int, int)}, of the whole of {@code text}. */
     public boolean isValid(CharSequence text) {
         return isValid(text, 0, Formats.length(text));
     }

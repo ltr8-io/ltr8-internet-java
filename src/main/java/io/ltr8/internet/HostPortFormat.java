@@ -103,18 +103,22 @@ public final class HostPortFormat {
         return new Builder();
     }
 
+    /** Whether a host that is a name holding an internationalized label is refused: what was given, else false. */
     public boolean refuseIdn() {
         return parser.refuseIdn();
     }
 
+    /** Whether a text with no port, or with nothing after its {@code :}, is refused: what was given, else false. */
     public boolean refuseNoPort() {
         return parser.refuseNoPort();
     }
 
+    /** The lowest port admitted, as given; empty where it was not given. A value with no port is admitted. */
     public OptionalInt minPort() {
         return parser.minPort();
     }
 
+    /** The highest port admitted, as given; empty where it was not given. A value with no port is admitted. */
     public OptionalInt maxPort() {
         return parser.maxPort();
     }
@@ -197,6 +201,7 @@ public final class HostPortFormat {
         return Formats.string(text, from, to);
     }
 
+    /** As {@link #tryReadHostPort(CharSequence, int, int)}, of the whole of {@code text}. */
     public Optional<HostPort> tryReadHostPort(CharSequence text) {
         return tryReadHostPort(text, 0, Formats.length(text));
     }
@@ -211,6 +216,7 @@ public final class HostPortFormat {
         return Formats.optional(parser.read(text, from, to, HostPort.NEW, Formats.QUIET));
     }
 
+    /** As {@link #tryReadValue(CharSequence, int, int, HostPortValue)}, of the whole of {@code text}. */
     public <T> Optional<T> tryReadValue(CharSequence text, HostPortValue<T> value) {
         return tryReadValue(text, 0, Formats.length(text), value);
     }
@@ -230,6 +236,7 @@ public final class HostPortFormat {
         return Formats.optionalMade(parser.read(text, from, to, Formats.value(value), Formats.QUIET));
     }
 
+    /** As {@link #tryReadString(CharSequence, int, int)}, of the whole of {@code text}. */
     public Optional<String> tryReadString(CharSequence text) {
         return tryReadString(text, 0, Formats.length(text));
     }
@@ -244,6 +251,7 @@ public final class HostPortFormat {
         return isValid(text, from, to) ? Optional.of(Formats.string(text, from, to)) : Optional.empty();
     }
 
+    /** As {@link #isValid(CharSequence, int, int)}, of the whole of {@code text}. */
     public boolean isValid(CharSequence text) {
         return isValid(text, 0, Formats.length(text));
     }

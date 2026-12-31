@@ -139,6 +139,7 @@ public final class HostFormat {
         return Formats.string(text, from, to);
     }
 
+    /** As {@link #tryReadHost(CharSequence, int, int)}, of the whole of {@code text}. */
     public Optional<Host> tryReadHost(CharSequence text) {
         return tryReadHost(text, 0, Formats.length(text));
     }
@@ -153,6 +154,7 @@ public final class HostFormat {
         return Formats.optional(HostGrammar.read(text, from, to, HostValues.HOST, Formats.QUIET));
     }
 
+    /** As {@link #tryReadValue(CharSequence, int, int, HostValue)}, of the whole of {@code text}. */
     public <T> Optional<T> tryReadValue(CharSequence text, HostValue<T> value) {
         return tryReadValue(text, 0, Formats.length(text), value);
     }
@@ -172,6 +174,7 @@ public final class HostFormat {
         return Formats.optionalMade(HostGrammar.read(text, from, to, Formats.value(value), Formats.QUIET));
     }
 
+    /** As {@link #tryReadString(CharSequence, int, int)}, of the whole of {@code text}. */
     public Optional<String> tryReadString(CharSequence text) {
         return tryReadString(text, 0, Formats.length(text));
     }
@@ -186,6 +189,7 @@ public final class HostFormat {
         return isValid(text, from, to) ? Optional.of(Formats.string(text, from, to)) : Optional.empty();
     }
 
+    /** As {@link #isValid(CharSequence, int, int)}, of the whole of {@code text}. */
     public boolean isValid(CharSequence text) {
         return isValid(text, 0, Formats.length(text));
     }

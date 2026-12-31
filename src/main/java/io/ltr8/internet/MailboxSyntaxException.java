@@ -56,7 +56,9 @@ public final class MailboxSyntaxException extends MailboxParserException {
 
         /**
          * The domain is not a host name, as {@link HostName} judges one; the index is where that judgement refuses
-         * it, counted as the mailbox's are.
+         * it, counted as the mailbox's are. The exception has no cause, and a refusal function is handed no reason of
+         * the host name's: a caller that would know why reads the domain, after the {@code @}, with a
+         * {@link HostNameFormat}.
          */
         DOMAIN,
 
